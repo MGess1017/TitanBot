@@ -183,7 +183,9 @@ async function verifyClaimButton(): Promise<void> {
     );
     assert.equal(helpers.length, 2);
     const panelContext = vm.createContext({
-        exports: {}, DiscordAPIError, buildXpCratePanel, XP_CRATE_PANEL_TITLE: "FN Xp Panel"
+        exports: {}, DiscordAPIError, buildXpCratePanel, XP_CRATE_PANEL_TITLE: "FN Xp Panel",
+        messageHasTitle: (message: { embeds: Array<{ title?: string }> }, title: string) =>
+            message.embeds.some(embed => embed.title === title)
     });
     vm.runInContext(ts.transpileModule(helpers.map(node => node.getText(panelSource)).join("\n"), {
         compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS }

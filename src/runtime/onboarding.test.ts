@@ -93,6 +93,10 @@ const context = vm.createContext({
     GEAR_UI_IDS: {},
     GEAR_MODAL_PREFIX: "gear_modal:",
     client: { user: { id: "bot" } },
+    messageHasTitle: (message: { embeds: Array<{ title?: string }> }, title: string) =>
+        message.embeds.some(embed => embed.title === title),
+    getMessageTitles: (message: { embeds: Array<{ title?: string }> }) =>
+        message.embeds.map(embed => embed.title).filter((title): title is string => Boolean(title)),
     getGuildPanelMessageId: () => storedId,
     setGuildPanelMessageId: (_guild: string, _key: string, id: string | null) => { storedId = id; },
     brandLiveEmbed: (embed: EmbedBuilder, author: string, footer: string) =>

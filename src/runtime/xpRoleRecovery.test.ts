@@ -7,7 +7,10 @@ import { buildSlashCommands } from "../commands/slashCatalog";
 import { getNewProgressAchievements, VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS } from "../game/achievements";
 import { RAID_CONDITIONS, RAID_MAP_CHOICES } from "../raid/domain";
 import { accrueVoiceXp, isVoiceXpEligible } from "./voiceXp";
-import { addXP, ensureUser, points, syncProgressAchievements } from "../utils";
+import {
+    addXP, ensureUser, getXPLevel, points, syncProgressAchievements,
+    XP_LEVEL_CAP, XP_LEVEL_THRESHOLDS, XP_PROGRESSION_CAP
+} from "../utils";
 const { readBotSource } = require("../../scripts/lib/bot-source") as { readBotSource: () => string };
 
 async function verifyThresholdRoleApplication(botSource: string): Promise<void> {
@@ -102,6 +105,21 @@ async function verifyThresholdRoleApplication(botSource: string): Promise<void> 
 }
 
 async function runXpRoleRecoveryTests(): Promise<void> {
+    assert.equal(XP_LEVEL_CAP, 100);
+    assert.equal(XP_LEVEL_THRESHOLDS.length, XP_LEVEL_CAP);
+    assert.equal(XP_LEVEL_THRESHOLDS[0], 120_000);
+    assert.equal(XP_LEVEL_THRESHOLDS.at(-1), XP_PROGRESSION_CAP);
+    const gaps = XP_LEVEL_THRESHOLDS.map((threshold, index) =>
+        threshold - (index === 0 ? 0 : XP_LEVEL_THRESHOLDS[index - 1]));
+    for (let index = 1; index < gaps.length; index++) {
+        assert.ok(gaps[index] > gaps[index - 1], "each higher level must require a larger XP increment");
+    }
+    assert.equal(getXPLevel(0), 0);
+    assert.equal(getXPLevel(XP_LEVEL_THRESHOLDS[0] - 1), 0);
+    assert.equal(getXPLevel(XP_LEVEL_THRESHOLDS[24]), 25);
+    assert.equal(getXPLevel(XP_PROGRESSION_CAP - 1), 99);
+    assert.equal(getXPLevel(XP_PROGRESSION_CAP), XP_LEVEL_CAP);
+
     const botSource = readBotSource();
     const temporaryVoiceSource = fs.readFileSync(path.resolve(__dirname, "../features/temporaryVoice.ts"), "utf8");
     const commands = buildSlashCommands({

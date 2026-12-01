@@ -25,7 +25,7 @@ async function upsertPlayerCountPanelForGuild(guild: Guild, counts: PlayerCounts
         const stored = await channel.messages.fetch(storedMessageId).catch(() => null);
         const edited = await stored?.edit({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
         if (edited) {
-            setGuildPanelMessageId(guild.id, "playerCount", edited.id);
+            if (edited.id !== storedMessageId) setGuildPanelMessageId(guild.id, "playerCount", edited.id);
             return;
         }
         setGuildPanelMessageId(guild.id, "playerCount", null);

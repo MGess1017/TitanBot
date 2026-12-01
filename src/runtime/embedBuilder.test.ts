@@ -114,6 +114,10 @@ async function main(): Promise<void> {
             if (id === "../staff/staffDesk") return { isStaffMember: () => staff };
             if (id === "../core/audit") return { appendAuditEvent: () => undefined };
             if (id === "../../runtime/embedStudioStore") return { EmbedStudioStore: class { constructor() { return store; } } };
+            if (id === "../ui/componentsV2") return {
+                messageHasTitle: (message: { embeds: Array<{ title?: string }> }, title: string) =>
+                    message.embeds.some(embed => embed.title === title)
+            };
             throw new Error(`Unexpected dependency ${id}`);
         }
     });

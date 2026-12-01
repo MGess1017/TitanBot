@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-015",
-    title: "FNTCORD — Patch 015: Duplicate-Safe Panels",
-    intro: "Managed bot panels now remain single-instance across Components v2 migrations and restarts.",
+    id: "fnt-patch-016",
+    title: "FNTCORD — Patch 016: 100-Level Progression",
+    intro: "Engagement progression now extends from level 1 through level 100 with increasingly demanding XP requirements.",
     sections: [
         {
-            name: "01 • Duplicate Prevention",
+            name: "01 • Expanded Level Cap",
             lines: [
-                "Panels now recognize their Components v2 messages during startup and update the existing panel instead of posting another copy.",
-                "Replacement message IDs are saved immediately, including player cards, XP crates, stores, support panels and staff workspaces."
+                "The server XP level cap has increased from 25 to 100 while preserving the existing 50,000,000 XP progression ceiling.",
+                "Existing player XP is retained and recalculated automatically; no player data is reset."
             ]
         },
         {
-            name: "02 • Cleaner Recovery",
+            name: "02 • Progressive XP Curve",
             lines: [
-                "Legacy panel migration preserves all navigation controls and media while removing the old message after replacement.",
-                "Deleted or archived ticket channels are skipped safely during panel refreshes instead of generating repeated startup errors."
+                "Each higher level requires a larger XP increment than the level before it, making late progression increasingly challenging.",
+                "Profile cards, XP command displays, progress bars and slash-command data all use the same 100-level curve."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 015 • Duplicate-Safe Panels"
+    footer: "FNTCORD • Patch 016 • 100-Level Progression"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

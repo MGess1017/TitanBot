@@ -403,6 +403,8 @@ async function verifyPanelPersistence(): Promise<void> {
     };
     const context = vm.createContext({
         PLAYER_COUNT_CHANNEL_ID: "1527571592320651285", ChannelType, DiscordAPIError, buildInquiryHome, INQUIRY_TITLE, INQUIRY_LEGACY_TITLE, INQUIRY_PREVIOUS_TITLE,
+        messageHasTitle: (candidate: { embeds: Array<{ title?: string }> }, title: string) =>
+            candidate.embeds.some(embed => embed.title === title),
         getGuildPanelMessageId: () => storedId,
         setGuildPanelMessageId: (_guild: string, panel: string, id: string) => {
             assert.equal(panel, "inquiry"); storedId = id;

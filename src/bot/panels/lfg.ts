@@ -175,7 +175,7 @@ export async function ensureLfgPanelForGuild(guild: Guild): Promise<void> {
         });
         if (stored?.author.id === guild.client.user.id && messageHasTitle(stored, LFG_PANEL_TITLE)) {
             const edited = await stored.edit(payload);
-            setGuildPanelMessageId(guild.id, "lfg", edited.id);
+            if (edited.id !== storedId) setGuildPanelMessageId(guild.id, "lfg", edited.id);
             return;
         }
     }

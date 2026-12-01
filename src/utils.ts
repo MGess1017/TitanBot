@@ -834,33 +834,19 @@ export function addXP(userId: string, amount: number): number {
     return user.xp;
 }
 
-export const XP_LEVEL_THRESHOLDS = [
-    120000,
-    240000,
-    360000,
-    480000,
-    600000,
-    720000,
-    840000,
-    960000,
-    1080000,
-    1200000,
-    1320000,
-    1440000,
-    1560000,
-    1680000,
-    1800000,
-    1920000,
-    2040000,
-    2160000,
-    2280000,
-    2400000,
-    2520000,
-    2640000,
-    2760000,
-    2880000,
-    3000000
-] as const;
+export const XP_LEVEL_CAP = 100;
+export const XP_PROGRESSION_CAP = 50_000_000;
+const XP_FIRST_LEVEL_THRESHOLD = 120_000;
+const XP_CURVE_FACTOR = (XP_PROGRESSION_CAP - XP_FIRST_LEVEL_THRESHOLD * XP_LEVEL_CAP)
+    / (XP_LEVEL_CAP * (XP_LEVEL_CAP - 1));
+
+export const XP_LEVEL_THRESHOLDS = Array.from({ length: XP_LEVEL_CAP }, (_, index) => {
+    const level = index + 1;
+    return Math.round(
+        XP_FIRST_LEVEL_THRESHOLD * level
+        + XP_CURVE_FACTOR * level * (level - 1)
+    );
+});
 
 export function getXPLevel(xp: number): number {
     for (let i = XP_LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {

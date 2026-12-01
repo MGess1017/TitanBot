@@ -164,6 +164,10 @@ async function main() {
                 if (id === "../raid/raids") return { activeRaidEncounters: { has: () => raid } };
                 if (id === "../../runtime/rateLimit") return { rejectIfRateLimited: () => null };
                 if (id === "../pmc/visuals") return { getAccessPointBadge };
+                if (id === "../ui/componentsV2") return {
+                    messageHasTitle: (message: { embeds: Array<{ title?: string }> }, title: string) =>
+                        message.embeds.some(embed => embed.title === title)
+                };
                 throw new Error(`Unexpected dependency ${id}`);
             } });
         vm.runInContext(ts.transpileModule(`${fs.readFileSync(path.resolve(__dirname, "..", "bot", "panels", "owner.ts"), "utf8")}\nexports.sessions = ownerSessions;`, {

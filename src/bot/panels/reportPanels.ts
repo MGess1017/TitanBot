@@ -55,6 +55,7 @@ export async function upsertAdminReportPanelInChannel(guild: Guild, channelId: s
         const stored = await channel.messages.fetch(storedMessageId).catch(() => null);
         const edited = await stored?.edit({ embeds: [embed], components: [row], allowedMentions: { parse: [] } }).catch(() => null);
         if (edited) {
+            if (edited.id !== storedMessageId) setGuildPanelMessageId(guild.id, "reportAdmin", edited.id);
             return { ok: true, action: "updated" };
         }
         setGuildPanelMessageId(guild.id, "reportAdmin", null);
@@ -95,7 +96,7 @@ export async function upsertAdminReportPanelInChannel(guild: Guild, channelId: s
         if (!edited) {
             return { ok: false, error: "Failed to refresh admin report panel message. Check bot permissions for this channel." };
         }
-        setGuildPanelMessageId(guild.id, "reportAdmin", edited.id);
+        if (edited.id !== candidateId) setGuildPanelMessageId(guild.id, "reportAdmin", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId) continue;
             const duplicate = await channel.messages.fetch(duplicateId).catch(() => null);

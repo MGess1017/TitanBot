@@ -41,7 +41,7 @@ async function upsertStorePanels(guild: Guild): Promise<void> {
         }) : null;
         if (saved?.author.id === guild.client.user.id && messageHasTitle(saved, title)) {
             const edited = await saved.edit(payload);
-            setGuildPanelMessageId(guild.id, key, edited.id);
+            if (edited.id !== savedId) setGuildPanelMessageId(guild.id, key, edited.id);
             continue;
         }
         const recent = await channel.messages.fetch({ limit: 100 });

@@ -49,7 +49,7 @@ async function upsertBotFeatureBriefInChannel(guild: Guild, channelId: string): 
         });
         if (stored && stored.author.id === client.user?.id) {
             const edited = await stored.edit({ embeds: [embed], components, allowedMentions: { parse: [] } });
-            setGuildPanelMessageId(guild.id, "featureBrief", edited.id);
+            if (edited.id !== storedMessageId) setGuildPanelMessageId(guild.id, "featureBrief", edited.id);
             return { ok: true, action: "updated" };
         }
         setGuildPanelMessageId(guild.id, "featureBrief", null);
@@ -92,7 +92,7 @@ async function upsertBotFeatureBriefInChannel(guild: Guild, channelId: string): 
         if (!edited) {
             return { ok: false, error: "Failed to refresh bot feature brief message. Check bot permissions for this channel." };
         }
-        setGuildPanelMessageId(guild.id, "featureBrief", edited.id);
+        if (edited.id !== candidateId) setGuildPanelMessageId(guild.id, "featureBrief", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId) continue;
             const duplicate = await channel.messages.fetch(duplicateId).catch(() => null);

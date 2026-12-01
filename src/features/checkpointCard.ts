@@ -334,7 +334,8 @@ export async function upsertCheckpointPanel(channel: TextChannel, botId: string,
         try {
             const message = await channel.messages.fetch(storedId);
             if (isCheckpointPanel(message, botId)) {
-                return (await message.edit(payload)).id;
+                const edited = await message.edit(payload);
+                return edited?.id || message.id;
             }
         } catch (error) {
             if (!(error instanceof DiscordAPIError && error.code === 10008)) throw error;
@@ -343,7 +344,8 @@ export async function upsertCheckpointPanel(channel: TextChannel, botId: string,
     const recent = await channel.messages.fetch({ limit: 100 });
     const existing = recent.find(message => isCheckpointPanel(message, botId));
     if (existing) {
-        return (await existing.edit(payload)).id;
+        const edited = await existing.edit(payload);
+        return edited?.id || existing.id;
     }
     return (await channel.send(payload)).id;
 }

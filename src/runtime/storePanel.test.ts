@@ -117,6 +117,10 @@ async function main() {
                 if (id === "../moderation/store") return { getGuildPanelMessageId: () => null, setGuildPanelMessageId: () => undefined };
                 if (id === "../tickets/channels") return { createTicketChannel: async (...args: unknown[]) => { ticketsCreated++; savedArguments = args; return requestResult; } };
                 if (id === "../../runtime/rateLimit") return { rejectIfRateLimited: () => null };
+                if (id === "../ui/componentsV2") return {
+                    messageHasTitle: (message: { embeds: Array<{ title?: string }> }, title: string) =>
+                        message.embeds.some(embed => embed.title === title)
+                };
                 throw new Error(`Unexpected dependency ${id}`);
             } });
         vm.runInContext(ts.transpileModule(`${fs.readFileSync(path.resolve(__dirname, "..", "bot", "panels", "store.ts"), "utf8")}\nexports.sessions = sessions;`, {

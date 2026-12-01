@@ -34,6 +34,7 @@ async function upsertWelcomePanelInChannel(guild: Guild, channelId: string): Pro
         const stored = await channel.messages.fetch(storedMessageId).catch(() => null);
         const edited = await stored?.edit({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
         if (edited) {
+            if (edited.id !== storedMessageId) setGuildPanelMessageId(guild.id, "welcome", edited.id);
             return { ok: true, action: "updated" };
         }
         setGuildPanelMessageId(guild.id, "welcome", null);
@@ -74,7 +75,7 @@ async function upsertWelcomePanelInChannel(guild: Guild, channelId: string): Pro
         if (!edited) {
             return { ok: false, error: "Failed to refresh welcome panel message. Check bot permissions for this channel." };
         }
-        setGuildPanelMessageId(guild.id, "welcome", edited.id);
+        if (edited.id !== candidateId) setGuildPanelMessageId(guild.id, "welcome", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId) continue;
             const duplicate = await channel.messages.fetch(duplicateId).catch(() => null);

@@ -47,7 +47,7 @@ async function upsertOwnerPanel(guild: Guild): Promise<void> {
         });
         if (message?.author.id === guild.client.user.id && messageHasTitle(message, OWNER_PANEL_TITLE)) {
             const edited = await message.edit(payload);
-            setGuildPanelMessageId(guild.id, "owner", edited.id);
+            if (edited.id !== storedId) setGuildPanelMessageId(guild.id, "owner", edited.id);
             return;
         }
     }

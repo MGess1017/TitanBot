@@ -68,7 +68,8 @@ export async function upsertXpCratePanel(channel: TextChannel, botId: string, st
         try {
             const message = await channel.messages.fetch(storedId);
             if (isCratePanel(message, botId)) {
-                return (await message.edit(payload)).id;
+                const edited = await message.edit(payload);
+                return edited?.id || message.id;
             }
         } catch (error) {
             if (!(error instanceof DiscordAPIError && error.code === 10008)) throw error;
@@ -77,7 +78,8 @@ export async function upsertXpCratePanel(channel: TextChannel, botId: string, st
     const recent = await channel.messages.fetch({ limit: 100 });
     const existing = recent.find(message => isCratePanel(message, botId));
     if (existing) {
-        return (await existing.edit(payload)).id;
+        const edited = await existing.edit(payload);
+        return edited?.id || existing.id;
     }
     return (await channel.send(payload)).id;
 }

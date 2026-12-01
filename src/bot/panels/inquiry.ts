@@ -39,7 +39,7 @@ export async function ensureInquiryPanelForGuild(guild: Guild): Promise<void> {
         if (stored && stored.author.id === guild.client.user.id
             && [INQUIRY_TITLE, INQUIRY_LEGACY_TITLE, INQUIRY_PREVIOUS_TITLE].some(title => messageHasTitle(stored, title))) {
             const edited = await stored.edit(payload);
-            setGuildPanelMessageId(guild.id, "inquiry", edited.id);
+            if (edited.id !== storedId) setGuildPanelMessageId(guild.id, "inquiry", edited.id);
             return;
         }
     }

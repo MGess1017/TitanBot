@@ -138,7 +138,7 @@ export async function ensureStaffEmbedPanelForGuild(guild: Guild): Promise<void>
         if (message?.author.id === guild.client.user.id
             && [STAFF_EMBED_PANEL_TITLE, STAFF_EMBED_LEGACY_PANEL_TITLE].some(title => messageHasTitle(message, title))) {
             const edited = await message.edit(payload);
-            setGuildPanelMessageId(guild.id, "staffEmbed", edited.id);
+            if (edited.id !== storedId) setGuildPanelMessageId(guild.id, "staffEmbed", edited.id);
             return;
         }
     }
