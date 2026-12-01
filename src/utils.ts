@@ -9,6 +9,12 @@ import {
     defaultCosmeticState, defaultProfilePreferences, normalizeCosmeticState, normalizeProfilePreferences,
     type CosmeticState, type ProfilePreferences
 } from "./game/cosmetics";
+import {
+    defaultPlayerIdentity, normalizePlayerIdentity, type PlayerIdentityState
+} from "./game/profileIdentity";
+import {
+    awardAchievementPoints, defaultPlayerProgression, normalizePlayerProgression, type PlayerProgressionState
+} from "./game/playerProgression";
 
 export type UserState = {
     ownerValueChanges?: OwnerValueChange[];
@@ -32,6 +38,8 @@ export type UserState = {
     latestXpCrate: XpCrateReward | null;
     checkpointProfile: CheckpointProfile | null;
     cosmetics: CosmeticState;
+    identity: PlayerIdentityState;
+    progression: PlayerProgressionState;
     preferences: ProfilePreferences;
     dailyStreak: number;
     achievements: string[];
@@ -359,6 +367,8 @@ function defaultUserState(): UserState {
         latestXpCrate: null,
         checkpointProfile: null,
         cosmetics: defaultCosmeticState(),
+        identity: defaultPlayerIdentity(),
+        progression: defaultPlayerProgression(),
         preferences: defaultProfilePreferences(),
         dailyStreak: 0,
         achievements: [],
@@ -551,6 +561,8 @@ export function getXpPersistenceSnapshot(userId: string): XpPersistenceSnapshot 
 
 const validatedCheckpointProfiles = new WeakSet<CheckpointProfile>();
 const validatedCosmetics = new WeakSet<CosmeticState>();
+const validatedIdentity = new WeakSet<PlayerIdentityState>();
+const validatedProgression = new WeakSet<PlayerProgressionState>();
 const validatedPreferences = new WeakSet<ProfilePreferences>();
 
 export function ensureUser(userId: string): UserState {
@@ -596,6 +608,14 @@ export function ensureUser(userId: string): UserState {
     if (!user.cosmetics || !validatedCosmetics.has(user.cosmetics)) {
         user.cosmetics = normalizeCosmeticState(user.cosmetics);
         validatedCosmetics.add(user.cosmetics);
+    }
+    if (!user.identity || !validatedIdentity.has(user.identity)) {
+        user.identity = normalizePlayerIdentity(user.identity);
+        validatedIdentity.add(user.identity);
+    }
+    if (!user.progression || !validatedProgression.has(user.progression)) {
+        user.progression = normalizePlayerProgression(user.progression);
+        validatedProgression.add(user.progression);
     }
     if (!user.preferences || !validatedPreferences.has(user.preferences)) {
         user.preferences = normalizeProfilePreferences(user.preferences);
@@ -700,6 +720,7 @@ function grantProgressAchievements(user: UserState): ProgressAchievement[] {
         user.achievementIds.push(achievement.id);
         const badge = achievement.id.startsWith("voice_") ? "🎧" : "🏆";
         user.achievements.push(`${badge} ${achievement.title}`);
+        awardAchievementPoints(user.progression, achievement.points ?? 10);
     }
     return unlocked;
 }

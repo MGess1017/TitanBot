@@ -1,11 +1,16 @@
 import {
-    ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder,
+    ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder, StringSelectMenuBuilder,
+    TextInputBuilder, TextInputStyle,
     type APIActionRowComponent, type APIComponentInMessageActionRow, type APIEmbed
 } from "discord.js";
 import {
     COSMETICS, getCosmetic, getCosmeticPrice, MAX_SHOWCASE_BADGES,
     type CosmeticKind, type CosmeticState, type ProfilePreferences
 } from "../game/cosmetics";
+import {
+    MAX_PROFILE_BIO_LENGTH, type PlayerIdentityState
+} from "../game/profileIdentity";
+import type { PlayerProgressionState } from "../game/playerProgression";
 
 export const PROFILE_PAGES = {
     overview: { label: "Overview", emoji: "🪪", description: "Identity, theme, title, and showcase" },
@@ -23,7 +28,10 @@ export const PROFILE_IDS = {
     shopKind: "profile:shopkind",
     buy: "profile:buy",
     equip: "profile:equip",
-    pref: "profile:pref"
+    pref: "profile:pref",
+    editIdentity: "profile:identity",
+    identityModal: "profile:identity_modal",
+    bioInput: "profile_bio"
 } as const;
 
 export type ProfileSnapshot = {
@@ -31,6 +39,8 @@ export type ProfileSnapshot = {
     username: string;
     avatarUrl: string | null;
     cosmetics: CosmeticState;
+    identity?: PlayerIdentityState;
+    progression?: PlayerProgressionState;
     preferences: ProfilePreferences;
     xp: number;
     level: number;
@@ -95,6 +105,7 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
         case "overview":
             embed.setDescription([
                 `<@${snapshot.userId}>`,
+                snapshot.identity?.bio || "No biography set.",
                 `**Showcase:** ${formatShowcase(snapshot.cosmetics)}`
             ].join("\n")).addFields(
                 { name: "Engagement", value: `Level **${snapshot.level}** • **${snapshot.xp.toLocaleString()} XP**\n${snapshot.xpBar}\nRole: **${snapshot.xpRole}**`, inline: false },
@@ -109,7 +120,12 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
                     inline: true
                 },
                 { name: "Prestige", value: snapshot.prestigeLabel, inline: true },
-                { name: "Achievement Title", value: snapshot.achievementTitle || "None equipped", inline: true }
+                { name: "Achievement Title", value: snapshot.achievementTitle || "None equipped", inline: true },
+                {
+                    name: "Community Identity",
+                    value: `Reputation **${snapshot.progression?.reputation ?? 0}** • Community score **${snapshot.progression?.communityScore ?? 0}**\nAchievement points **${snapshot.progression?.achievementPoints ?? 0}**`,
+                    inline: false
+                }
             );
             break;
         case "achievements":
@@ -127,6 +143,11 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
                 { name: `Themes (${owned("theme").length}/${total("theme")})`, value: owned("theme").map(item => `${item.id === snapshot.cosmetics.themeId ? "▶ " : ""}${item.name}`).join("\n"), inline: true },
                 { name: `Titles (${owned("title").length}/${total("title")})`, value: owned("title").map(item => `${item.id === snapshot.cosmetics.titleId ? "▶ " : ""}${item.name}`).join("\n") || "None", inline: true },
                 { name: `Badges (${owned("badge").length}/${total("badge")})`, value: owned("badge").map(item => `${item.emoji} ${item.name}${snapshot.cosmetics.badgeIds.includes(item.id) ? " ★" : ""}`).join("\n") || "None", inline: true },
+                ...(["card", "background", "border", "nameplate", "effect", "decoration", "emoji"] as CosmeticKind[]).map(kind => ({
+                    name: `${KIND_LABEL[kind]} (${owned(kind).length}/${total(kind)})`,
+                    value: owned(kind).map(item => `${snapshot.cosmetics.loadout[kind] === item.id || snapshot.cosmetics.emojiIds.includes(item.id) ? "▶ " : ""}${item.emoji || ""} ${item.name}`.trim()).join("\n").slice(0, 1024) || "None",
+                    inline: true
+                })),
                 {
                     name: "Latest XP Crate",
                     value: snapshot.latestCrate
@@ -151,7 +172,21 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
                 { name: "Voice", value: `Tracked: **${snapshot.voiceTime}**\nNow: ${snapshot.inVoice ? `**${snapshot.voiceMultiplier}x** live` : "Offline"}`, inline: true },
                 { name: "Streaks", value: `Daily: **${snapshot.dailyStreak}**\nLast XP: ${snapshot.lastXpAt ? rel(snapshot.lastXpAt) : "Never"}`, inline: true },
                 { name: "Raids", value: `Raids **${snapshot.pmcRaids}** • Wins **${snapshot.pmcRaidWins}**\nBoss kills **${snapshot.pmcBossKills}** • PMC XP **${snapshot.pmcXp.toLocaleString()}**`, inline: false },
-                { name: "Games", value: `Sessions **${snapshot.games.played}** • W/L **${snapshot.games.wins}/${snapshot.games.losses}**\nNet **${snapshot.games.net >= 0 ? "+" : ""}${snapshot.games.net.toLocaleString()}** FN Token$`, inline: false }
+                { name: "Games", value: `Sessions **${snapshot.games.played}** • W/L **${snapshot.games.wins}/${snapshot.games.losses}**\nNet **${snapshot.games.net >= 0 ? "+" : ""}${snapshot.games.net.toLocaleString()}** FN Token$`, inline: false },
+                {
+                    name: "This Week",
+                    value: snapshot.progression
+                        ? `XP **${snapshot.progression.weekly.xp.toLocaleString()}** • Messages **${snapshot.progression.weekly.messages.toLocaleString()}**\nVoice **${snapshot.progression.weekly.voiceMinutes.toLocaleString()} min** • Events **${snapshot.progression.weekly.communityEvents.toLocaleString()}**`
+                        : "No activity recorded yet",
+                    inline: false
+                },
+                {
+                    name: "Season",
+                    value: snapshot.progression?.seasonal.seasonId
+                        ? `**${snapshot.progression.seasonal.seasonId}** • ${snapshot.progression.seasonal.xp.toLocaleString()} XP • ${snapshot.progression.seasonal.achievementPoints.toLocaleString()} AP`
+                        : "No active season",
+                    inline: true
+                }
             );
             break;
         case "preferences":
@@ -190,11 +225,19 @@ export function buildProfileComponents(snapshot: ProfileSnapshot, page: ProfileP
             new ButtonBuilder().setCustomId(PROFILE_IDS.shop).setLabel("Cosmetic Shop").setEmoji("🛍️").setStyle(ButtonStyle.Primary)
         ).toJSON());
     }
+    if (page === "overview" && viewerId === snapshot.userId) {
+        rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId(PROFILE_IDS.editIdentity).setLabel("Edit Profile Bio").setEmoji("✏️").setStyle(ButtonStyle.Secondary)
+        ).toJSON());
+    }
     return rows;
 }
 
-const KIND_LABEL: Record<CosmeticKind, string> = { theme: "Themes", title: "Titles", badge: "Badges" };
-
+const KIND_LABEL: Record<CosmeticKind, string> = {
+    theme: "Themes", background: "Backgrounds", border: "Borders", badge: "Badges",
+    title: "Titles", nameplate: "Nameplates", emoji: "Emojis", effect: "Effects",
+    decoration: "Decorations", card: "Cards"
+};
 /** Ephemeral shop view for the clicking member; purchases are cosmetic only. */
 export function buildShopPayload(state: CosmeticState, fnTokens: number, kind: CosmeticKind, multiplier: number): { embeds: APIEmbed[]; components: Row[] } {
     const items = COSMETICS.filter(item => item.kind === kind);
@@ -204,23 +247,34 @@ export function buildShopPayload(state: CosmeticState, fnTokens: number, kind: C
         .setDescription([
             "Cosmetic only — no XP, raid, or game advantage.",
             `Wallet: **${fnTokens.toLocaleString()} FN Token$**`,
-            kind === "badge" ? `Showcase up to **${MAX_SHOWCASE_BADGES}** badges on your profile.` : ""
+            kind === "badge" ? `Showcase up to **${MAX_SHOWCASE_BADGES}** badges on your profile.`
+                : kind === "emoji" ? "Equip a personal emoji loadout from owned collectibles." : ""
         ].filter(Boolean).join("\n"))
         .addFields({
             name: KIND_LABEL[kind],
             value: items.map(item => {
                 const owned = state.owned.includes(item.id);
-                const equipped = item.id === state.themeId || item.id === state.titleId || state.badgeIds.includes(item.id);
+                const equipped = item.id === state.themeId || item.id === state.titleId
+                    || state.badgeIds.includes(item.id) || state.emojiIds.includes(item.id)
+                    || state.loadout[item.kind] === item.id;
+                const rarity = item.rarity || "common";
                 const price = getCosmeticPrice(item, multiplier);
-                return `${item.emoji ? `${item.emoji} ` : ""}**${item.name}** — ${owned ? (equipped ? "✅ Equipped" : "Owned") : `${price.toLocaleString()} FN Token$`}\n-# ${item.description}`;
+                const availability = owned ? (equipped ? "✅ Equipped" : "Owned")
+                    : (item.unlock && item.unlock !== "shop" ? `🔒 ${item.unlock}` : `${price.toLocaleString()} FN Token$`);
+                return `${item.emoji ? `${item.emoji} ` : ""}**${item.name}** — ${availability}\n-# ${rarity.toUpperCase()} • ${item.description}`;
             }).join("\n").slice(0, 1024)
         });
     const buyable = items.filter(item => !state.owned.includes(item.id));
     const owned = items.filter(item => state.owned.includes(item.id));
     const rows: Row[] = [
-        new ActionRowBuilder<ButtonBuilder>().addComponents((Object.keys(KIND_LABEL) as CosmeticKind[]).map(key =>
-            new ButtonBuilder().setCustomId(`${PROFILE_IDS.shopKind}:${key}`).setLabel(KIND_LABEL[key])
-                .setStyle(key === kind ? ButtonStyle.Primary : ButtonStyle.Secondary))).toJSON()
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
+            .setCustomId(`${PROFILE_IDS.shopKind}:category`)
+            .setPlaceholder(KIND_LABEL[kind])
+            .addOptions((Object.keys(KIND_LABEL) as CosmeticKind[]).map(key => ({
+                label: KIND_LABEL[key],
+                value: key,
+                default: key === kind
+            })))).toJSON()
     ];
     if (buyable.length) {
         rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
@@ -237,4 +291,19 @@ export function buildShopPayload(state: CosmeticState, fnTokens: number, kind: C
             .addOptions(owned.map(item => ({ label: item.name, value: item.id, ...(item.emoji ? { emoji: item.emoji } : {}) })))).toJSON());
     }
     return { embeds: [embed.toJSON()], components: rows };
+}
+
+export function buildIdentityModal(identity: PlayerIdentityState | undefined) {
+    return new ModalBuilder()
+        .setCustomId(PROFILE_IDS.identityModal)
+        .setTitle("Customize Your FNT Profile")
+        .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder()
+                .setCustomId(PROFILE_IDS.bioInput)
+                .setLabel("Profile biography")
+                .setStyle(TextInputStyle.Paragraph)
+                .setRequired(false)
+                .setMaxLength(MAX_PROFILE_BIO_LENGTH)
+                .setValue(identity?.bio || "")
+        ));
 }

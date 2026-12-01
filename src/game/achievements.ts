@@ -3,6 +3,10 @@ export type ProgressAchievement = {
     title: string;
     description: string;
     threshold: number;
+    points?: number;
+    hidden?: boolean;
+    rarity?: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
+    category?: "xp" | "voice" | "community" | "event" | "collection" | "prestige" | "reputation";
 };
 
 export const XP_ACHIEVEMENTS: ProgressAchievement[] = [
@@ -57,4 +61,23 @@ export function getNewProgressAchievements(xp: number, voiceMinutes: number, ear
         ...XP_ACHIEVEMENTS.filter(achievement => xp >= achievement.threshold && !earned.has(achievement.id)),
         ...VOICE_ACHIEVEMENTS.filter(achievement => voiceMinutes >= achievement.threshold && !earned.has(achievement.id))
     ];
+}
+
+export const COLLECTION_ACHIEVEMENTS: ProgressAchievement[] = [
+    { id: "collection_first_theme", title: "New Look", description: "Own two profile themes.", threshold: 2, points: 20, category: "collection", rarity: "common" },
+    { id: "collection_badge_case", title: "Badge Case", description: "Collect five profile badges.", threshold: 5, points: 40, category: "collection", rarity: "rare" },
+    { id: "collection_emoji_pack", title: "Emoji Pack", description: "Collect five profile emojis.", threshold: 5, points: 40, category: "collection", rarity: "rare" },
+    { id: "collection_card_room", title: "Showcase Curator", description: "Collect five player cards.", threshold: 5, points: 100, category: "collection", rarity: "epic" },
+    { id: "collection_titan_vault", title: "Titan Vault", description: "Collect thirty cosmetics.", threshold: 30, points: 250, category: "collection", rarity: "legendary", hidden: true }
+];
+
+export function getAchievementPointValue(achievement: ProgressAchievement): number {
+    return achievement.points ?? (
+        achievement.rarity === "mythic" ? 500
+            : achievement.rarity === "legendary" ? 250
+            : achievement.rarity === "epic" ? 100
+            : achievement.rarity === "rare" ? 40
+            : achievement.rarity === "uncommon" ? 20
+            : 10
+    );
 }

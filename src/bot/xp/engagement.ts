@@ -14,6 +14,7 @@ import { appendAuditEvent } from "../core/audit";
 import { enqueueXpRoleSync, getEffectiveXpRoleEntries, notifyXpThresholdUnlock } from "./roles";
 import { BOT_SRC_DIR } from "../core/paths";
 import { readVoiceSessions, restoreVoiceSession, saveVoiceSessions } from "../../runtime/voiceSessionStore";
+import { recordEngagementProgress } from "../../game/playerProgression";
 
 type VoiceXpSession = VoiceXpAccrualState & {
     guild: Guild;
@@ -41,6 +42,7 @@ export function saveVoiceXpSessions(now = Date.now()): void {
 export function awardEngagementXp(guild: Guild | null, userId: string, xpDelta: number, voiceMinutesDelta = 0): { previousXp: number; totalXp: number } {
     const user = ensureUser(userId);
     if (voiceMinutesDelta > 0) user.voiceMinutes += voiceMinutesDelta;
+    recordEngagementProgress(user.progression, xpDelta, voiceMinutesDelta);
     const previousXp = user.xp;
     const totalXp = addXP(userId, xpDelta);
     if (guild && getEffectiveXpRoleEntries().some(entry => previousXp < entry.xp && totalXp >= entry.xp)) {

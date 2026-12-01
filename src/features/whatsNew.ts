@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-016",
-    title: "FNTCORD — Patch 016: 100-Level Progression",
-    intro: "Engagement progression now extends from level 1 through level 100 with increasingly demanding XP requirements.",
+    id: "fnt-patch-017",
+    title: "FNTCORD — Patch 017: Player Identity Foundation",
+    intro: "Profiles now use a unified identity, cosmetic, inventory, loadout, and progression foundation built for future showcase expansion.",
     sections: [
         {
-            name: "01 • Expanded Level Cap",
+            name: "01 • Universal Cosmetic Inventory",
             lines: [
-                "The server XP level cap has increased from 25 to 100 while preserving the existing 50,000,000 XP progression ceiling.",
-                "Existing player XP is retained and recalculated automatically; no player data is reset."
+                "Themes, cards, backgrounds, borders, titles, nameplates, emojis, effects, decorations and badges now share one catalog and unlock model.",
+                "Players can browse all cosmetic categories, equip compatible loadouts and use unlock-gated rewards without competitive gameplay effects."
             ]
         },
         {
-            name: "02 • Progressive XP Curve",
+            name: "02 • Richer Player Identity",
             lines: [
-                "Each higher level requires a larger XP increment than the level before it, making late progression increasingly challenging.",
-                "Profile cards, XP command displays, progress bars and slash-command data all use the same 100-level curve."
+                "Profiles support saved biographies plus normalized identity showcase fields, social links, favorites and collection slots.",
+                "Weekly activity, reputation, community score, seasonal progress and achievement points are tracked in an extensible progression record."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 016 • 100-Level Progression"
+    footer: "FNTCORD • Patch 017 • Player Identity Foundation"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

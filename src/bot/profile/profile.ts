@@ -12,10 +12,11 @@ import { ACHIEVEMENT_TITLE_BUTTON_ID, getEquippedAchievementTitle } from "../../
 import { getXpCrateDefinition, XP_CRATE_COOLDOWN_MS } from "../../game/xpCrates";
 import { isCheckpointComplete } from "../../game/checkpointRating";
 import {
-    buildProfileComponents, buildProfileEmbed, buildShopPayload as buildCosmeticShopPayload, PROFILE_IDS,
+    buildIdentityModal, buildProfileComponents, buildProfileEmbed, buildShopPayload as buildCosmeticShopPayload, PROFILE_IDS,
     PROFILE_PAGES, type ProfilePage, type ProfileSnapshot
 } from "../../features/profileHub";
 import { equipCosmetic, purchaseCosmetic, type CosmeticKind } from "../../game/cosmetics";
+import { normalizePlayerIdentity, updatePlayerBio } from "../../game/profileIdentity";
 import { calculateCheckpointRating, getCheckpointTier } from "../../game/checkpointRating";
 import { getCheckpointCardUrl } from "../panels/playerCards";
 import { client } from "../core/client";
@@ -48,6 +49,8 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
         username: target.username,
         avatarUrl: target.displayAvatarURL({ extension: "png", size: 128 }),
         cosmetics: user.cosmetics,
+        identity: user.identity,
+        progression: user.progression,
         preferences: user.preferences,
         xp: user.xp,
         level: getXPLevel(user.xp),
@@ -128,7 +131,29 @@ export function buildThemeStudioPayload(userId: string) {
 }
 
 export async function handleProfileInteraction(interaction: Interaction): Promise<boolean> {
-    if (!(interaction.isButton() || interaction.isStringSelectMenu()) || !interaction.customId.startsWith("profile:")) return false;
+    if (!(interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit())
+        || !interaction.customId.startsWith("profile:")) return false;
+
+    if (interaction.isModalSubmit() && interaction.customId === PROFILE_IDS.identityModal) {
+        const user = ensureUser(interaction.user.id);
+        const previous = user.identity;
+        user.identity = updatePlayerBio(user.identity, interaction.fields.getTextInputValue(PROFILE_IDS.bioInput));
+        try { savePoints(); } catch (error) {
+            user.identity = previous;
+            console.error("[profile] Identity save failed:", error);
+            await interaction.reply({ content: "Your profile could not be saved. Please try again.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        appendAuditEvent("profile_biography_changed", { userId: interaction.user.id });
+        const payload = buildProfilePayload(interaction.user, "overview", interaction.user.id, interaction.guild);
+        await interaction.reply({ embeds: [payload.embed], components: payload.components, flags: MessageFlags.Ephemeral });
+        return true;
+    }
+
+    if (interaction.isButton() && interaction.customId === PROFILE_IDS.editIdentity) {
+        await interaction.showModal(buildIdentityModal(normalizePlayerIdentity(ensureUser(interaction.user.id).identity)));
+        return true;
+    }
 
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith(`${PROFILE_IDS.page}:`)) {
         const ownerId = interaction.customId.slice(PROFILE_IDS.page.length + 1);
@@ -182,8 +207,17 @@ export async function handleProfileInteraction(interaction: Interaction): Promis
 
     const kindFrom = (customId: string, prefix: string): CosmeticKind | null => {
         const kind = customId.slice(prefix.length + 1);
-        return kind === "theme" || kind === "title" || kind === "badge" ? kind : null;
+        return kind === "theme" || kind === "title" || kind === "badge"
+            || kind === "background" || kind === "border" || kind === "nameplate"
+            || kind === "emoji" || kind === "effect" || kind === "decoration" || kind === "card"
+            ? kind : null;
     };
+
+    if (interaction.isStringSelectMenu() && interaction.customId === `${PROFILE_IDS.shopKind}:category`) {
+        const kind = interaction.values[0] as CosmeticKind;
+        if (kind) await interaction.update(buildShopReply(interaction.user.id, kind));
+        return true;
+    }
 
     if (interaction.isButton() && interaction.customId.startsWith(`${PROFILE_IDS.shopKind}:`)) {
         const kind = kindFrom(interaction.customId, PROFILE_IDS.shopKind);

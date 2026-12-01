@@ -75,7 +75,7 @@ async function upsertWelcomePanelInChannel(guild: Guild, channelId: string): Pro
         if (!edited) {
             return { ok: false, error: "Failed to refresh welcome panel message. Check bot permissions for this channel." };
         }
-        if (edited.id !== candidateId) setGuildPanelMessageId(guild.id, "welcome", edited.id);
+        setGuildPanelMessageId(guild.id, "welcome", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId) continue;
             const duplicate = await channel.messages.fetch(duplicateId).catch(() => null);

@@ -52,6 +52,7 @@ async function verifyThresholdRoleApplication(botSource: string): Promise<void> 
     };
 
     const context = vm.createContext({
+        recordEngagementProgress: () => undefined,
         PermissionFlagsBits: { ManageRoles: "ManageRoles" },
         ensureUser: (userId: string) => {
             if (!users.has(userId)) users.set(userId, { xp: 0 });

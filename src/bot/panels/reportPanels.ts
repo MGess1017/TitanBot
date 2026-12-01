@@ -96,7 +96,7 @@ export async function upsertAdminReportPanelInChannel(guild: Guild, channelId: s
         if (!edited) {
             return { ok: false, error: "Failed to refresh admin report panel message. Check bot permissions for this channel." };
         }
-        if (edited.id !== candidateId) setGuildPanelMessageId(guild.id, "reportAdmin", edited.id);
+        setGuildPanelMessageId(guild.id, "reportAdmin", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId) continue;
             const duplicate = await channel.messages.fetch(duplicateId).catch(() => null);

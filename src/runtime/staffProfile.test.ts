@@ -16,8 +16,14 @@ import {
 import { buildProfileComponents, buildProfileEmbed, buildShopPayload, PROFILE_IDS, type ProfileSnapshot } from "../features/profileHub";
 import {
     COSMETICS, defaultCosmeticState, DEFAULT_THEME_ID, equipCosmetic, MAX_SHOWCASE_BADGES, normalizeCosmeticState,
-    normalizeProfilePreferences, purchaseCosmetic
+    normalizeProfilePreferences, purchaseCosmetic, grantCosmetic
 } from "../game/cosmetics";
+import {
+    defaultPlayerIdentity, MAX_PROFILE_BIO_LENGTH, normalizePlayerIdentity
+} from "../game/profileIdentity";
+import {
+    defaultPlayerProgression, getWeeklyPeriod, normalizePlayerProgression, recordEngagementProgress
+} from "../game/playerProgression";
 import { ANTI_RAID_SETTINGS, REWARD_SETTINGS } from "../features/botSettings";
 import { buildWhatsNewEmbed, WHATS_NEW_COLOR, WHATS_NEW_RELEASE, WhatsNewStore } from "../features/whatsNew";
 const { readBotSource } = require("../../scripts/lib/bot-source") as { readBotSource: () => string };
@@ -227,15 +233,52 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.equal(tampered.titleId, null);
     assert.deepEqual(tampered.badgeIds, []);
     assert.deepEqual(normalizeProfilePreferences({ doubleXpDm: false, junk: 1 }), { doubleXpDm: false, showCheckpointRating: true });
+    const lockedEmoji = COSMETICS.find(item => item.kind === "emoji" && item.unlock === "achievement");
+    assert.ok(lockedEmoji);
+    assert.equal(purchaseCosmetic(state, rich, lockedEmoji.id, 1).ok, false, "achievement cosmetics cannot be bought");
+    assert.ok(grantCosmetic(state, lockedEmoji.id));
+    assert.ok(equipCosmetic(state, lockedEmoji.id).ok, "granted emoji can enter a loadout");
+    assert.ok(state.emojiIds.includes(lockedEmoji.id));
+    assert.ok(COSMETICS.some(item => item.kind === "card"));
+    assert.ok(COSMETICS.some(item => item.kind === "effect" && item.animated));
+
+    const identity = normalizePlayerIdentity({
+        bio: "x".repeat(MAX_PROFILE_BIO_LENGTH + 20),
+        socialLinks: [
+            { label: "Profile", url: "https://example.com/operator" },
+            { label: "Unsafe", url: "javascript:alert(1)" }
+        ],
+        favoriteCommands: ["raid", "raid", "profile"],
+        favoriteChannelIds: ["not-a-snowflake"],
+        showcase: { achievementIds: ["a", "b", "c", "d"] }
+    });
+    assert.equal(identity.bio.length, MAX_PROFILE_BIO_LENGTH);
+    assert.deepEqual(identity.socialLinks.map(link => link.label), ["Profile"]);
+    assert.deepEqual(identity.favoriteCommands, ["raid", "profile"]);
+    assert.deepEqual(identity.favoriteChannelIds, []);
+    assert.equal(identity.showcase.achievementIds.length, 3);
+    assert.deepEqual(defaultPlayerIdentity().showcase.emojiIds, []);
+    const now = Date.parse("2026-11-30T12:00:00Z");
+    const progression = defaultPlayerProgression(now);
+    recordEngagementProgress(progression, 500, 0, now);
+    recordEngagementProgress(progression, 200, 2, now);
+    assert.equal(progression.weekly.period, getWeeklyPeriod(now));
+    assert.equal(progression.weekly.xp, 700);
+    assert.equal(progression.weekly.messages, 1);
+    assert.equal(progression.weekly.voiceMinutes, 2);
+    const rolled = normalizePlayerProgression(progression, now + 8 * 24 * 60 * 60 * 1000);
+    assert.equal(rolled.weekly.xp, 0, "weekly counters reset without deleting lifetime state");
+    assert.equal(rolled.seasonal.xp, 700);
 
     const snapshot: ProfileSnapshot = {
-        userId: "111", username: "Operator", avatarUrl: null, cosmetics: state, preferences: { doubleXpDm: true, showCheckpointRating: false },
+        userId: "111", username: "Operator", avatarUrl: null, cosmetics: state, identity,
+        preferences: { doubleXpDm: true, showCheckpointRating: false },
         xp: 5000, level: 5, xpBar: "▰▰▱", xpRole: "Recruit", prestigeLabel: "None", fnTokens: 10, bankTokens: 0, pmcLevel: 1, pmcXp: 0,
         pmcRaids: 0, pmcRaidWins: 0, pmcBossKills: 0, voiceMultiplier: 2, inVoice: true, voiceTime: "2h", dailyStreak: 1, lastXpAt: 0,
         achievementTitle: null, xpAchievements: { earned: [], total: 5, next: null }, voiceAchievements: { earned: [], total: 5, next: null },
         recentAchievements: [], latestCrate: null, nextCrateAt: null, bossHearts: [],
         checkpoint: { rating: 88, tier: "Elite", url: null }, games: { played: 0, wins: 0, losses: 0, net: 0 },
-        cosmeticShopEnabled: true, priceMultiplier: 1
+        progression, cosmeticShopEnabled: true, priceMultiplier: 1
     };
     const overview = buildProfileEmbed(snapshot, "overview");
     assert.equal(overview.color, 0x2b1d52, "profile uses the equipped FNT theme color");
@@ -249,7 +292,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.match(JSON.stringify(buildProfileComponents(snapshot, "overview", "222")), new RegExp(PROFILE_IDS.shop));
     assert.doesNotMatch(JSON.stringify(buildProfileComponents({ ...snapshot, cosmeticShopEnabled: false }, "overview", "111")), new RegExp(PROFILE_IDS.shop));
 
-    for (const kind of ["theme", "title", "badge"] as const) {
+    for (const kind of ["theme", "title", "badge", "card", "emoji"] as const) {
         const shop = buildShopPayload(state, 1000, kind, 1);
         assert.ok(shop.components.length <= 5);
         assert.match(JSON.stringify(shop.embeds[0]), /Cosmetic only/);
