@@ -13,7 +13,9 @@ import {
 } from "../tickets/records";
 import { buildTicketCommandEmbedPayload } from "../tickets/opsPanel";
 import { requireAdministrator, requireGuild } from "../core/guards";
-import { canManageTicketActions, resolveTicketTargetChannelId } from "../tickets/actions";
+import {
+    canManageTicketActions, handleTicketAssignCommand, handleTicketUnclaimCommand, resolveTicketTargetChannelId
+} from "../tickets/actions";
 import { createTicketChannel } from "../tickets/channels";
 import { type CommandHandlerMap, ticketCommandHandlers } from "./registry";
 import { buildStaffHomeFor, isStaffMember } from "../staff/staffDesk";
@@ -135,6 +137,9 @@ export const ticketReportCommands: CommandHandlerMap = {
     ticketassign: async interaction => {
         return await ticketCommandHandlers.ticketassign(interaction);
     },
+    tickettransfer: async interaction => handleTicketAssignCommand(interaction),
+    ticketreassign: async interaction => handleTicketAssignCommand(interaction),
+    ticketunclaim: async interaction => handleTicketUnclaimCommand(interaction),
     ticketstatus: async interaction => {
         return await ticketCommandHandlers.ticketstatus(interaction);
     },

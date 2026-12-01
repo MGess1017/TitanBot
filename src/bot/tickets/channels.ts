@@ -11,6 +11,7 @@ import {
     TICKET_DEFAULT_CATEGORY_ID, TICKET_EXPORT_WEBHOOK_URL, TICKET_HANDLER_ROLE_ID, TICKET_TRANSCRIPT_DIR
 } from "../core/config";
 import { client } from "../core/client";
+import { getOfficialHandler, getSupportReviews } from "./support";
 import { recordTicketCreateAttempt, recordTicketCreateFailure } from "../core/metrics";
 import { releaseTicketCreateLock, tryAcquireTicketCreateLock } from "../core/ops";
 import { appendAuditEvent } from "../core/audit";
@@ -29,6 +30,7 @@ import { buildTicketOpsComponents, buildTicketOpsEmbed, updateTicketOpsPanelMess
 import { BOT_SRC_DIR } from "../core/paths";
 import { postStaffAlert } from "../staff/staffDesk";
 import { notifyTicketRecipient } from "./experience";
+import { ensureUser, savePoints, syncProgressAchievements } from "../../utils";
 
 function isOwnerTopicMatch(topic: string | null | undefined, ownerId: string): boolean {
     return findChannelOwnerFromTopic(topic) === ownerId;
@@ -127,7 +129,7 @@ export async function createTicketChannel(guild: Guild, ownerId: string, reason:
             if (!recovered) return { error: `An existing store channel <#${channel.id}> needs owner review; its recovery could not be saved.` };
             if (recovered.guildId !== guild.id || recovered.ownerId !== ownerId) throw new Error("Store ticket channel conflicts with an existing ticket record.");
             recovered.category = "store"; recovered.intakeCategory = "store";
-            recovered.assignedToId = guild.ownerId; recovered.status = "claimed";
+            recovered.assignedToId = null; recovered.status = "open";
             if (!saveTicketStore()) return { error: `An existing store channel <#${channel.id}> needs owner review; its routing could not be saved.` };
             appendAuditEvent("store_ticket_recovered", { guildId: guild.id, ownerId, channelId: channel.id, ticketId: recovered.id });
         }
@@ -285,8 +287,6 @@ export async function createTicketChannel(guild: Guild, ownerId: string, reason:
     }
     if (storeItem) {
         ticket.intakeCategory = "store";
-        ticket.assignedToId = guild.ownerId;
-        ticket.status = "claimed";
         ticket.tags = ["store", `item-${storeItem.number}`, `revision-${storeItem.revision}`];
     }
     if (!saveTicketStore()) {
@@ -317,7 +317,7 @@ export async function createTicketChannel(guild: Guild, ownerId: string, reason:
         { name: "Reason", value: reason || "No reason provided" }
     ]);
 
-    if (!storeItem) await autoRouteTicket(guild, ticket);
+    await autoRouteTicket(guild, ticket);
     await notifyTicketRecipient(ticket, "member_reply", `created:${ticket.id}`);
     if (storeItem && !panelMessage) return { error: `Your owner ticket <#${created.id}> exists and its request details are saved, but the request card could not be posted. Check bot Send Messages, Embed Links and Attach Files permissions; do not open another ticket.` };
 
@@ -381,6 +381,9 @@ export async function closeTicketChannel(guild: Guild, channelId: string, closed
 async function performCloseTicketChannel(guild: Guild, channelId: string, closedById: string, closeReason: string): Promise<string> {
     const tracked = findTicketByChannel(channelId);
     if (!tracked || tracked.guildId !== guild.id) return "This is not a ticket in this server.";
+    if (!tracked.assignedToId || !await getOfficialHandler(guild, tracked.assignedToId)) {
+        return "Assign this ticket to an official ticket handler before closing it.";
+    }
     const channel = guild.channels.cache.get(channelId) || await guild.channels.fetch(channelId);
     if (!channel || channel.type !== ChannelType.GuildText) return "The ticket channel is missing.";
     const botMember = guild.members.me || await guild.members.fetchMe();
@@ -438,6 +441,7 @@ async function performClaimTicketChannel(guild: Guild, channelId: string, claime
     const status = normalizeTicketStatus(ticket.status);
     if (status === "resolved") return "This ticket is already permanently resolved.";
     if (status === "archived") return "This ticket is archived. Use /reopenticket to continue handling or /resolveticket for permanent closure.";
+    if (!await getOfficialHandler(guild, claimerId)) return "Only members with the official Ticket Handler role can claim tickets.";
     if (ticket.claimedById && ticket.claimedById !== claimerId) {
         return `Ticket already claimed by <@${ticket.claimedById}>.`;
     }
@@ -472,6 +476,9 @@ export async function resolveTicketChannel(guild: Guild, channelId: string, reso
 async function performResolveTicketChannel(guild: Guild, channelId: string, resolverId: string, resolvedReason: string): Promise<string> {
     const tracked = findTicketByChannel(channelId);
     if (!tracked || tracked.guildId !== guild.id || tracked.status !== "archived") return "Close this ticket before permanently resolving it.";
+    if (!tracked.assignedToId || !await getOfficialHandler(guild, tracked.assignedToId)) {
+        return "Assign this ticket to an official Ticket Handler before resolving it.";
+    }
     let transcript;
     try {
         const exported = await exportTicketTranscript({
@@ -501,6 +508,34 @@ async function performResolveTicketChannel(guild: Guild, channelId: string, reso
                 .setDescription(`Transcript verified, but the resolution could not be saved. <#${channelId}> remains available; check storage before retrying.`).toJSON()]
         }).catch(error => console.error("Could not alert staff about resolution save failure:", error));
         return "Transcript verified, but the resolution could not be saved. The ticket channel has been preserved.";
+    }
+    try {
+        getSupportReviews().recordPerformance({
+            guildId: ticket.guildId,
+            ticketId: ticket.id,
+            handlerId: ticket.assignedToId!,
+            category: ticket.category || "general",
+            openedAt: ticket.createdAt,
+            firstResponseAt: ticket.firstResponseAt,
+            resolvedAt: ticket.resolvedAt || Date.now(),
+            outcome: "resolved"
+        });
+        const handlerState = ensureUser(ticket.assignedToId!);
+        handlerState.progression.support.resolved += 1;
+        handlerState.progression.support.categoryCounts[ticket.category || "general"] =
+            (handlerState.progression.support.categoryCounts[ticket.category || "general"] || 0) + 1;
+        if (ticket.firstResponseAt && ticket.firstResponseAt - ticket.createdAt <= 5 * 60_000) {
+            handlerState.progression.support.fastResponses += 1;
+        }
+        handlerState.progression.support.reputation = getSupportReviews().stats(ticket.guildId, ticket.assignedToId!).reputation.lifetime;
+        syncProgressAchievements(ticket.assignedToId!);
+        savePoints();
+    } catch (error) {
+        console.error(`Ticket #${ticket.id} resolved, but support performance could not be saved:`, error);
+        await postStaffAlert({
+            embeds: [new EmbedBuilder().setColor(0xf59e0b).setTitle(`Ticket #${ticket.id} — Support Record Failed`)
+                .setDescription("The ticket is resolved, but its handler performance record was not saved. Staff should inspect support review storage.").toJSON()]
+        }).catch(() => undefined);
     }
 
     const exportWebhook = ensureTicketConfig(guild.id).exportWebhookUrl || TICKET_EXPORT_WEBHOOK_URL;

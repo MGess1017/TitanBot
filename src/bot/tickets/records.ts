@@ -10,7 +10,8 @@ import {
     claimTicketByChannel as stateClaimTicketByChannel, createTicketEntry as stateCreateTicketEntry,
     getTicketSlaState as stateGetTicketSlaState, reopenTicketByChannel as stateReopenTicketByChannel,
     resolveTicketByChannel as stateResolveTicketByChannel, setTicketPanelMessageId as stateSetTicketPanelMessageId,
-    setTicketWorkflowStatus as stateSetTicketWorkflowStatus
+    setTicketWorkflowStatus as stateSetTicketWorkflowStatus,
+    unclaimTicketByChannel as stateUnclaimTicketByChannel
 } from "../../services/ticketState";
 import type { TicketNote } from "../../services/ticketEnhancements";
 import { client } from "../core/client";
@@ -25,11 +26,10 @@ import { ticketActions } from "../../services/ticketExperience";
 
 export function buildTicketCsatButtons(ticketId: number): ActionRowBuilder<ButtonBuilder> {
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder().setCustomId(`${TICKET_IDS.csatPrefix}:${ticketId}:1`).setLabel("1").setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId(`${TICKET_IDS.csatPrefix}:${ticketId}:2`).setLabel("2").setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId(`${TICKET_IDS.csatPrefix}:${ticketId}:3`).setLabel("3").setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId(`${TICKET_IDS.csatPrefix}:${ticketId}:4`).setLabel("4").setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId(`${TICKET_IDS.csatPrefix}:${ticketId}:5`).setLabel("5").setStyle(ButtonStyle.Success)
+        ...[1, 2, 3, 4, 5].map(rating => new ButtonBuilder()
+            .setCustomId(`${TICKET_IDS.csatPrefix}:${ticketId}:${rating}`)
+            .setLabel("⭐".repeat(rating))
+            .setStyle(rating >= 4 ? ButtonStyle.Success : rating === 3 ? ButtonStyle.Primary : ButtonStyle.Secondary))
     );
 }
 
@@ -197,6 +197,11 @@ export function setTicketWorkflowStatus(channelId: string, workflowStatus: Ticke
 export function assignTicketToUser(channelId: string, assigneeId: string, ownsLock = false): TicketEntry | null {
     if (!ownsLock && ticketActions.isBusy(channelId)) return null;
     return stateAssignTicketToUser(ticketStore.tickets, channelId, assigneeId, saveTicketStore);
+}
+
+export function unclaimTicketByChannel(channelId: string, actorId: string, ownsLock = false): TicketEntry | null {
+    if (!ownsLock && ticketActions.isBusy(channelId)) return null;
+    return stateUnclaimTicketByChannel(ticketStore.tickets, channelId, actorId, saveTicketStore);
 }
 
 export function reopenTicketByChannel(channelId: string, reopenedById: string, reopenReason: string): TicketEntry | null {

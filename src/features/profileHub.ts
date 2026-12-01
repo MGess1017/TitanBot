@@ -18,6 +18,7 @@ export const PROFILE_PAGES = {
     achievements: { label: "Achievements", emoji: "🏆", description: "Earned awards and next targets" },
     collections: { label: "Collections", emoji: "🎒", description: "Cosmetics, crates, boss hearts, player card" },
     activity: { label: "Activity", emoji: "⏱️", description: "Voice, streaks, raids, and games" },
+    support: { label: "Support", emoji: "⭐", description: "Ticket ratings, response performance, and support reputation" },
     preferences: { label: "Preferences", emoji: "⚙️", description: "Notifications and profile visibility" }
 } as const;
 export type ProfilePage = keyof typeof PROFILE_PAGES;
@@ -72,6 +73,17 @@ export type ProfileSnapshot = {
         total: number;
         percentage: number;
         available: Array<{ id: string; title: string }>;
+    };
+    supportStats?: {
+        averageRating: number | null;
+        ticketsResolved: number;
+        approval: number;
+        rank: string;
+        responseTime: string;
+        fiveStarStreak: number;
+        ratingBreakdown: [number, number, number, number, number];
+        reputation: { lifetime: number; weekly: number; monthly: number; seasonal: number };
+        recentReviews: Array<{ rating: number; comment: string; at: number }>;
     };
     recentAchievements: string[];
     latestCrate: { name: string; xp: number; claimedAt: number; color: number } | null;
@@ -231,6 +243,38 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
                 { name: "Show Arena Rating", value: snapshot.preferences.showCheckpointRating ? "✅ On" : "❌ Off", inline: true }
             );
             break;
+        case "support":
+            if (!snapshot.supportStats) {
+                embed.setDescription("Support statistics are available only to official Ticket Handlers.");
+                break;
+            }
+            embed.setDescription([
+                "━━━━━━━━━━━━ Support Statistics ━━━━━━━━━━━━",
+                `**Average Rating** ${"⭐".repeat(Math.round(snapshot.supportStats.averageRating || 0))} ${snapshot.supportStats.averageRating?.toFixed(2) || "No ratings"}`,
+                `**Tickets Resolved** ${snapshot.supportStats.ticketsResolved.toLocaleString()}`,
+                `**Community Approval** ${snapshot.supportStats.approval}%`,
+                `**Current Support Rank** ${snapshot.supportStats.rank}`,
+                `**Average Response Time** ${snapshot.supportStats.responseTime}`,
+                `**Current Five-Star Streak** ${snapshot.supportStats.fiveStarStreak}`,
+                `**Reputation** Lifetime ${snapshot.supportStats.reputation.lifetime.toLocaleString()} • Weekly ${snapshot.supportStats.reputation.weekly.toLocaleString()} • Monthly ${snapshot.supportStats.reputation.monthly.toLocaleString()} • Seasonal ${snapshot.supportStats.reputation.seasonal.toLocaleString()}`,
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            ].join("\n")).addFields(
+                {
+                    name: "Rating Breakdown",
+                    value: snapshot.supportStats.ratingBreakdown.map((count, index) =>
+                        `${"⭐".repeat(5 - index)} **${count.toLocaleString()}**`).join("\n"),
+                    inline: false
+                },
+                {
+                    name: "Recent Reviews",
+                    value: snapshot.supportStats.recentReviews.length
+                        ? snapshot.supportStats.recentReviews.map(review =>
+                            `${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)} "${review.comment || "No written review"}"`).join("\n").slice(0, 1024)
+                        : "No reviews yet.",
+                    inline: false
+                }
+            );
+            break;
         default:
             break;
     }
@@ -244,7 +288,9 @@ export function buildProfileComponents(snapshot: ProfileSnapshot, page: ProfileP
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
             .setCustomId(`${PROFILE_IDS.page}:${snapshot.userId}`)
             .setPlaceholder("Profile section")
-            .addOptions(Object.entries(PROFILE_PAGES).map(([key, value]) => ({
+            .addOptions(Object.entries(PROFILE_PAGES)
+                .filter(([key]) => key !== "support" || Boolean(snapshot.supportStats))
+                .map(([key, value]) => ({
                 label: value.label, value: key, emoji: value.emoji, description: value.description, default: key === page
             })))).toJSON()
     ];

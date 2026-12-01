@@ -312,6 +312,22 @@ export function assignTicketToUser(tickets: TicketRecord[], channelId: string, a
     return null;
 }
 
+export function unclaimTicketByChannel(tickets: TicketRecord[], channelId: string, actorId: string, save: SaveTicketStore): TicketRecord | null {
+    const ticket = tickets.find(t => t.channelId === channelId
+        && ["open", "claimed"].includes(normalizeTicketStatus(t.status)));
+    if (!ticket) return null;
+    const snapshot = cloneTicket(ticket);
+    ticket.status = "open";
+    ticket.claimedById = null;
+    ticket.assignedToId = null;
+    ticket.workflowStatus = ticket.firstResponseAt ? "responded" : "new";
+    ticket.updatedAt = Date.now();
+    recordEvent(ticket, actorId, "unclaimed", `Ticket returned to the support queue by ${actorId}.`);
+    if (save()) return ticket;
+    restoreTicket(ticket, snapshot);
+    return null;
+}
+
 export function getTicketSlaState(
     ticket: Pick<TicketRecord, "firstResponseAt" | "createdAt" | "status" | "workflowStatus" | "slaPausedAt" | "slaPausedMs">,
     now = Date.now(),

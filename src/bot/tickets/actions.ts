@@ -1,19 +1,18 @@
 // Ticket permission checks and assignment.
 import { ChannelType, ChatInputCommandInteraction, GuildMember, PermissionFlagsBits, type APIInteractionGuildMember } from "discord.js";
-import { TICKET_HANDLER_ROLE_ID } from "../core/config";
 import { rejectIfDuplicateCommand } from "../core/ops";
 import { appendAuditEvent } from "../core/audit";
-import { assignTicketToUser, ensureTrackedTicketByChannelId, sendTicketLog } from "./records";
+import { assignTicketToUser, ensureTrackedTicketByChannelId, sendTicketLog, unclaimTicketByChannel } from "./records";
 import { buildTicketCommandEmbedPayload, updateTicketOpsPanelMessage } from "./opsPanel";
 import { requireGuild } from "../core/guards";
 import { ticketActions } from "../../services/ticketExperience";
+import { isOfficialTicketHandler } from "./support";
 
 export function canManageTicketActions(member: GuildMember | APIInteractionGuildMember): boolean {
     const administrator = typeof member.permissions === "string"
         ? (BigInt(member.permissions) & PermissionFlagsBits.Administrator) !== 0n
         : member.permissions.has(PermissionFlagsBits.Administrator);
-    return administrator || (Array.isArray(member.roles)
-        ? member.roles.includes(TICKET_HANDLER_ROLE_ID) : member.roles.cache.has(TICKET_HANDLER_ROLE_ID));
+    return administrator || isOfficialTicketHandler(member);
 }
 
 export function resolveTicketTargetChannelId(interaction: ChatInputCommandInteraction): { channelId: string | null; error: string | null } {
@@ -36,6 +35,28 @@ export async function handleTicketAssignCommand(interaction: ChatInputCommandInt
     const target = resolveTicketTargetChannelId(interaction);
     if (!target.channelId || target.error) return target.error || "Choose a ticket channel.";
     return ticketActions.run(target.channelId, () => performTicketAssignCommand(interaction, usedAlias));
+}
+
+export async function handleTicketUnclaimCommand(interaction: ChatInputCommandInteraction): Promise<string> {
+    const target = resolveTicketTargetChannelId(interaction);
+    if (!target.channelId || target.error) return target.error || "Choose a ticket channel.";
+    const member = interaction.member as GuildMember | null;
+    if (!interaction.guild || !member || !canManageTicketActions(member)) return "Only administrators or official Ticket Handlers can unclaim tickets.";
+    return ticketActions.run(target.channelId, async () => {
+        const ticket = await ensureTrackedTicketByChannelId(interaction.guild!, target.channelId!, interaction.user.id);
+        if (!ticket) return "This channel is not a tracked ticket.";
+        if (!["open", "claimed"].includes(ticket.status)) return "Only active tickets can be unclaimed.";
+        const updated = unclaimTicketByChannel(ticket.channelId, interaction.user.id, true);
+        if (!updated) return "This ticket could not be returned to the queue.";
+        await updateTicketOpsPanelMessage(interaction.guild!, updated);
+        appendAuditEvent("ticket_unclaim", {
+            guildId: interaction.guildId,
+            ticketId: updated.id,
+            actorId: interaction.user.id,
+            channelId: updated.channelId
+        });
+        return `Ticket #${updated.id} is unassigned and available for claim.`;
+    });
 }
 
 async function performTicketAssignCommand(interaction: ChatInputCommandInteraction, usedAlias = false): Promise<string> {
@@ -62,9 +83,7 @@ async function performTicketAssignCommand(interaction: ChatInputCommandInteracti
     if (assignDedupeError) return assignDedupeError;
     const assigneeMember = interaction.guild ? await interaction.guild.members.fetch(assignee.id).catch(() => null) : null;
     if (!assigneeMember) return "Unable to find that member in this server.";
-    if (!canManageTicketActions(assigneeMember) && !assigneeMember.permissions.has(PermissionFlagsBits.Administrator)) {
-        return "Assignee must be an admin or have the ticket handler role.";
-    }
+    if (!isOfficialTicketHandler(assigneeMember)) return "Assignee must have the configured official ticket handler role.";
 
     const assigned = assignTicketToUser(target.channelId, assignee.id, true);
     if (!assigned) return "Unable to assign this ticket right now.";

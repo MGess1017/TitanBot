@@ -178,7 +178,7 @@ assert.equal(card.fields?.length, 4, "default ticket has three summary fields an
 assert.deepEqual(card.fields?.map(field => field.name), ["Member", "Status", "Handler", "Your request"]);
 assert.ok(!JSON.stringify(card).match(/SLA|Lifecycle|Workflow|Command Deck|Case Graph|Not provided|No evidence/));
 assert.ok(JSON.stringify(card).length < 750, "member card stays compact");
-assert.equal(functions.buildTicketOpsComponents(ticket)[0].components.length, 4);
+assert.equal(functions.buildTicketOpsComponents(ticket)[0].components.length, 5);
 const assigned = { ...ticket, assignedToId: "handler", status: "claimed" as const, workflowStatus: "responded" as const };
 assert.equal(functions.buildTicketOpsEmbed(assigned).data.fields?.[1].value, "In progress");
 assert.equal(functions.buildTicketOpsEmbed(assigned).data.fields?.[2].value, "<@handler>");

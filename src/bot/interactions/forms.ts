@@ -1,8 +1,8 @@
 // Interaction handlers: ticket, report, gear, and giveaway forms.
 import {
-    ChannelType, EmbedBuilder, GuildMember, MessageFlags, PermissionFlagsBits, type Interaction
+    ActionRowBuilder, ChannelType, EmbedBuilder, GuildMember, MessageFlags, ModalBuilder,
+    PermissionFlagsBits, TextInputBuilder, TextInputStyle, type Interaction
 } from "discord.js";
-import { ensureUser, savePoints } from "../../utils";
 import { buildTicketIntakeReason, classifyTicketCategory } from "../../services/ticketEnhancements";
 import { ITEM_DEFS } from "../../game/catalog";
 import {
@@ -15,6 +15,8 @@ import { createAndPostGiveaway, sendGiveawayLog } from "../giveaways/giveaways";
 import { appendAuditEvent } from "../core/audit";
 import { parseDurationMs, parseUserIdFromReportTarget, submitFormalUserReport } from "../moderation/store";
 import { findTicketById, saveTicketStore } from "../tickets/store";
+import { getOfficialHandler, getSupportReviews } from "../tickets/support";
+import { ensureUser, savePoints, syncProgressAchievements } from "../../utils";
 import { buildGearActionModal, buildTicketCategoryPicker, buildTicketRetryRow } from "../ui/modals";
 import { requireGuild } from "../core/guards";
 import { GEAR_MODAL_PREFIX, GIVEAWAY_IDS, REPORT_IDS, TICKET_IDS } from "../ui/ids";
@@ -288,33 +290,84 @@ export async function handleFormInteraction(interaction: Interaction): Promise<b
             return true;
         }
 
-        ticket.csat = {
-            rating,
-            submittedAt: Date.now(),
-            submittedById: interaction.user.id
-        };
-        ticket.updatedAt = Date.now();
-        const saved = saveTicketStore();
-        if (!saved) {
-            if (interaction.guildId) {
-                await interaction.reply({ content: "Unable to save feedback due to a store conflict. Please try again.", flags: MessageFlags.Ephemeral }).catch(() => undefined);
-            } else {
-                await interaction.reply({ content: "Unable to save feedback due to a store conflict. Please try again." }).catch(() => undefined);
-            }
+        if (ticket.ownerId !== interaction.user.id) {
+            await interaction.reply({ content: "Only the member who opened this ticket can review it.", ...(interaction.guildId ? { flags: MessageFlags.Ephemeral } : {}) });
             return true;
         }
-
-        appendAuditEvent("ticket_csat", {
-            ticketId: ticket.id,
-            guildId: ticket.guildId,
-            rating,
-            submittedById: interaction.user.id
-        });
-
-        if (interaction.guildId) {
-            await interaction.reply({ content: `Thanks for rating ticket #${ticket.id} with ${rating}/5.`, flags: MessageFlags.Ephemeral }).catch(() => undefined);
-        } else {
-            await interaction.reply({ content: `Thanks for rating ticket #${ticket.id} with ${rating}/5.` }).catch(() => undefined);
+        if (ticket.status !== "resolved" || !ticket.assignedToId) {
+            await interaction.reply({ content: "This ticket is not eligible for review yet.", ...(interaction.guildId ? { flags: MessageFlags.Ephemeral } : {}) });
+            return true;
+        }
+        const modal = new ModalBuilder()
+            .setCustomId(`${TICKET_IDS.csatModal}:${ticket.id}:${rating}`)
+            .setTitle(`Support Review • ${"⭐".repeat(rating)}`)
+            .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
+                new TextInputBuilder().setCustomId(TICKET_IDS.csatComment).setLabel("Optional written review")
+                    .setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(500)
+            ));
+        await interaction.showModal(modal);
+        return true;
+    }
+    if (interaction.isModalSubmit() && interaction.customId.startsWith(`${TICKET_IDS.csatModal}:`)) {
+        const [, , ticketIdRaw, ratingRaw] = interaction.customId.split(":");
+        const ticket = findTicketById(Number(ticketIdRaw));
+        const rating = Number(ratingRaw);
+        if (!ticket || ticket.ownerId !== interaction.user.id || ticket.status !== "resolved" || !ticket.assignedToId) {
+            await interaction.reply({ content: "This ticket review is no longer available.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        const comment = interaction.fields.getTextInputValue(TICKET_IDS.csatComment).trim();
+        const guild = client.guilds.cache.get(ticket.guildId) || await client.guilds.fetch(ticket.guildId).catch(() => null);
+        const handler = guild ? await getOfficialHandler(guild, ticket.assignedToId) : null;
+        if (!handler) {
+            await interaction.reply({ content: "This handler is no longer eligible for official support ratings.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        try {
+            const supportReviews = getSupportReviews();
+            const review = supportReviews.submit({
+                guildId: ticket.guildId,
+                ticketId: ticket.id,
+                ownerId: ticket.ownerId,
+                handlerId: ticket.assignedToId,
+                category: ticket.category || "general",
+                rating,
+                comment
+            });
+            ticket.csat = {
+                rating,
+                submittedAt: review.at,
+                submittedById: interaction.user.id,
+                ...(comment ? { comment } : {})
+            };
+            ticket.updatedAt = Date.now();
+            if (!saveTicketStore()) {
+                supportReviews.rollbackReview(ticket.guildId, ticket.id);
+                throw new Error("The ticket review could not be linked to the ticket record.");
+            }
+            const stats = supportReviews.stats(ticket.guildId, ticket.assignedToId);
+            const handlerState = ensureUser(ticket.assignedToId);
+            handlerState.progression.reputation = stats.reputation.lifetime;
+            handlerState.progression.support.ratingCount += 1;
+            handlerState.progression.support.ratingSum += rating;
+            if (rating === 5) {
+                handlerState.progression.support.fiveStarReviews += 1;
+                handlerState.progression.support.fiveStarStreak += 1;
+            } else handlerState.progression.support.fiveStarStreak = 0;
+            handlerState.progression.support.reputation = stats.reputation.lifetime;
+            handlerState.progression.support.perfectMonths = stats.perfectMonths;
+            syncProgressAchievements(ticket.assignedToId);
+            savePoints();
+            appendAuditEvent("ticket_csat", {
+                ticketId: ticket.id,
+                guildId: ticket.guildId,
+                handlerId: ticket.assignedToId,
+                rating,
+                submittedById: interaction.user.id
+            });
+            await interaction.reply({ content: `Thanks for rating ticket #${ticket.id}: ${"⭐".repeat(rating)}`, flags: MessageFlags.Ephemeral });
+        } catch (error) {
+            await interaction.reply({ content: error instanceof Error ? error.message : "The review could not be saved.", flags: MessageFlags.Ephemeral });
         }
         return true;
     }

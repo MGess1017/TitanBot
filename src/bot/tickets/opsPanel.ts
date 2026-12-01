@@ -124,6 +124,8 @@ export function buildTicketOpsComponents(ticket: TicketEntry): ActionRowBuilder<
             new ButtonBuilder().setCustomId(TICKET_IDS.claim)
                 .setLabel(ticket.claimedById ? "Claimed" : "Claim Ticket")
                 .setStyle(ButtonStyle.Primary).setDisabled(Boolean(ticket.claimedById)),
+            new ButtonBuilder().setCustomId(TICKET_IDS.unclaim)
+                .setLabel("Unclaim").setStyle(ButtonStyle.Danger).setDisabled(!ticket.assignedToId),
             new ButtonBuilder().setCustomId(TICKET_IDS.close).setLabel("Close Ticket").setStyle(ButtonStyle.Secondary)
         );
         row.addComponents(new ButtonBuilder().setCustomId(TICKET_IDS.requestClose)

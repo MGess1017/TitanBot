@@ -25,9 +25,47 @@ import { buildPmcProfilePayload } from "../raid/views";
 import { type CommandHandlerMap } from "./registry";
 import { buildProfilePayload } from "../profile/profile";
 import { buildXpProfilePayload } from "../profile/cards";
+import { formatResponseTime, getSupportReviews, isOfficialTicketHandler, visualStars } from "../tickets/support";
 
 /** General, bank, trade, XP, and profile commands. */
 export const generalCommands: CommandHandlerMap = {
+    supportleaderboard: async interaction => {
+        if (!interaction.guild) return "Support leaderboards are only available in a server.";
+        const metric = (interaction.options.getString("metric") || "rating") as
+            "rating" | "tickets" | "reputation" | "response" | "fiveStar";
+        const seasonal = interaction.options.getBoolean("seasonal") || false;
+        const rows = getSupportReviews().leaderboard(interaction.guild.id, metric, seasonal).slice(0, 25);
+        const official: typeof rows = [];
+        for (const row of rows) {
+            const member = await interaction.guild.members.fetch(row.handlerId).catch(() => null);
+            if (isOfficialTicketHandler(member)) official.push(row);
+            if (official.length >= 10) break;
+        }
+        const labels = {
+            rating: "Average Rating",
+            tickets: "Tickets Resolved",
+            reputation: "Support Reputation",
+            response: "Fastest Response",
+            fiveStar: "Five-Star Reviews"
+        };
+        const embed = new EmbedBuilder()
+            .setColor(0xf1c40f)
+            .setTitle(`⭐ Official Support Leaders • ${labels[metric]}`)
+            .setDescription(`${seasonal ? "Current season" : "All time"} • Only members with the configured Ticket Handler role are ranked.`);
+        embed.addFields({
+            name: "Rankings",
+            value: official.length ? official.map((row, index) => {
+                const value = metric === "rating"
+                    ? `${visualStars(row.averageRating || 0)} ${(row.averageRating || 0).toFixed(2)}`
+                    : metric === "tickets" ? `${row.ticketsResolved} resolved`
+                    : metric === "reputation" ? `${seasonal ? row.reputation.seasonal : row.reputation.lifetime} reputation`
+                    : metric === "response" ? formatResponseTime(row.responseTimeMs)
+                    : `${row.fiveStarReviews} five-star reviews`;
+                return `**#${index + 1}** <@${row.handlerId}> — ${value}`;
+            }).join("\n") : "No official support statistics yet."
+        });
+        return JSON.stringify({ embed: embed.toJSON(), profilePayload: true });
+    },
     ping: async () => {
         return "Pong.";
     },

@@ -212,7 +212,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
 {
     assert.ok(COSMETICS.every(item => !("xp" in item) && !("odds" in item)), "cosmetics carry no gameplay stats");
     assert.equal(COSMETICS.find(item => item.id === DEFAULT_THEME_ID)?.price, 0);
-    assert.ok(COSMETICS.filter(item => item.kind === "theme").every(item => item.name.startsWith("FNT")), "every theme keeps the FNT branding");
+    assert.ok(COSMETICS.filter(item => item.kind === "theme").every(item => item.name.startsWith("FNT") || item.name.startsWith("Support")), "themes stay in the FNT/support family");
 
     const state = defaultCosmeticState();
     const wallet = { fnTokens: 500 };
@@ -294,7 +294,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     const achievementMetrics = Object.fromEntries([
         "messages", "commands", "helpedMembers", "events", "raids", "raidWins", "bossKills", "uniqueBosses",
         "cosmetics", "badges", "cards", "emojis", "inventoryItems", "fnTokens", "reputation",
-        "communityScore", "dailyStreak", "prestige", "seasonalXp", "guildContribution"
+        "communityScore", "dailyStreak", "prestige", "seasonalXp", "guildContribution",
+        "supportResolved", "supportAverage", "supportFiveStars", "supportFastResponses", "supportReputation",
+        "supportRaidTickets", "supportGuildTickets", "supportPerfectMonths"
     ].map(key => [key, 0])) as AchievementMetrics;
     achievementMetrics.messages = 1;
     achievementMetrics.raids = 1;
@@ -331,6 +333,25 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.match(JSON.stringify(overview), /Hidden by player/);
     assert.doesNotMatch(JSON.stringify(buildProfileEmbed(snapshot, "collections")), /88\/100/, "hidden rating stays hidden on collections");
     assert.match(JSON.stringify(overview), /2x XP/);
+    const supportSnapshot = {
+        ...snapshot,
+        supportStats: {
+            averageRating: 4.92,
+            ticketsResolved: 1873,
+            approval: 98,
+            rank: "Titan Guardian",
+            responseTime: "4m",
+            fiveStarStreak: 147,
+            ratingBreakdown: [1248, 41, 8, 1, 0] as [number, number, number, number, number],
+            reputation: { lifetime: 120000, weekly: 1500, monthly: 6000, seasonal: 25000 },
+            recentReviews: [{ rating: 5, comment: "Resolved my raid issue quickly.", at: Date.now() }]
+        }
+    } satisfies ProfileSnapshot;
+    const supportProfile = JSON.stringify(buildProfileEmbed(supportSnapshot, "support"));
+    assert.match(supportProfile, /Titan Guardian/);
+    assert.match(supportProfile, /1,873/);
+    assert.match(supportProfile, /Resolved my raid issue quickly/);
+    assert.match(JSON.stringify(buildProfileComponents(supportSnapshot, "overview", "111")), /support/);
 
     const ownerPrefs = JSON.stringify(buildProfileComponents(snapshot, "preferences", "111"));
     assert.match(ownerPrefs, new RegExp(`${PROFILE_IDS.pref}:doubleXpDm:111`), "preference buttons are bound to the owner");

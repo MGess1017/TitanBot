@@ -1,7 +1,7 @@
 import type { TicketStatus } from "./ticketState";
 
 export type TicketPriority = "low" | "normal" | "high";
-export type TicketCategory = "general" | "bug" | "appeal" | "billing" | "account" | "report" | "store";
+export type TicketCategory = "general" | "bug" | "appeal" | "billing" | "account" | "report" | "store" | "raid" | "guild";
 
 export type TicketSlaPolicy = {
     name: string;
@@ -43,6 +43,8 @@ export function classifyTicketCategory(reason: string): TicketCategory {
     if (/account|login|password|verify|2fa/.test(text)) return "account";
     if (/report|abuse|cheat|scam|harass/.test(text)) return "report";
     if (/bug|error|broken|issue|glitch|crash/.test(text)) return "bug";
+    if (/guild|clan/.test(text)) return "guild";
+    if (/raid|boss|dungeon/.test(text)) return "raid";
     return "general";
 }
 
@@ -133,7 +135,9 @@ export function getTicketSlaPolicy(category: string, priority: TicketPriority): 
         appeal: { name: "Appeal", firstResponseMs: 10 * 60 * 1000, resolveMs: 12 * 60 * 60 * 1000 },
         billing: { name: "Billing", firstResponseMs: 8 * 60 * 1000, resolveMs: 8 * 60 * 60 * 1000 },
         account: { name: "Account", firstResponseMs: 10 * 60 * 1000, resolveMs: 12 * 60 * 60 * 1000 },
-        report: { name: "Report", firstResponseMs: 10 * 60 * 1000, resolveMs: 16 * 60 * 60 * 1000 }
+        report: { name: "Report", firstResponseMs: 10 * 60 * 1000, resolveMs: 16 * 60 * 60 * 1000 },
+        raid: { name: "Raid Support", firstResponseMs: 10 * 60 * 1000, resolveMs: 18 * 60 * 60 * 1000 },
+        guild: { name: "Guild Support", firstResponseMs: 15 * 60 * 1000, resolveMs: 24 * 60 * 60 * 1000 }
     };
 
     const chosen = { ...base[normalized] };

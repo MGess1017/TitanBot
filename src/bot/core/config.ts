@@ -97,6 +97,7 @@ export const KNOWLEDGE_BASE_FILE = path.resolve(BOT_SRC_DIR, "../src/data/knowle
 export const ANTI_RAID_INCIDENT_FILE = path.resolve(BOT_SRC_DIR, "../src/data/anti-raid-incidents.json");
 export const WHATS_NEW_FILE = path.resolve(BOT_SRC_DIR, "../src/data/whats-new.json");
 export const TICKET_EXPORT_WEBHOOK_URL = process.env.TICKET_EXPORT_WEBHOOK_URL || "";
+export const SUPPORT_REVIEW_FILE = path.resolve(BOT_SRC_DIR, "../src/data/support-reviews.json");
 export const ARMY_ICON_URL = "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1fa96.png";
 export const OPS_ALERT_COOLDOWN_MS = 60 * 1000;
 export const COMMAND_IDEMPOTENCY_WINDOW_MS = Math.max(0, Number(process.env.COMMAND_IDEMPOTENCY_WINDOW_MS || 15000));

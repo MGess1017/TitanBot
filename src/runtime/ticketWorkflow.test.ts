@@ -152,12 +152,14 @@ async function run(): Promise<void> {
         postStaffAlert: async () => { alerts++; return {}; },
         getTicketDraft: () => currentDraft,
         canManageTicketActions: (member: { staff?: boolean }) => member.staff === true,
+        isOfficialTicketHandler: (member: { staff?: boolean }) => member.staff === true,
         findTicketByChannel: (channelId: string) => records.tickets.find(ticket => ticket.channelId === channelId),
         findTicketById: (id: number) => records.tickets.find(ticket => ticket.id === id),
         updateTicketOpsPanelMessage: async (_guild: unknown, value: TicketRecord) => { updates.push(value.id); },
         appendAuditEvent: () => {},
         resolveTicketChannel: async (_guild: unknown, _channel: string, _actor: string, reason: string) => { resolved++; resolutionReason = reason; return "Resolved"; },
-        assignTicketToUser: () => records.tickets[0]
+        assignTicketToUser: () => records.tickets[0],
+        unclaimTicketByChannel: () => records.tickets[0]
     });
     const api = ctx as {
         notifyTicketRecipient: (ticket: TicketRecord, kind: string, key: string) => Promise<boolean>;
@@ -373,6 +375,16 @@ async function run(): Promise<void> {
     let deletionFails = false;
     const resolutionOrder: string[] = [];
     const resolveCtx = load(["performResolveTicketChannel"], {
+        getOfficialHandler: async () => ({}),
+        getSupportReviews: () => ({
+            recordPerformance: () => undefined,
+            stats: () => ({ reputation: { lifetime: 0 } })
+        }),
+        ensureUser: () => ({ progression: { support: {
+            resolved: 0, fastResponses: 0, reputation: 0, categoryCounts: {}
+        } } }),
+        savePoints: () => undefined,
+        syncProgressAchievements: () => undefined,
         exportTicketTranscript: async () => { resolutionOrder.push("export"); if (exportFails) throw new Error("Disk full"); return exported; },
         findTicketByChannel: () => recipient,
         path, BOT_SRC_DIR: tmp, TICKET_TRANSCRIPT_DIR: tmp, EmbedBuilder,
@@ -383,6 +395,7 @@ async function run(): Promise<void> {
         client: { users: { fetch: async () => null } }
     });
     const resolve = (resolveCtx as { performResolveTicketChannel: (guild: unknown, channel: string, actor: string, reason: string) => Promise<string> }).performResolveTicketChannel;
+    recipient.assignedToId = "handler";
     const resolveGuild = { id: "guild", channels: { delete: async () => {
         resolutionOrder.push("delete"); if (deletionFails) throw new Error("Missing Permissions"); deletes++;
     } } };

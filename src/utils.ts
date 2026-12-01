@@ -749,7 +749,17 @@ function grantProgressAchievements(user: UserState): ProgressAchievement[] {
         dailyStreak: user.dailyStreak,
         prestige: user.prestige,
         seasonalXp: user.progression.seasonal.xp,
-        guildContribution: 0
+        guildContribution: 0,
+        supportResolved: user.progression.support.resolved,
+        supportAverage: user.progression.support.ratingCount >= 25
+            ? user.progression.support.ratingSum / user.progression.support.ratingCount
+            : 0,
+        supportFiveStars: user.progression.support.fiveStarReviews,
+        supportFastResponses: user.progression.support.fastResponses,
+        supportReputation: user.progression.support.reputation,
+        supportRaidTickets: user.progression.support.categoryCounts.raid || 0,
+        supportGuildTickets: user.progression.support.categoryCounts.guild || 0,
+        supportPerfectMonths: user.progression.support.perfectMonths
     };
     const unlocked = [
         ...getNewProgressAchievements(user.xp, user.voiceMinutes, user.achievementIds),

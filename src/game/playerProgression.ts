@@ -30,6 +30,17 @@ export type PlayerProgressionState = {
         events: number;
         helpedMembers: number;
     };
+    support: {
+        resolved: number;
+        ratingCount: number;
+        ratingSum: number;
+        fiveStarReviews: number;
+        fiveStarStreak: number;
+        fastResponses: number;
+        reputation: number;
+        perfectMonths: number;
+        categoryCounts: Record<string, number>;
+    };
 };
 
 function nonNegativeInteger(value: unknown): number {
@@ -56,7 +67,11 @@ export function defaultPlayerProgression(now = Date.now()): PlayerProgressionSta
         weekly: defaultWeekly(now),
         seasonal: { seasonId: null, xp: 0, achievementPoints: 0, communityScore: 0, claimedMilestoneIds: [] },
         milestoneIds: [],
-        lifetime: { messages: 0, commands: 0, events: 0, helpedMembers: 0 }
+        lifetime: { messages: 0, commands: 0, events: 0, helpedMembers: 0 },
+        support: {
+            resolved: 0, ratingCount: 0, ratingSum: 0, fiveStarReviews: 0, fiveStarStreak: 0,
+            fastResponses: 0, reputation: 0, perfectMonths: 0, categoryCounts: {}
+        }
     };
 }
 
@@ -96,6 +111,21 @@ export function normalizePlayerProgression(raw: unknown, now = Date.now()): Play
             commands: nonNegativeInteger(source.lifetime?.commands),
             events: nonNegativeInteger(source.lifetime?.events),
             helpedMembers: nonNegativeInteger(source.lifetime?.helpedMembers)
+        },
+        support: {
+            resolved: nonNegativeInteger(source.support?.resolved),
+            ratingCount: nonNegativeInteger(source.support?.ratingCount),
+            ratingSum: nonNegativeInteger(source.support?.ratingSum),
+            fiveStarReviews: nonNegativeInteger(source.support?.fiveStarReviews),
+            fiveStarStreak: nonNegativeInteger(source.support?.fiveStarStreak),
+            fastResponses: nonNegativeInteger(source.support?.fastResponses),
+            reputation: nonNegativeInteger(source.support?.reputation),
+            perfectMonths: nonNegativeInteger(source.support?.perfectMonths),
+            categoryCounts: source.support?.categoryCounts && typeof source.support.categoryCounts === "object"
+                ? Object.fromEntries(Object.entries(source.support.categoryCounts)
+                    .filter(([key, value]) => /^[a-z0-9_-]{1,30}$/.test(key) && typeof value === "number" && Number.isFinite(value))
+                    .map(([key, value]) => [key, Math.max(0, Math.floor(value as number))]))
+                : {}
         }
     };
 }

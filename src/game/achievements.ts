@@ -20,7 +20,9 @@ export type AchievementMetric =
     | "raids" | "raidWins" | "bossKills" | "uniqueBosses"
     | "cosmetics" | "badges" | "cards" | "emojis" | "inventoryItems"
     | "fnTokens" | "reputation" | "communityScore" | "dailyStreak" | "prestige"
-    | "seasonalXp" | "guildContribution";
+    | "seasonalXp" | "guildContribution" | "supportResolved" | "supportAverage"
+    | "supportFiveStars" | "supportFastResponses" | "supportReputation"
+    | "supportRaidTickets" | "supportGuildTickets" | "supportPerfectMonths";
 
 export type ExtendedAchievement = Omit<ProgressAchievement, "category"> & {
     metric: AchievementMetric;
@@ -107,7 +109,19 @@ export const EXTENDED_ACHIEVEMENTS: ExtendedAchievement[] = [
     { id: "economy_wallet_1m", title: "Seven Figures", description: "Hold 1,000,000 FN Token$.", threshold: 1_000_000, metric: "fnTokens", category: "economy", tier: "diamond", points: 200, reward: reward({ cosmeticIds: ["badge_crown"] }) },
     { id: "streak_30", title: "Never Miss a Day", description: "Maintain a 30-day claim streak.", threshold: 30, metric: "dailyStreak", category: "activity", tier: "titan", points: 350, reward: reward({ cosmeticIds: ["theme_fnt_gradient_sunset"] }) },
     { id: "prestige_5", title: "Prestige Icon", description: "Reach prestige rank V.", threshold: 5, metric: "prestige", category: "legendary", tier: "titan", points: 500, reward: reward({ cosmeticIds: ["card_fnt_prestige"] }) },
-    { id: "hidden_developer", title: "Behind the Signal", description: "Discover a developer easter egg.", threshold: 1, metric: "commands", category: "hidden", tier: "mythic", points: 250, hidden: true, reward: reward({ cosmeticIds: ["badge_gem"] }) }
+    { id: "hidden_developer", title: "Behind the Signal", description: "Discover a developer easter egg.", threshold: 1, metric: "commands", category: "hidden", tier: "mythic", points: 250, hidden: true, reward: reward({ cosmeticIds: ["badge_gem"] }) },
+    { id: "support_first_resolution", title: "First Resolution", description: "Resolve your first official support ticket.", threshold: 1, metric: "supportResolved", category: "staff", tier: "bronze", points: 25, reward: reward({ cosmeticIds: ["badge_support_recruit"] }) },
+    { id: "support_10_resolutions", title: "Support Helper", description: "Resolve 10 official support tickets.", threshold: 10, metric: "supportResolved", category: "staff", tier: "silver", points: 75, reward: reward({ cosmeticIds: ["title_support_helper"] }) },
+    { id: "support_100_resolutions", title: "Support Specialist", description: "Resolve 100 official support tickets.", threshold: 100, metric: "supportResolved", category: "staff", tier: "gold", points: 250, reward: reward({ cosmeticIds: ["border_support_gold"] }) },
+    { id: "support_500_resolutions", title: "Titan Advisor", description: "Resolve 500 official support tickets.", threshold: 500, metric: "supportResolved", category: "staff", tier: "titan", points: 750, reward: reward({ cosmeticIds: ["card_support_titan"] }) },
+    { id: "support_1000_resolutions", title: "Mythic Supporter", description: "Resolve 1,000 official support tickets.", threshold: 1_000, metric: "supportResolved", category: "staff", tier: "mythic", points: 1_500, reward: reward({ cosmeticIds: ["theme_support_mythic"] }) },
+    { id: "support_five_star_hero", title: "Five-Star Hero", description: "Receive 25 five-star support reviews.", threshold: 25, metric: "supportFiveStars", category: "staff", tier: "platinum", points: 300, reward: reward({ cosmeticIds: ["badge_support_star"] }) },
+    { id: "support_lightning", title: "Lightning Responder", description: "Respond to 50 tickets in five minutes or less.", threshold: 50, metric: "supportFastResponses", category: "staff", tier: "diamond", points: 400, reward: reward({ cosmeticIds: ["effect_support_lightning"] }) },
+    { id: "support_community_favorite", title: "Community Favorite", description: "Maintain a 4.8 support rating.", threshold: 4.8, metric: "supportAverage", category: "community", tier: "diamond", points: 400, reward: reward({ cosmeticIds: ["badge_support_guardian"] }) },
+    { id: "support_reputation_10000", title: "Perfect Service Record", description: "Earn 10,000 support reputation.", threshold: 10_000, metric: "supportReputation", category: "staff", tier: "titan", points: 1_000, reward: reward({ cosmeticIds: ["border_support_titan"] }) },
+    { id: "support_raid_specialist", title: "Raid Specialist", description: "Resolve 25 raid support tickets.", threshold: 25, metric: "supportRaidTickets", category: "staff", tier: "platinum", points: 300, reward: reward({ cosmeticIds: ["badge_support_star"] }) },
+    { id: "support_guild_specialist", title: "Guild Specialist", description: "Resolve 25 guild support tickets.", threshold: 25, metric: "supportGuildTickets", category: "staff", tier: "platinum", points: 300, reward: reward({ cosmeticIds: ["badge_support_guardian"] }) },
+    { id: "support_perfect_month", title: "Perfect Month", description: "Complete a month with at least ten all-five-star reviews.", threshold: 1, metric: "supportPerfectMonths", category: "staff", tier: "titan", points: 500, reward: reward({ cosmeticIds: ["theme_support_mythic"] }) }
 ];
 
 export type AchievementMetrics = Record<AchievementMetric, number>;

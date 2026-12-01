@@ -19,6 +19,7 @@ import {
 } from "../../features/profileHub";
 import { equipCosmetic, purchaseCosmetic, type CosmeticKind } from "../../game/cosmetics";
 import { normalizePlayerIdentity, updatePlayerBio } from "../../game/profileIdentity";
+import { formatResponseTime, getSupportReviews, isOfficialTicketHandler } from "../tickets/support";
 import { calculateCheckpointRating, getCheckpointTier } from "../../game/checkpointRating";
 import { getCheckpointCardUrl } from "../panels/playerCards";
 import { client } from "../core/client";
@@ -41,6 +42,10 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
     const games = getGameStatsSummary(target.id);
     const nextXp = XP_ACHIEVEMENTS.find(achievement => user.xp < achievement.threshold);
     const nextVoice = VOICE_ACHIEVEMENTS.find(achievement => voiceMinutes < achievement.threshold);
+    const guildMember = guild?.members.cache.get(target.id);
+    const supportStats = guild && guildMember && isOfficialTicketHandler(guildMember)
+        ? getSupportReviews().stats(guild.id, target.id)
+        : null;
     const earnedAchievements = user.achievementIds
         .map(id => ALL_ACHIEVEMENT_BY_ID.get(id))
         .filter((achievement): achievement is NonNullable<typeof achievement> => Boolean(achievement));
@@ -110,6 +115,21 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
                 : 0,
             available: earnedAchievements.map(achievement => ({ id: achievement.id, title: achievement.title }))
         },
+        ...(supportStats ? {
+            supportStats: {
+                averageRating: supportStats.averageRating,
+                ticketsResolved: supportStats.ticketsResolved,
+                approval: supportStats.approval,
+                rank: supportStats.rank,
+                responseTime: formatResponseTime(supportStats.responseTimeMs),
+                fiveStarStreak: supportStats.fiveStarStreak,
+                ratingBreakdown: supportStats.ratingBreakdown,
+                reputation: supportStats.reputation,
+                recentReviews: supportStats.recentReviews.map(review => ({
+                    rating: review.rating, comment: review.comment, at: review.at
+                }))
+            }
+        } : {}),
         recentAchievements: user.achievements,
         latestCrate: user.latestXpCrate && crate
             ? { name: crate.name, xp: user.latestXpCrate.xp, claimedAt: user.latestXpCrate.claimedAt, color: crate.color }

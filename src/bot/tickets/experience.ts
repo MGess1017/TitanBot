@@ -1,7 +1,7 @@
 // Member closure requests, reply tracking, private staff queue, and targeted reminders.
 import {
     ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Guild, GuildMember,
-    Message, MessageFlags, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+    Message, MessageFlags, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
     UserSelectMenuBuilder, type Interaction, type MessageMentionTypes
 } from "discord.js";
 import {
@@ -17,8 +17,9 @@ import { ensureTicketConfig, findTicketByChannel, findTicketById, saveTicketStor
 import { resolveTicketChannel } from "./channels";
 import { updateTicketOpsPanelMessage } from "./opsPanel";
 import { postStaffAlert } from "../staff/staffDesk";
-import { assignTicketToUser } from "./records";
+import { assignTicketToUser, unclaimTicketByChannel } from "./records";
 import { appendAuditEvent } from "../core/audit";
+import { isOfficialTicketHandler } from "./support";
 
 const notifying = new Set<string>();
 
@@ -62,7 +63,12 @@ export async function trackTicketReply(message: Message): Promise<void> {
     const member = message.member || await message.guild.members.fetch(message.author.id);
     await ticketActions.whenIdle(ticket.channelId);
     const previous = { ...ticket };
-    if (!applyTicketReply(ticket, message.author.id, canManageTicketActions(member), message.createdTimestamp)) return;
+    const staffActor = canManageTicketActions(member);
+    if (!applyTicketReply(ticket, message.author.id, staffActor, message.createdTimestamp)) return;
+    if (message.author.id !== ticket.ownerId
+        && (!isOfficialTicketHandler(member) || message.author.id !== ticket.assignedToId)) {
+        ticket.firstResponseAt = null;
+    }
     if (!saveTicketStore()) {
         Object.assign(ticket, previous);
         await message.reply({ content: "Your message arrived, but the ticket status could not be saved. Staff can review it here.", allowedMentions: { parse: [], repliedUser: false } });
@@ -176,7 +182,7 @@ export async function handleTicketExperienceInteraction(interaction: Interaction
         return true;
     }
     const relevant = id.startsWith(`${TICKET_IDS.confirmResolve}:`) || id.startsWith(TICKET_IDS.queue)
-        || [TICKET_IDS.assign, TICKET_IDS.requestInfo, TICKET_IDS.requestInfoModal, TICKET_IDS.notificationSettings, TICKET_IDS.notificationModal].some(value => value === id);
+        || [TICKET_IDS.assign, TICKET_IDS.unclaim, TICKET_IDS.requestInfo, TICKET_IDS.requestInfoModal, TICKET_IDS.notificationSettings, TICKET_IDS.notificationModal].some(value => value === id);
     if (!relevant) return false;
     const member = interaction.member as GuildMember | null;
     if (!interaction.guild || !member || !canManageTicketActions(member)) {
@@ -248,7 +254,7 @@ export async function handleTicketExperienceInteraction(interaction: Interaction
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const result = await ticketActions.run(ticket.channelId, async () => {
             const assignee = await guild.members.fetch(interaction.values[0]);
-            if (assignee.user.bot || !canManageTicketActions(assignee)) return "Choose a support staff member, not a bot.";
+            if (assignee.user.bot || !isOfficialTicketHandler(assignee)) return "Choose a member with the official Ticket Handler role.";
             if (!["open", "claimed"].includes(ticket.status)) return "Reopen this ticket before assigning a handler.";
             const assigned = assignTicketToUser(ticket.channelId, assignee.id, true);
             if (!assigned) return "The handler could not be saved.";
@@ -257,6 +263,26 @@ export async function handleTicketExperienceInteraction(interaction: Interaction
             return `Handler assigned: <@${assignee.id}>.`;
         });
         await interaction.editReply({ content: result, allowedMentions: { parse: [] } });
+        return true;
+    }
+    if (id === TICKET_IDS.unclaim && interaction.isButton()) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await ticketActions.run(ticket.channelId, async () => {
+            if (ticket.assignedToId && ticket.assignedToId !== interaction.user.id) {
+                const actorMember = await guild.members.fetch(interaction.user.id);
+                if (!actorMember.permissions.has(PermissionFlagsBits.Administrator) && !isOfficialTicketHandler(actorMember)) {
+                    return "Only the assigned handler or an administrator can unclaim this ticket.";
+                }
+            }
+            const updated = unclaimTicketByChannel(ticket.channelId, interaction.user.id, true);
+            if (!updated) return "This ticket cannot be unclaimed in its current state.";
+            await updateTicketOpsPanelMessage(guild, updated);
+            appendAuditEvent("ticket_unclaim", {
+                guildId: guild.id, ticketId: updated.id, actorId: interaction.user.id, channelId: updated.channelId
+            });
+            return `Ticket #${updated.id} returned to the unassigned support queue.`;
+        });
+        await interaction.editReply({ content: result });
         return true;
     }
     if (id === TICKET_IDS.requestInfo && interaction.isButton()) {

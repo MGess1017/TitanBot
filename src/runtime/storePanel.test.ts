@@ -288,21 +288,21 @@ async function verifyOwnerTicketRouting(guildId: string, buyerId: string, ownerI
         createTicketEntry: (...args: [string, string, string, string, "normal"]) => createStateTicket(state, ...args, () => saveOkay),
         hydrateTicketIntakeFields, classifyTicketCategory, getTicketSlaPolicy,
         applyTicketMetadata: (ticket: TicketRecord) => { ticket.category = "general"; },
-        buildTicketOpsEmbed: (ticket: TicketRecord) => { assert.equal(ticket.assignedToId, ownerId); return {}; }, buildTicketOpsComponents: () => [],
+        buildTicketOpsEmbed: (ticket: TicketRecord) => { assert.equal(ticket.assignedToId, null); return {}; }, buildTicketOpsComponents: () => [],
         setTicketPanelMessageId: () => undefined, sendTicketLog: async () => undefined,
-        autoRouteTicket: async () => { autoRoutes++; }, notifyTicketRecipient: async (ticket: TicketRecord) => { assert.equal(ticket.assignedToId, ownerId); },
+        autoRouteTicket: async () => { autoRoutes++; }, notifyTicketRecipient: async (ticket: TicketRecord) => { assert.equal(ticket.assignedToId, null); },
         reconcileOwnerTicketDuplicates: async () => undefined, removeTicketStoreEntryByChannelId: async () => undefined
     });
     vm.runInContext(ts.transpileModule(fn.getText(source).replace(/^export /, ""), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
     const intake = { category: "store", summary: `Item #${item.number}`, orderId: `CAT-${item.number}-R${item.revision}`, details: item.description };
     const result = await context.createTicketChannel(guild, buyerId, "Store inquiry", "normal", true, intake, item);
     assert.equal(result.channelId, "new-store-channel");
-    assert.equal(state.tickets[0].assignedToId, ownerId);
-    assert.equal(state.tickets[0].status, "claimed", "owner-routed tickets must not be auto-closed as unclaimed");
+    assert.equal(state.tickets[0].assignedToId, null);
+    assert.equal(state.tickets[0].status, "open", "store tickets remain in the official handler queue until claimed");
     assert.equal(state.tickets[0].category, "store");
     assert.equal(state.tickets[0].intakeDetails, item.description);
     assert.equal(state.tickets[0].intakeOrderId, `CAT-${item.number}-R${item.revision}`);
-    assert.equal(autoRoutes, 0);
+    assert.equal(autoRoutes, 1);
     assert.ok(overwrites.some(overwrite => overwrite.id === ownerId));
     assert.ok(overwrites.some(overwrite => overwrite.id === buyerId));
     assert.ok(overwrites.some(overwrite => overwrite.id === "bot"));
@@ -321,7 +321,7 @@ async function verifyOwnerTicketRouting(guildId: string, buyerId: string, ownerI
     const recovered = await context.createTicketChannel(guild, buyerId, "Store inquiry", "normal", true, intake, item);
     assert.match(recovered.error, /already have an open store/, "restart after Discord creation but before persistence must recover the existing owner channel");
     assert.equal(state.tickets.length, 1);
-    assert.equal(state.tickets[0].assignedToId, ownerId);
+    assert.equal(state.tickets[0].assignedToId, null);
     state.tickets.length = 0; channels.clear();
     botPermissions = false;
     assert.match((await context.createTicketChannel(guild, buyerId, "Store inquiry", "normal", true, intake, item)).error, /Manage Channels and Manage Roles/);

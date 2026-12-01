@@ -139,6 +139,18 @@ function buildCommandDefinitions(input: {
             .setName("status")
             .setDescription("Show bot runtime status."),
         new SlashCommandBuilder()
+            .setName("supportleaderboard")
+            .setDescription("View official Ticket Handler support rankings.")
+            .addStringOption(o => o.setName("metric").setDescription("Ranking metric").setRequired(false)
+                .addChoices(
+                    { name: "Average Rating", value: "rating" },
+                    { name: "Tickets Resolved", value: "tickets" },
+                    { name: "Support Reputation", value: "reputation" },
+                    { name: "Fastest Response", value: "response" },
+                    { name: "Five-Star Reviews", value: "fiveStar" }
+                ))
+            .addBooleanOption(o => o.setName("seasonal").setDescription("Rank the current season only").setRequired(false)),
+        new SlashCommandBuilder()
             .setName("balance")
             .setDescription("Show your FN Token$ balance."),
         new SlashCommandBuilder()
@@ -366,13 +378,24 @@ function buildCommandDefinitions(input: {
         new SlashCommandBuilder().setName("reportprofile").setDescription("Admin: view a user's report profile")
             .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("User to inspect").setRequired(true)),
-        new SlashCommandBuilder().setName("claimticket").setDescription("Claim a tracked ticket (handler/admin only)")
+        new SlashCommandBuilder().setName("claimticket").setDescription("Claim a tracked ticket as an official handler")
             .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel (use when running outside ticket)").addChannelTypes(ChannelType.GuildText).setRequired(false))
             .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID when channel picker does not show it").setRequired(false)),
-        new SlashCommandBuilder().setName("ticketassign").setDescription("Assign a tracked ticket to a handler/admin")
+        new SlashCommandBuilder().setName("ticketassign").setDescription("Assign a tracked ticket to an official handler")
             .addUserOption(o => o.setName("user").setDescription("Assignee").setRequired(true))
             .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel (use when running outside ticket)").addChannelTypes(ChannelType.GuildText).setRequired(false))
             .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID when channel picker does not show it").setRequired(false)),
+        new SlashCommandBuilder().setName("tickettransfer").setDescription("Transfer a tracked ticket to an official Ticket Handler")
+            .addUserOption(o => o.setName("user").setDescription("New handler").setRequired(true))
+            .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel").addChannelTypes(ChannelType.GuildText).setRequired(false))
+            .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID").setRequired(false)),
+        new SlashCommandBuilder().setName("ticketreassign").setDescription("Reassign a tracked ticket to an official Ticket Handler")
+            .addUserOption(o => o.setName("user").setDescription("New handler").setRequired(true))
+            .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel").addChannelTypes(ChannelType.GuildText).setRequired(false))
+            .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID").setRequired(false)),
+        new SlashCommandBuilder().setName("ticketunclaim").setDescription("Return an active ticket to the unassigned queue")
+            .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel").addChannelTypes(ChannelType.GuildText).setRequired(false))
+            .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID").setRequired(false)),
         new SlashCommandBuilder().setName("ticketstatus").setDescription("Set ticket workflow status")
             .addStringOption(o => o.setName("status").setDescription("Workflow status").setRequired(true)
                 .addChoices(

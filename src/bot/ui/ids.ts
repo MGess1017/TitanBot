@@ -35,6 +35,7 @@ export const TICKET_IDS = {
     category: "ticket_category",
     retry: "ticket_retry",
     assign: "ticket_assign_menu",
+    unclaim: "ticket_unclaim",
     requestInfo: "ticket_request_info",
     requestInfoModal: "ticket_request_info_modal",
     queue: "ticket_queue",
@@ -46,7 +47,9 @@ export const TICKET_IDS = {
     intakeDetails: "ticket_intake_details",
     intakePlatform: "ticket_intake_platform",
     intakeEvidence: "ticket_intake_evidence",
-    csatPrefix: "ticket_csat"
+    csatPrefix: "ticket_csat",
+    csatModal: "ticket_csat_modal",
+    csatComment: "ticket_csat_comment"
 } as const;
 
 export const REPORT_IDS = {
