@@ -2,11 +2,14 @@ import fs from "fs-extra";
 import path from "path";
 import { getJsonSaveHealth, queueJsonWrite, readJsonSnapshot, writeJsonSnapshotSync } from "./runtime/jsonPersistence";
 import { OWNER_VALUE_FIELDS, previewOwnerValue, type OwnerValueChange } from "./game/ownerControls";
-import { getNewProgressAchievements, type ProgressAchievement } from "./game/achievements";
+import {
+    getAchievementPointValue, getNewExtendedAchievements, getNewProgressAchievements,
+    type AchievementMetrics, type ProgressAchievement
+} from "./game/achievements";
 import { isXpCrateReward, type XpCrateReward } from "./game/xpCrates";
 import { normalizeCheckpointProfile, type CheckpointProfile } from "./game/checkpointRating";
 import {
-    defaultCosmeticState, defaultProfilePreferences, normalizeCosmeticState, normalizeProfilePreferences,
+    defaultCosmeticState, defaultProfilePreferences, getCosmetic, normalizeCosmeticState, normalizeProfilePreferences,
     type CosmeticState, type ProfilePreferences
 } from "./game/cosmetics";
 import {
@@ -15,6 +18,9 @@ import {
 import {
     awardAchievementPoints, defaultPlayerProgression, normalizePlayerProgression, type PlayerProgressionState
 } from "./game/playerProgression";
+import {
+    defaultInventoryMetadata, grantUniversalReward, normalizeInventoryMetadata, type InventoryMetadataState
+} from "./game/universalInventory";
 
 export type UserState = {
     ownerValueChanges?: OwnerValueChange[];
@@ -97,6 +103,7 @@ export type UserState = {
     }>;
     lastRaid: number;
     inventory: Record<string, number>;
+    inventoryMeta: InventoryMetadataState;
     gameStats: Record<GameStatKey, GameStatEntry>;
 };
 
@@ -400,6 +407,7 @@ function defaultUserState(): UserState {
         raidHistory: [],
         lastRaid: 0,
         inventory: {},
+        inventoryMeta: defaultInventoryMetadata(),
         gameStats: defaultGameStats()
     };
 }
@@ -563,6 +571,7 @@ const validatedCheckpointProfiles = new WeakSet<CheckpointProfile>();
 const validatedCosmetics = new WeakSet<CosmeticState>();
 const validatedIdentity = new WeakSet<PlayerIdentityState>();
 const validatedProgression = new WeakSet<PlayerProgressionState>();
+const validatedInventoryMeta = new WeakSet<InventoryMetadataState>();
 const validatedPreferences = new WeakSet<ProfilePreferences>();
 
 export function ensureUser(userId: string): UserState {
@@ -616,6 +625,10 @@ export function ensureUser(userId: string): UserState {
     if (!user.progression || !validatedProgression.has(user.progression)) {
         user.progression = normalizePlayerProgression(user.progression);
         validatedProgression.add(user.progression);
+    }
+    if (!user.inventoryMeta || !validatedInventoryMeta.has(user.inventoryMeta)) {
+        user.inventoryMeta = normalizeInventoryMetadata(user.inventoryMeta);
+        validatedInventoryMeta.add(user.inventoryMeta);
     }
     if (!user.preferences || !validatedPreferences.has(user.preferences)) {
         user.preferences = normalizeProfilePreferences(user.preferences);
@@ -715,12 +728,44 @@ export function getPoints(userId: string): number {
 }
 
 function grantProgressAchievements(user: UserState): ProgressAchievement[] {
-    const unlocked = getNewProgressAchievements(user.xp, user.voiceMinutes, user.achievementIds);
+    const cosmeticOwned = user.cosmetics.owned;
+    const metrics: AchievementMetrics = {
+        messages: user.progression.lifetime.messages,
+        commands: user.progression.lifetime.commands,
+        helpedMembers: user.progression.lifetime.helpedMembers,
+        events: user.progression.lifetime.events,
+        raids: user.pmcRaids,
+        raidWins: user.pmcRaidWins,
+        bossKills: user.pmcBossKills,
+        uniqueBosses: Object.values(user.bossProgress).filter(progress => progress.kills > 0).length,
+        cosmetics: cosmeticOwned.length,
+        badges: cosmeticOwned.filter(id => getCosmetic(id)?.kind === "badge").length,
+        cards: cosmeticOwned.filter(id => getCosmetic(id)?.kind === "card").length,
+        emojis: cosmeticOwned.filter(id => getCosmetic(id)?.kind === "emoji").length,
+        inventoryItems: Object.values(user.inventory).reduce((sum, quantity) => sum + Math.max(0, quantity), 0),
+        fnTokens: user.fnTokens,
+        reputation: user.progression.reputation,
+        communityScore: user.progression.communityScore,
+        dailyStreak: user.dailyStreak,
+        prestige: user.prestige,
+        seasonalXp: user.progression.seasonal.xp,
+        guildContribution: 0
+    };
+    const unlocked = [
+        ...getNewProgressAchievements(user.xp, user.voiceMinutes, user.achievementIds),
+        ...getNewExtendedAchievements(metrics, user.achievementIds)
+    ];
     for (const achievement of unlocked) {
         user.achievementIds.push(achievement.id);
         const badge = achievement.id.startsWith("voice_") ? "🎧" : "🏆";
         user.achievements.push(`${badge} ${achievement.title}`);
-        awardAchievementPoints(user.progression, achievement.points ?? 10);
+        awardAchievementPoints(user.progression, getAchievementPointValue(achievement));
+        if ("reward" in achievement && achievement.reward) {
+            const granted = grantUniversalReward(user, achievement.reward, `achievement:${achievement.id}`, "achievement");
+            user.progression.reputation += granted.granted.reputation || 0;
+            user.progression.communityScore += granted.granted.guildContribution || 0;
+            user.progression.achievementPoints += granted.granted.achievementPoints || 0;
+        }
     }
     return unlocked;
 }

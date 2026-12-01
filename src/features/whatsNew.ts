@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-017",
-    title: "FNTCORD — Patch 017: Player Identity Foundation",
-    intro: "Profiles now use a unified identity, cosmetic, inventory, loadout, and progression foundation built for future showcase expansion.",
+    id: "fnt-patch-018",
+    title: "FNTCORD — Patch 018: Achievement Ecosystem",
+    intro: "Achievements, rewards, inventory metadata, and profile showcase progression now run through one unified framework.",
     sections: [
         {
-            name: "01 • Universal Cosmetic Inventory",
+            name: "01 • Major Achievement Expansion",
             lines: [
-                "Themes, cards, backgrounds, borders, titles, nameplates, emojis, effects, decorations and badges now share one catalog and unlock model.",
-                "Players can browse all cosmetic categories, equip compatible loadouts and use unlock-gated rewards without competitive gameplay effects."
+                "Activity, social, community, raid, collection, economy, prestige, legendary and hidden achievement definitions now support seven progression tiers.",
+                "Achievements can reward cosmetics, titles, badges, borders, cards, currency, items, prestige points and future guild or pet progression."
             ]
         },
         {
-            name: "02 • Richer Player Identity",
+            name: "02 • Universal Inventory and Showcase",
             lines: [
-                "Profiles support saved biographies plus normalized identity showcase fields, social links, favorites and collection slots.",
-                "Weekly activity, reputation, community score, seasonal progress and achievement points are tracked in an extensible progression record."
+                "Raid items and cosmetics now share search, filtering, rarity, favorites, lock and reward-receipt infrastructure without duplicating ownership data.",
+                "Profiles track completion percentages and support up to ten featured achievements with favorite, rarest and newest highlights."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 017 • Player Identity Foundation"
+    footer: "FNTCORD • Patch 018 • Achievement Ecosystem"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

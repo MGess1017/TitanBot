@@ -31,7 +31,8 @@ export const PROFILE_IDS = {
     pref: "profile:pref",
     editIdentity: "profile:identity",
     identityModal: "profile:identity_modal",
-    bioInput: "profile_bio"
+    bioInput: "profile_bio",
+    featureAchievements: "profile:feature_achievements"
 } as const;
 
 export type ProfileSnapshot = {
@@ -62,6 +63,16 @@ export type ProfileSnapshot = {
     achievementTitle: string | null;
     xpAchievements: { earned: string[]; total: number; next: string | null };
     voiceAchievements: { earned: string[]; total: number; next: string | null };
+    achievementShowcase?: {
+        featured: string[];
+        favorite: string | null;
+        rarest: string | null;
+        newest: string | null;
+        earned: number;
+        total: number;
+        percentage: number;
+        available: Array<{ id: string; title: string }>;
+    };
     recentAchievements: string[];
     latestCrate: { name: string; xp: number; claimedAt: number; color: number } | null;
     nextCrateAt: number | null;
@@ -125,6 +136,11 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
                     name: "Community Identity",
                     value: `Reputation **${snapshot.progression?.reputation ?? 0}** • Community score **${snapshot.progression?.communityScore ?? 0}**\nAchievement points **${snapshot.progression?.achievementPoints ?? 0}**`,
                     inline: false
+                },
+                {
+                    name: "Featured Achievements",
+                    value: snapshot.achievementShowcase?.featured.slice(0, 5).join(" • ") || "No achievements featured yet",
+                    inline: false
                 }
             );
             break;
@@ -134,6 +150,26 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
                 { name: `Voice Awards (${snapshot.voiceAchievements.earned.length}/${snapshot.voiceAchievements.total})`, value: snapshot.voiceAchievements.earned.slice(-8).join("\n") || "None yet", inline: true },
                 { name: "Next Targets", value: [snapshot.xpAchievements.next, snapshot.voiceAchievements.next].filter(Boolean).join("\n") || "Every tracked award earned", inline: false },
                 { name: "Recent", value: snapshot.recentAchievements.slice(-5).reverse().join("\n") || "No achievements yet", inline: false }
+                ,
+                {
+                    name: "Completion",
+                    value: snapshot.achievementShowcase
+                        ? `${snapshot.achievementShowcase.earned}/${snapshot.achievementShowcase.total} • **${snapshot.achievementShowcase.percentage.toFixed(1)}%**`
+                        : "No achievement catalog data",
+                    inline: true
+                },
+                {
+                    name: "Highlights",
+                    value: snapshot.achievementShowcase
+                        ? `Favorite: **${snapshot.achievementShowcase.favorite || "None"}**\nRarest: **${snapshot.achievementShowcase.rarest || "None"}**\nNewest: **${snapshot.achievementShowcase.newest || "None"}**`
+                        : "No highlights",
+                    inline: true
+                },
+                {
+                    name: "Featured",
+                    value: snapshot.achievementShowcase?.featured.join("\n") || "Choose up to 10 achievements below.",
+                    inline: false
+                }
             );
             break;
         case "collections": {
@@ -218,6 +254,20 @@ export function buildProfileComponents(snapshot: ProfileSnapshot, page: ProfileP
                 .setStyle(snapshot.preferences.doubleXpDm ? ButtonStyle.Success : ButtonStyle.Secondary),
             new ButtonBuilder().setCustomId(`${PROFILE_IDS.pref}:showCheckpointRating:${snapshot.userId}`).setLabel(`Arena rating: ${snapshot.preferences.showCheckpointRating ? "Shown" : "Hidden"}`)
                 .setStyle(snapshot.preferences.showCheckpointRating ? ButtonStyle.Success : ButtonStyle.Secondary)
+        ).toJSON());
+    }
+    if (page === "achievements" && viewerId === snapshot.userId && snapshot.achievementShowcase?.available.length) {
+        rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+            new StringSelectMenuBuilder()
+                .setCustomId(PROFILE_IDS.featureAchievements)
+                .setPlaceholder("Feature up to 10 achievements")
+                .setMinValues(0)
+                .setMaxValues(Math.min(10, snapshot.achievementShowcase.available.length))
+                .addOptions(snapshot.achievementShowcase.available.slice(0, 25).map(item => ({
+                    label: item.title.slice(0, 100),
+                    value: item.id,
+                    default: snapshot.achievementShowcase?.featured.includes(item.title) || false
+                })))
         ).toJSON());
     }
     if ((page === "overview" || page === "collections") && snapshot.cosmeticShopEnabled) {

@@ -24,6 +24,12 @@ export type PlayerProgressionState = {
     weekly: WeeklyProgress;
     seasonal: SeasonalProgress;
     milestoneIds: string[];
+    lifetime: {
+        messages: number;
+        commands: number;
+        events: number;
+        helpedMembers: number;
+    };
 };
 
 function nonNegativeInteger(value: unknown): number {
@@ -49,7 +55,8 @@ export function defaultPlayerProgression(now = Date.now()): PlayerProgressionSta
         achievementPoints: 0,
         weekly: defaultWeekly(now),
         seasonal: { seasonId: null, xp: 0, achievementPoints: 0, communityScore: 0, claimedMilestoneIds: [] },
-        milestoneIds: []
+        milestoneIds: [],
+        lifetime: { messages: 0, commands: 0, events: 0, helpedMembers: 0 }
     };
 }
 
@@ -83,7 +90,13 @@ export function normalizePlayerProgression(raw: unknown, now = Date.now()): Play
         },
         milestoneIds: Array.isArray(source.milestoneIds)
             ? [...new Set(source.milestoneIds.filter((id): id is string => typeof id === "string"))].slice(0, 500)
-            : []
+            : [],
+        lifetime: {
+            messages: nonNegativeInteger(source.lifetime?.messages),
+            commands: nonNegativeInteger(source.lifetime?.commands),
+            events: nonNegativeInteger(source.lifetime?.events),
+            helpedMembers: nonNegativeInteger(source.lifetime?.helpedMembers)
+        }
     };
 }
 
@@ -98,8 +111,29 @@ export function recordEngagementProgress(
     state.weekly = normalized.weekly;
     state.weekly.xp += Math.max(0, Math.floor(xp));
     if (voiceMinutes > 0) state.weekly.voiceMinutes += Math.max(0, Math.floor(voiceMinutes));
-    else if (xp > 0) state.weekly.messages += 1;
+    else if (xp > 0) {
+        state.weekly.messages += 1;
+        state.lifetime.messages += 1;
+    }
     state.seasonal.xp += Math.max(0, Math.floor(xp));
+}
+
+export function recordCommandProgress(state: PlayerProgressionState): void {
+    state.lifetime.commands += 1;
+}
+
+export function recordCommunityProgress(
+    state: PlayerProgressionState,
+    event: { events?: number; helpedMembers?: number; reputation?: number; communityScore?: number }
+): void {
+    const events = Math.max(0, Math.floor(event.events || 0));
+    const helpedMembers = Math.max(0, Math.floor(event.helpedMembers || 0));
+    state.weekly.communityEvents += events;
+    state.lifetime.events += events;
+    state.lifetime.helpedMembers += helpedMembers;
+    state.reputation += Math.max(0, Math.floor(event.reputation || 0));
+    state.communityScore += Math.max(0, Math.floor(event.communityScore || 0));
+    state.seasonal.communityScore += Math.max(0, Math.floor(event.communityScore || 0));
 }
 
 export function awardAchievementPoints(state: PlayerProgressionState, points: number): void {

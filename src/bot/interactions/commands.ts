@@ -12,8 +12,9 @@ import { commandHandlers } from "../commands/handlers";
 import { getCommandKey } from "../commands/keys";
 import { progressionCardAttachment } from "../profile/cards";
 import type { ProgressionCardKind } from "../../features/progressionCard";
-import { ensureUser } from "../../utils";
+import { ensureUser, savePoints } from "../../utils";
 import { normalizeHubPreferences } from "../../game/hubPreferences";
+import { recordCommandProgress } from "../../game/playerProgression";
 
 /** Runs a slash command handler and renders its reply. */
 export async function handleChatInputCommand(interaction: Interaction): Promise<void> {
@@ -52,6 +53,8 @@ export async function handleChatInputCommand(interaction: Interaction): Promise<
             ? rawResult
             : JSON.stringify(rawResult ?? "No response returned.");
         const elapsedMs = Date.now() - startedAt;
+            recordCommandProgress(ensureUser(interaction.user.id).progression);
+            savePoints();
         recordCommandOutcome(commandKey, true, elapsedMs);
         appendAuditEvent("slash_command", {
             command: commandKey,

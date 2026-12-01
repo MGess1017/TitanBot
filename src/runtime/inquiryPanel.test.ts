@@ -480,7 +480,8 @@ async function verifyAttachmentRouting(): Promise<void> {
             components: [], progressionCard: kind
         })])),
         PRIVATE_SLASH_COMMANDS: new Set(), recordCommandOutcome: () => undefined, appendAuditEvent: () => undefined,
-        ensureUser: () => ({ preferences: { hub: { cardVisibility } } }), normalizeHubPreferences,
+        ensureUser: () => ({ preferences: { hub: { cardVisibility } }, progression: {} }), normalizeHubPreferences,
+        recordCommandProgress: () => undefined, savePoints: () => undefined, clampText: (text: string) => text,
         progressionCardAttachment: async (kind: string) => `${kind}-profile.png`,
         isUnknownInteractionError: () => false, console
     });

@@ -19,6 +19,13 @@ import {
     normalizeProfilePreferences, purchaseCosmetic, grantCosmetic
 } from "../game/cosmetics";
 import {
+    buildUniversalInventory, defaultInventoryMetadata, filterUniversalInventory,
+    grantUniversalReward, normalizeInventoryMetadata, toggleInventoryFlag
+} from "../game/universalInventory";
+import {
+    EXTENDED_ACHIEVEMENTS, getNewExtendedAchievements, type AchievementMetrics
+} from "../game/achievements";
+import {
     defaultPlayerIdentity, MAX_PROFILE_BIO_LENGTH, normalizePlayerIdentity
 } from "../game/profileIdentity";
 import {
@@ -256,8 +263,47 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.deepEqual(identity.socialLinks.map(link => link.label), ["Profile"]);
     assert.deepEqual(identity.favoriteCommands, ["raid", "profile"]);
     assert.deepEqual(identity.favoriteChannelIds, []);
-    assert.equal(identity.showcase.achievementIds.length, 3);
+    assert.equal(identity.showcase.achievementIds.length, 4);
     assert.deepEqual(defaultPlayerIdentity().showcase.emojiIds, []);
+    const metadata = defaultInventoryMetadata();
+    const rewardState = {
+        inventory: { scrap: 2 },
+        cosmetics: defaultCosmeticState(),
+        inventoryMeta: metadata,
+        fnTokens: 0,
+        xp: 0,
+        prestige: 0
+    };
+    const reward = grantUniversalReward(rewardState, {
+        tokens: 500,
+        items: [{ id: "scrap", quantity: 3 }],
+        cosmeticIds: ["card_fnt_gaming"]
+    }, "raid:test", "test");
+    assert.equal(reward.duplicate, false);
+    assert.equal(rewardState.fnTokens, 500);
+    assert.equal(rewardState.inventory.scrap, 5);
+    assert.equal(rewardState.cosmetics.owned.includes("card_fnt_gaming"), true);
+    assert.equal(grantUniversalReward(rewardState, { tokens: 500 }, "raid:test", "test").duplicate, true);
+    assert.equal(toggleInventoryFlag(metadata, "scrap", "favorite"), true);
+    assert.equal(toggleInventoryFlag(metadata, "scrap", "locked"), true);
+    const inventoryView = buildUniversalInventory(rewardState.inventory, rewardState.cosmetics, metadata);
+    assert.equal(filterUniversalInventory(inventoryView, { query: "scrap", favoritesOnly: true }).length, 1);
+    assert.equal(inventoryView.find(item => item.id === "card_fnt_gaming")?.category, "cosmetic");
+    assert.deepEqual(normalizeInventoryMetadata({ favoriteIds: ["fake"], rewardReceipts: [{ claimId: "x", source: "test", at: 1 }] }).favoriteIds, []);
+
+    const achievementMetrics = Object.fromEntries([
+        "messages", "commands", "helpedMembers", "events", "raids", "raidWins", "bossKills", "uniqueBosses",
+        "cosmetics", "badges", "cards", "emojis", "inventoryItems", "fnTokens", "reputation",
+        "communityScore", "dailyStreak", "prestige", "seasonalXp", "guildContribution"
+    ].map(key => [key, 0])) as AchievementMetrics;
+    achievementMetrics.messages = 1;
+    achievementMetrics.raids = 1;
+    achievementMetrics.commands = 1;
+    const unlocked = getNewExtendedAchievements(achievementMetrics, []);
+    assert.ok(unlocked.some(item => item.id === "activity_first_message"));
+    assert.ok(unlocked.some(item => item.id === "raid_first"));
+    assert.equal(unlocked.some(item => item.id === "hidden_developer"), false);
+    assert.ok(EXTENDED_ACHIEVEMENTS.every(item => ["bronze", "silver", "gold", "platinum", "diamond", "titan", "mythic"].includes(item.tier)));
     const now = Date.parse("2026-11-30T12:00:00Z");
     const progression = defaultPlayerProgression(now);
     recordEngagementProgress(progression, 500, 0, now);

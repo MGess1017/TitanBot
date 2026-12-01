@@ -7,7 +7,9 @@ import {
     withDeferredPointsSave, xpBar
 } from "../../utils";
 import { getUnlockedBossHeartNames } from "../../game/bossHearts";
-import { VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS } from "../../game/achievements";
+import {
+    ALL_ACHIEVEMENT_BY_ID, VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS
+} from "../../game/achievements";
 import { ACHIEVEMENT_TITLE_BUTTON_ID, getEquippedAchievementTitle } from "../../features/achievementTitles";
 import { getXpCrateDefinition, XP_CRATE_COOLDOWN_MS } from "../../game/xpCrates";
 import { isCheckpointComplete } from "../../game/checkpointRating";
@@ -39,6 +41,20 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
     const games = getGameStatsSummary(target.id);
     const nextXp = XP_ACHIEVEMENTS.find(achievement => user.xp < achievement.threshold);
     const nextVoice = VOICE_ACHIEVEMENTS.find(achievement => voiceMinutes < achievement.threshold);
+    const earnedAchievements = user.achievementIds
+        .map(id => ALL_ACHIEVEMENT_BY_ID.get(id))
+        .filter((achievement): achievement is NonNullable<typeof achievement> => Boolean(achievement));
+    const featured = user.identity.showcase.achievementIds
+        .map(id => ALL_ACHIEVEMENT_BY_ID.get(id))
+        .filter((achievement): achievement is NonNullable<typeof achievement> => Boolean(achievement))
+        .map(achievement => achievement.title);
+    const rarityWeight = (achievement: NonNullable<ReturnType<typeof ALL_ACHIEVEMENT_BY_ID.get>>) => {
+        const tier = "tier" in achievement ? String(achievement.tier) : "";
+        return ({ bronze: 1, silver: 2, gold: 3, platinum: 4, diamond: 5, titan: 6, mythic: 7 } as Record<string, number>)[tier] || 0;
+    };
+    const rarest = earnedAchievements.reduce<typeof earnedAchievements[number] | null>((best, achievement) =>
+        !best || rarityWeight(achievement) > rarityWeight(best) ? achievement : best, null);
+    const newestId = user.achievementIds[user.achievementIds.length - 1] || null;
     const crate = user.latestXpCrate ? getXpCrateDefinition(user.latestXpCrate.crateId) : null;
     const checkpointProfile = user.checkpointProfile;
     const checkpointRating = checkpointProfile && isCheckpointComplete(checkpointProfile.stats)
@@ -79,6 +95,20 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
             earned: VOICE_ACHIEVEMENTS.filter(achievement => user.achievementIds.includes(achievement.id)).map(achievement => achievement.title),
             total: VOICE_ACHIEVEMENTS.length,
             next: nextVoice ? `Voice: **${nextVoice.title}** at ${nextVoice.threshold.toLocaleString()} min` : null
+        },
+        achievementShowcase: {
+            featured,
+            favorite: user.identity.favoriteAchievementId
+                ? ALL_ACHIEVEMENT_BY_ID.get(user.identity.favoriteAchievementId)?.title || null
+                : null,
+            rarest: rarest?.title || null,
+            newest: newestId ? ALL_ACHIEVEMENT_BY_ID.get(newestId)?.title || null : null,
+            earned: earnedAchievements.length,
+            total: ALL_ACHIEVEMENT_BY_ID.size,
+            percentage: ALL_ACHIEVEMENT_BY_ID.size
+                ? earnedAchievements.length / ALL_ACHIEVEMENT_BY_ID.size * 100
+                : 0,
+            available: earnedAchievements.map(achievement => ({ id: achievement.id, title: achievement.title }))
         },
         recentAchievements: user.achievements,
         latestCrate: user.latestXpCrate && crate
@@ -152,6 +182,17 @@ export async function handleProfileInteraction(interaction: Interaction): Promis
 
     if (interaction.isButton() && interaction.customId === PROFILE_IDS.editIdentity) {
         await interaction.showModal(buildIdentityModal(normalizePlayerIdentity(ensureUser(interaction.user.id).identity)));
+        return true;
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId === PROFILE_IDS.featureAchievements) {
+        const user = ensureUser(interaction.user.id);
+        const validIds = interaction.values.filter(id => user.achievementIds.includes(id)).slice(0, 10);
+        user.identity.showcase.achievementIds = validIds;
+        user.identity.favoriteAchievementId = validIds[0] || null;
+        savePoints();
+        const payload = buildProfilePayload(interaction.user, "achievements", interaction.user.id, interaction.guild);
+        await interaction.update({ embeds: [payload.embed], components: payload.components });
         return true;
     }
 
