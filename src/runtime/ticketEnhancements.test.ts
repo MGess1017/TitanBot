@@ -79,6 +79,10 @@ function runTicketEnhancementTests(): void {
         { id: 12, guildId: "g1", ownerId: "o1", reason: "x", status: "open", priority: "normal", createdAt: 1, resolvedAt: null, assignedToId: "b" }
     ]);
     assert.equal(assignee, "c");
+    assert.equal(pickLeastLoadedAssignee(["a", "b", "c"], [], upperBound => upperBound - 1), "c");
+    assert.equal(pickLeastLoadedAssignee(["a", "b", "c"], [
+        { id: 13, guildId: "g1", ownerId: "o1", reason: "x", status: "open", priority: "normal", createdAt: 1, resolvedAt: null, assignedToId: "a" }
+    ], () => 0), "b", "random selection occurs only among the least-loaded handlers");
 
     assert.equal(shouldPurgeResolvedTicket({ status: "resolved", resolvedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 }, 7), true);
 

@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-019",
-    title: "FNTCORD — Patch 019: Support Reputation",
-    intro: "Official Ticket Handlers now earn durable reviews, reputation, ranks, achievements, and profile statistics from resolved tickets.",
+    id: "fnt-patch-020",
+    title: "FNTCORD — Patch 020: Balanced Support Routing",
+    intro: "Ticket auto-routing now fairly randomizes eligible Ticket Handlers while respecting active workloads.",
     sections: [
         {
-            name: "01 • Official Handler Workflow",
+            name: "01 • Fair Handler Selection",
             lines: [
-                "Tickets support claim, transfer, reassign and unclaim controls. A valid official Ticket Handler assignment is required before close or resolution.",
-                "Only members with the configured Ticket Handler role receive official support credit; administrators can manage tickets without receiving ratings."
+                "New tickets are assigned securely at random among handlers tied for the lowest active ticket count.",
+                "The same support-role validation remains in place, so only official Ticket Handlers can receive auto-routed cases."
             ]
         },
         {
-            name: "02 • Reviews, Ranks and Leaderboards",
+            name: "02 • Controlled Notifications",
             lines: [
-                "Resolved ticket reviews use visual star buttons and an optional written review, with one verified review per ticket.",
-                "Profiles and /supportleaderboard now show ratings, resolution counts, approval, response time, streaks, support reputation and automatic support ranks."
+                "Member messages notify the assigned handler only; handler responses notify the ticket owner.",
+                "Transfers, unclaims and manual assignments continue to update the authoritative handler without duplicate notification pings."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 019 • Support Reputation"
+    footer: "FNTCORD • Patch 020 • Balanced Support Routing"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

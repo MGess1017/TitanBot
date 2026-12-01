@@ -1,4 +1,5 @@
 import type { TicketStatus } from "./ticketState";
+import { randomInt } from "node:crypto";
 
 export type TicketPriority = "low" | "normal" | "high";
 export type TicketCategory = "general" | "bug" | "appeal" | "billing" | "account" | "report" | "store" | "raid" | "guild";
@@ -152,7 +153,11 @@ export function getTicketSlaPolicy(category: string, priority: TicketPriority): 
     return chosen;
 }
 
-export function pickLeastLoadedAssignee(handlerIds: string[], tickets: TicketLike[]): string | null {
+export function pickLeastLoadedAssignee(
+    handlerIds: string[],
+    tickets: TicketLike[],
+    chooseIndex: (upperBound: number) => number = randomInt
+): string | null {
     if (!handlerIds.length) return null;
 
     const load = new Map<string, number>();
@@ -167,9 +172,10 @@ export function pickLeastLoadedAssignee(handlerIds: string[], tickets: TicketLik
         load.set(ticket.assignedToId, (load.get(ticket.assignedToId) || 0) + 1);
     }
 
-    return handlerIds
-        .map(id => ({ id, load: load.get(id) || 0 }))
-        .sort((a, b) => a.load - b.load || a.id.localeCompare(b.id))[0]?.id || null;
+    const candidates = handlerIds.map(id => ({ id, load: load.get(id) || 0 }));
+    const minimumLoad = Math.min(...candidates.map(candidate => candidate.load));
+    const leastLoaded = candidates.filter(candidate => candidate.load === minimumLoad);
+    return leastLoaded[chooseIndex(leastLoaded.length)]?.id || null;
 }
 
 export function canReopenTicket(reopenUntilAt: number | null | undefined, now = Date.now()): boolean {
