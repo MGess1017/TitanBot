@@ -1,6 +1,7 @@
 export const PROFILE_IDENTITY_VERSION = 1;
 export const MAX_PROFILE_BIO_LENGTH = 320;
 export const MAX_PROFILE_SHOWCASE_ITEMS = 3;
+export const MAX_FEATURED_ACHIEVEMENTS = 10;
 export const MAX_PROFILE_FAVORITES = 6;
 
 export type ProfileSocialLink = {
@@ -23,6 +24,7 @@ export type PlayerIdentityState = {
     favoriteActivities: string[];
     favoriteChannelIds: string[];
     showcase: ProfileShowcaseState;
+    favoriteAchievementId: string | null;
 };
 
 export function defaultPlayerIdentity(): PlayerIdentityState {
@@ -38,7 +40,8 @@ export function defaultPlayerIdentity(): PlayerIdentityState {
             milestoneIds: [],
             statisticIds: [],
             emojiIds: []
-        }
+        },
+        favoriteAchievementId: null
     };
 }
 
@@ -88,11 +91,14 @@ export function normalizePlayerIdentity(raw: unknown): PlayerIdentityState {
         favoriteActivities: cleanStrings(source.favoriteActivities, 48),
         favoriteChannelIds: cleanStrings(source.favoriteChannelIds, 21).filter(id => /^\d{17,21}$/.test(id)),
         showcase: {
-            achievementIds: cleanStrings(showcase.achievementIds, 80, MAX_PROFILE_SHOWCASE_ITEMS),
+            achievementIds: cleanStrings(showcase.achievementIds, 80, MAX_FEATURED_ACHIEVEMENTS),
             milestoneIds: cleanStrings(showcase.milestoneIds, 80, MAX_PROFILE_SHOWCASE_ITEMS),
             statisticIds: cleanStrings(showcase.statisticIds, 48, MAX_PROFILE_SHOWCASE_ITEMS),
             emojiIds: cleanStrings(showcase.emojiIds, 80, MAX_PROFILE_SHOWCASE_ITEMS)
-        }
+        },
+        favoriteAchievementId: typeof source.favoriteAchievementId === "string"
+            ? source.favoriteAchievementId.slice(0, 80)
+            : null
     };
 }
 
