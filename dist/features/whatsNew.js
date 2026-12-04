@@ -10,26 +10,26 @@ const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
 exports.WHATS_NEW_COLOR = 0x9b59b6;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-022",
-    title: "FNTCORD — Patch 022: Holographic Engagement Vault",
-    intro: "Profiles now unlock a massive premium cosmetic vault exclusively through chat and voice XP.",
+    id: "fnt-patch-023",
+    title: "FNTCORD — Patch 023: Titan Beyond",
+    intro: "The FNT endgame now extends to 500M XP with ten cosmic roles and thirty new mythic identity cosmetics.",
     sections: [
         {
-            name: "01 • 36 Premium Cosmetics",
+            name: "01 • Ten Cosmic Endgame Roles",
             lines: [
-                "Twelve chat-and-voice milestones unlock legendary and mythic titles, badges, cards, themes, borders, effects, nameplates, decorations and emojis.",
-                "XP cards apply equipped holo foil, spectral glow, premium frames, titles, showcase badges and decorations directly to the rendered profile."
+                "New role thresholds unlock Cosmic Regent at 75M, Rift Emperor at 100M and eight increasingly prestigious ranks through Titan Beyond at 500M.",
+                "Every role is styled, automatically created when permissions allow and synchronized with one active XP rank."
             ]
         },
         {
-            name: "02 • Activity-Only Unlocks",
+            name: "02 • Thirty Titan Beyond Cosmetics",
             lines: [
-                "Crates, owner changes, raids and other XP rewards never qualify for these cosmetics; only tracked chat and voice participation advances the vault.",
-                "Profiles show exact engagement XP, unlocked milestones and the next complete cosmetic bundle."
+                "Each new threshold grants a unique mythic badge plus two matching premium cosmetics, for 66 total engagement unlocks across 22 milestones.",
+                "Rewards remain cosmetic and activity-only: qualifying XP still comes exclusively from tracked chat and voice."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 022 • Holographic Engagement Vault"
+    footer: "FNTCORD • Patch 023 • Titan Beyond"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     return new discord_js_1.EmbedBuilder()

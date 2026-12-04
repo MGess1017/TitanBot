@@ -138,7 +138,7 @@ async function helpPageXP(guild?: Guild | null) {
             },
             {
                 name: "🪖 Progression Rules",
-                value: `• Each eligible non-bot message grants ${getMessageXpGain().toLocaleString()} engagement XP.\n\n• XP role progression ends at 50,000,000 XP.\n\n• Voice time and achievements are tracked in /profile.\n\n• Raid XP is tracked separately in your PMC profile.`
+                value: `• Each eligible non-bot message grants ${getMessageXpGain().toLocaleString()} engagement XP.\n\n• XP role progression ends at 500,000,000 XP.\n\n• Voice time and achievements are tracked in /profile.\n\n• Raid XP is tracked separately in your PMC profile.`
             }
         );
 

@@ -819,7 +819,7 @@ function addXP(userId, amount) {
     return user.xp;
 }
 exports.XP_LEVEL_CAP = 100;
-exports.XP_PROGRESSION_CAP = 50000000;
+exports.XP_PROGRESSION_CAP = 500000000;
 const XP_FIRST_LEVEL_THRESHOLD = 120000;
 const XP_CURVE_FACTOR = (exports.XP_PROGRESSION_CAP - XP_FIRST_LEVEL_THRESHOLD * exports.XP_LEVEL_CAP)
     / (exports.XP_LEVEL_CAP * (exports.XP_LEVEL_CAP - 1));

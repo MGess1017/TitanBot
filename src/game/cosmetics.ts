@@ -152,9 +152,49 @@ export const COSMETICS: CosmeticItem[] = [
     { id: "badge_engagement_titan_frequency", kind: "badge", name: "Titan Frequency", price: 0, emoji: "🜲", rarity: "mythic", unlock: "engagement", engagementXp: 25_000_000, tags: ["engagement"], description: "A signature badge for the server's absolute core." },
     { id: "decoration_engagement_celestial", kind: "decoration", name: "Celestial Crownwork", price: 0, emoji: "✨", rarity: "mythic", unlock: "engagement", engagementXp: 25_000_000, animated: true, description: "Celestial corner work for 25M engagement XP." },
 
-    { id: "card_engagement_immortal_spectrum", kind: "card", name: "Immortal Spectrum Card", price: 0, cardStyle: "prestige", rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "The capstone card for all possible chat and voice XP progression." },
+    { id: "card_engagement_immortal_spectrum", kind: "card", name: "Immortal Spectrum Card", price: 0, cardStyle: "prestige", rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "The signature spectral card unlocked at 50M engagement XP." },
     { id: "theme_engagement_infinity", kind: "theme", name: "FNT Infinity", price: 0, color: 0x22d3ee, gradient: [0x000000, 0x9333ea], rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "The complete FNT spectrum at maximum engagement XP." },
-    { id: "effect_engagement_holographic_infinity", kind: "effect", name: "Holographic Infinity", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "The ultimate holographic foil effect." }
+    { id: "effect_engagement_holographic_infinity", kind: "effect", name: "Holographic Infinity", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "A complete spectral foil effect at 50M engagement XP." },
+
+    { id: "badge_engagement_cosmic_regent", kind: "badge", name: "Cosmic Regent Sigil", price: 0, emoji: "🌌", rarity: "mythic", unlock: "engagement", engagementXp: 75_000_000, tags: ["engagement", "cosmic"], description: "A galaxy-core badge reserved for 75M XP operators." },
+    { id: "card_engagement_cosmic_regent", kind: "card", name: "Cosmic Regent Card", price: 0, cardStyle: "prestige", rarity: "mythic", unlock: "engagement", engagementXp: 75_000_000, animated: true, description: "Deep-space regalia framed in moving starlight." },
+    { id: "border_engagement_nebula_crown", kind: "border", name: "Nebula Crown", price: 0, color: 0xd946ef, rarity: "mythic", unlock: "engagement", engagementXp: 75_000_000, animated: true, description: "A crowned nebula frame with violet-gold highlights." },
+
+    { id: "badge_engagement_rift_emperor", kind: "badge", name: "Rift Emperor Crest", price: 0, emoji: "♛", rarity: "mythic", unlock: "engagement", engagementXp: 100_000_000, tags: ["engagement", "rift"], description: "The fractured imperial crest of a 100M XP veteran." },
+    { id: "theme_engagement_rift_royalty", kind: "theme", name: "FNT Rift Royalty", price: 0, color: 0x7c3aed, gradient: [0x111827, 0xdb2777], rarity: "mythic", unlock: "engagement", engagementXp: 100_000_000, animated: true, description: "Imperial violet and magenta rift energy." },
+    { id: "effect_engagement_rift_tears", kind: "effect", name: "Rift Tears", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 100_000_000, animated: true, description: "Fractured dimensional light crosses the profile." },
+
+    { id: "badge_engagement_quantum", kind: "badge", name: "Quantum Crown", price: 0, emoji: "⚛️", rarity: "mythic", unlock: "engagement", engagementXp: 150_000_000, tags: ["engagement", "quantum"], description: "A quantum-entangled crown at 150M engagement XP." },
+    { id: "nameplate_engagement_quantum", kind: "nameplate", name: "Quantum Sovereign", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 150_000_000, animated: true, description: "A shifting identity plate outside normal spacetime." },
+    { id: "decoration_engagement_probability", kind: "decoration", name: "Probability Orbits", price: 0, emoji: "⚛️", rarity: "mythic", unlock: "engagement", engagementXp: 150_000_000, animated: true, description: "Atomic orbit decorations for quantum prestige." },
+
+    { id: "badge_engagement_horizon", kind: "badge", name: "Event Horizon Seal", price: 0, emoji: "🕳️", rarity: "mythic", unlock: "engagement", engagementXp: 200_000_000, tags: ["engagement", "singularity"], description: "A black-hole seal earned beyond the visible horizon." },
+    { id: "border_engagement_horizon", kind: "border", name: "Event Horizon Royale", price: 0, color: 0x0ea5e9, rarity: "mythic", unlock: "engagement", engagementXp: 200_000_000, animated: true, description: "Black-hole violet with a blue accretion edge." },
+    { id: "effect_engagement_accretion", kind: "effect", name: "Accretion Disc", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 200_000_000, animated: true, description: "An energized accretion halo surrounds the card." },
+
+    { id: "badge_engagement_astral_architect", kind: "badge", name: "Astral Architect Mark", price: 0, emoji: "🪄", rarity: "mythic", unlock: "engagement", engagementXp: 250_000_000, tags: ["engagement", "astral"], description: "A worldbuilder's sigil for 250M engagement XP." },
+    { id: "card_engagement_constellation", kind: "card", name: "Constellation Forge Card", price: 0, cardStyle: "scifi", rarity: "mythic", unlock: "engagement", engagementXp: 250_000_000, animated: true, description: "A premium map of the stars forged into identity." },
+    { id: "emoji_engagement_starforge", kind: "emoji", name: "Starforge", price: 0, emoji: "🌠", rarity: "mythic", unlock: "engagement", engagementXp: 250_000_000, tags: ["engagement"], description: "A falling constellation reaction." },
+
+    { id: "badge_engagement_omni", kind: "badge", name: "Omni Sovereign Halo", price: 0, emoji: "🔱", rarity: "mythic", unlock: "engagement", engagementXp: 300_000_000, tags: ["engagement", "omni"], description: "A prismatic halo marking total sovereignty." },
+    { id: "theme_engagement_omni_spectrum", kind: "theme", name: "FNT Omni Spectrum", price: 0, color: 0x06b6d4, gradient: [0x312e81, 0xf59e0b], rarity: "mythic", unlock: "engagement", engagementXp: 300_000_000, animated: true, description: "Every prestige spectrum unified in one identity." },
+    { id: "nameplate_engagement_omni", kind: "nameplate", name: "Omni Sovereign", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 300_000_000, animated: true, description: "An absolute endgame profile plate." },
+
+    { id: "badge_engagement_paradox", kind: "badge", name: "Paradox Warden Key", price: 0, emoji: "🧿", rarity: "mythic", unlock: "engagement", engagementXp: 350_000_000, tags: ["engagement", "paradox"], description: "A paradox-lock key from beyond the timeline." },
+    { id: "border_engagement_timeline", kind: "border", name: "Timeline Fracture", price: 0, color: 0xf43f5e, rarity: "mythic", unlock: "engagement", engagementXp: 350_000_000, animated: true, description: "Split crimson and cyan layers mark a broken timeline." },
+    { id: "decoration_engagement_hourglass", kind: "decoration", name: "Infinite Hourglass", price: 0, emoji: "⌛", rarity: "mythic", unlock: "engagement", engagementXp: 350_000_000, animated: true, description: "Eternal temporal corner ornaments." },
+
+    { id: "badge_engagement_multiversal", kind: "badge", name: "Multiversal Crown", price: 0, emoji: "🌐", rarity: "mythic", unlock: "engagement", engagementXp: 400_000_000, tags: ["engagement", "multiverse"], description: "The crown of one identity across infinite realities." },
+    { id: "card_engagement_multiverse", kind: "card", name: "Multiverse Monarch Card", price: 0, cardStyle: "prestige", rarity: "mythic", unlock: "engagement", engagementXp: 400_000_000, animated: true, description: "Layered realities converge in a royal card finish." },
+    { id: "effect_engagement_reality_shift", kind: "effect", name: "Reality Shift", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 400_000_000, animated: true, description: "A premium multiversal phase treatment." },
+
+    { id: "badge_engagement_eternal_ascendant", kind: "badge", name: "Eternal Ascendant Star", price: 0, emoji: "✦", rarity: "mythic", unlock: "engagement", engagementXp: 450_000_000, tags: ["engagement", "eternal"], description: "A star that can only be earned by 450M XP." },
+    { id: "theme_engagement_eternity", kind: "theme", name: "FNT Eternal Ascension", price: 0, color: 0xfde68a, gradient: [0x312e81, 0xffffff], rarity: "mythic", unlock: "engagement", engagementXp: 450_000_000, animated: true, description: "White-gold ascension over an abyssal purple base." },
+    { id: "emoji_engagement_eternity", kind: "emoji", name: "Eternal Spark", price: 0, emoji: "✨", rarity: "mythic", unlock: "engagement", engagementXp: 450_000_000, tags: ["engagement"], description: "The final spark before Titan status beyond." },
+
+    { id: "badge_engagement_titan_beyond", kind: "badge", name: "Titan Beyond Insignia", price: 0, emoji: "🌟", rarity: "mythic", unlock: "engagement", engagementXp: 500_000_000, tags: ["engagement", "capstone"], description: "The sole capstone insignia at 500M engagement XP." },
+    { id: "title_engagement_titan_beyond", kind: "title", name: "Titan Beyond", price: 0, text: "Titan Beyond", rarity: "mythic", unlock: "engagement", engagementXp: 500_000_000, description: "A title granted only at the final 500M threshold." },
+    { id: "card_engagement_titan_beyond", kind: "card", name: "Titan Beyond Card", price: 0, cardStyle: "prestige", rarity: "mythic", unlock: "engagement", engagementXp: 500_000_000, animated: true, description: "The definitive FNT card: beyond immortal, beyond measurable." }
 ];
 
 const engagementMilestones = COSMETICS.filter(item => item.unlock === "engagement" && item.engagementXp !== undefined)

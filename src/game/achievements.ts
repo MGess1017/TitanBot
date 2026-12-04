@@ -61,7 +61,17 @@ export const XP_ACHIEVEMENTS: ProgressAchievement[] = [
     { id: "xp_35000000", title: "Eclipse Champion", description: "Earn 35,000,000 engagement XP.", threshold: 35_000_000 },
     { id: "xp_39000000", title: "Starbreaker", description: "Earn 39,000,000 engagement XP.", threshold: 39_000_000 },
     { id: "xp_44000000", title: "Legendary Titan", description: "Earn 44,000,000 engagement XP.", threshold: 44_000_000 },
-    { id: "xp_50000000", title: "FNT Immortal", description: "Reach the 50,000,000 XP progression cap.", threshold: 50_000_000 }
+    { id: "xp_50000000", title: "FNT Immortal", description: "Reach 50,000,000 engagement XP.", threshold: 50_000_000 },
+    { id: "xp_75000000", title: "Cosmic Regent", description: "Reach 75,000,000 engagement XP.", threshold: 75_000_000 },
+    { id: "xp_100000000", title: "Rift Emperor", description: "Reach 100,000,000 engagement XP.", threshold: 100_000_000 },
+    { id: "xp_150000000", title: "Quantum Sovereign", description: "Reach 150,000,000 engagement XP.", threshold: 150_000_000 },
+    { id: "xp_200000000", title: "Event Horizon", description: "Reach 200,000,000 engagement XP.", threshold: 200_000_000 },
+    { id: "xp_250000000", title: "Astral Architect", description: "Reach 250,000,000 engagement XP.", threshold: 250_000_000 },
+    { id: "xp_300000000", title: "Omni Sovereign", description: "Reach 300,000,000 engagement XP.", threshold: 300_000_000 },
+    { id: "xp_350000000", title: "Paradox Warden", description: "Reach 350,000,000 engagement XP.", threshold: 350_000_000 },
+    { id: "xp_400000000", title: "Multiversal Monarch", description: "Reach 400,000,000 engagement XP.", threshold: 400_000_000 },
+    { id: "xp_450000000", title: "Eternal Ascendant", description: "Reach 450,000,000 engagement XP.", threshold: 450_000_000 },
+    { id: "xp_500000000", title: "Titan Beyond", description: "Reach the 500,000,000 XP progression cap.", threshold: 500_000_000 }
 ];
 
 export const VOICE_ACHIEVEMENTS: ProgressAchievement[] = [

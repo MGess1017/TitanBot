@@ -120,12 +120,18 @@ function buildCommandDefinitions(input) {
             .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
             .addBooleanOption(o => o.setName("pause").setDescription("Pause or resume automatic role synchronization").setRequired(false))
             .addBooleanOption(o => o.setName("retry").setDescription("Retry persisted failed sync jobs").setRequired(false))
-            .addIntegerOption(o => o.setName("config_xp").setDescription("XP threshold to create or update (max 50M)").setRequired(false).setMinValue(1).setMaxValue(50000000))
+            .addIntegerOption(o => o.setName("config_xp").setDescription("XP threshold to create or update (max 500M)").setRequired(false).setMinValue(1).setMaxValue(500000000))
             .addRoleOption(o => o.setName("config_role").setDescription("Role to grant at the configured XP threshold").setRequired(false))
             .addStringOption(o => o.setName("config_name").setDescription("Optional display name for this XP tier").setRequired(false).setMaxLength(80)),
         new discord_js_1.SlashCommandBuilder()
             .setName("status")
             .setDescription("Show bot runtime status."),
+        new discord_js_1.SlashCommandBuilder()
+            .setName("supportleaderboard")
+            .setDescription("View official Ticket Handler support rankings.")
+            .addStringOption(o => o.setName("metric").setDescription("Ranking metric").setRequired(false)
+            .addChoices({ name: "Average Rating", value: "rating" }, { name: "Tickets Resolved", value: "tickets" }, { name: "Support Reputation", value: "reputation" }, { name: "Fastest Response", value: "response" }, { name: "Five-Star Reviews", value: "fiveStar" }))
+            .addBooleanOption(o => o.setName("seasonal").setDescription("Rank the current season only").setRequired(false)),
         new discord_js_1.SlashCommandBuilder()
             .setName("balance")
             .setDescription("Show your FN Token$ balance."),
@@ -325,13 +331,24 @@ function buildCommandDefinitions(input) {
         new discord_js_1.SlashCommandBuilder().setName("reportprofile").setDescription("Admin: view a user's report profile")
             .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("User to inspect").setRequired(true)),
-        new discord_js_1.SlashCommandBuilder().setName("claimticket").setDescription("Claim a tracked ticket (handler/admin only)")
+        new discord_js_1.SlashCommandBuilder().setName("claimticket").setDescription("Claim a tracked ticket as an official handler")
             .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel (use when running outside ticket)").addChannelTypes(discord_js_1.ChannelType.GuildText).setRequired(false))
             .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID when channel picker does not show it").setRequired(false)),
-        new discord_js_1.SlashCommandBuilder().setName("ticketassign").setDescription("Assign a tracked ticket to a handler/admin")
+        new discord_js_1.SlashCommandBuilder().setName("ticketassign").setDescription("Assign a tracked ticket to an official handler")
             .addUserOption(o => o.setName("user").setDescription("Assignee").setRequired(true))
             .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel (use when running outside ticket)").addChannelTypes(discord_js_1.ChannelType.GuildText).setRequired(false))
             .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID when channel picker does not show it").setRequired(false)),
+        new discord_js_1.SlashCommandBuilder().setName("tickettransfer").setDescription("Transfer a tracked ticket to an official Ticket Handler")
+            .addUserOption(o => o.setName("user").setDescription("New handler").setRequired(true))
+            .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel").addChannelTypes(discord_js_1.ChannelType.GuildText).setRequired(false))
+            .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID").setRequired(false)),
+        new discord_js_1.SlashCommandBuilder().setName("ticketreassign").setDescription("Reassign a tracked ticket to an official Ticket Handler")
+            .addUserOption(o => o.setName("user").setDescription("New handler").setRequired(true))
+            .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel").addChannelTypes(discord_js_1.ChannelType.GuildText).setRequired(false))
+            .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID").setRequired(false)),
+        new discord_js_1.SlashCommandBuilder().setName("ticketunclaim").setDescription("Return an active ticket to the unassigned queue")
+            .addChannelOption(o => o.setName("ticket_channel").setDescription("Optional ticket channel").addChannelTypes(discord_js_1.ChannelType.GuildText).setRequired(false))
+            .addStringOption(o => o.setName("ticket_channel_id").setDescription("Optional ticket channel ID").setRequired(false)),
         new discord_js_1.SlashCommandBuilder().setName("ticketstatus").setDescription("Set ticket workflow status")
             .addStringOption(o => o.setName("status").setDescription("Workflow status").setRequired(true)
             .addChoices({ name: "responded", value: "responded" }, { name: "waiting_user", value: "waiting_user" }, { name: "escalated", value: "escalated" }))

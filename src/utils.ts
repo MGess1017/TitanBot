@@ -913,7 +913,7 @@ export function addXP(userId: string, amount: number): number {
 }
 
 export const XP_LEVEL_CAP = 100;
-export const XP_PROGRESSION_CAP = 50_000_000;
+export const XP_PROGRESSION_CAP = 500_000_000;
 const XP_FIRST_LEVEL_THRESHOLD = 120_000;
 const XP_CURVE_FACTOR = (XP_PROGRESSION_CAP - XP_FIRST_LEVEL_THRESHOLD * XP_LEVEL_CAP)
     / (XP_LEVEL_CAP * (XP_LEVEL_CAP - 1));

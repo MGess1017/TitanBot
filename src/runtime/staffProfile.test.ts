@@ -250,15 +250,21 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.ok(COSMETICS.some(item => item.kind === "card"));
     assert.ok(COSMETICS.some(item => item.kind === "effect" && item.animated));
     const engagementCosmetics = COSMETICS.filter(item => item.unlock === "engagement");
-    assert.equal(engagementCosmetics.length, 36, "copious engagement catalog is complete");
-    assert.equal(ENGAGEMENT_COSMETIC_MILESTONES.length, 12);
+    assert.equal(engagementCosmetics.length, 66, "expanded endgame engagement catalog is complete");
+    assert.equal(ENGAGEMENT_COSMETIC_MILESTONES.length, 22);
     assert.ok(engagementCosmetics.every(item => item.price === 0 && item.engagementXp! > 0));
+    assert.ok(ENGAGEMENT_COSMETIC_MILESTONES.every(threshold =>
+        engagementCosmetics.filter(item => item.engagementXp === threshold).length === 3
+            && engagementCosmetics.some(item => item.engagementXp === threshold && item.kind === "badge")),
+    "each engagement milestone grants a matching trio with a unique badge");
     const engagementState = defaultCosmeticState();
     assert.equal(grantEngagementCosmetics(engagementState, 4_999).length, 0, "thresholds are exclusive until crossed");
     assert.equal(grantEngagementCosmetics(engagementState, 5_000).length, 3, "each milestone grants a themed bundle");
     assert.equal(grantEngagementCosmetics(engagementState, 5_000).length, 0, "engagement rewards are idempotent");
     assert.equal(purchaseCosmetic(engagementState, rich, "card_engagement_holo_operator", 1).reason, "locked");
     assert.equal(getNextEngagementCosmeticMilestone(5_000)?.threshold, 25_000);
+    assert.equal(getNextEngagementCosmeticMilestone(50_000_000)?.threshold, 75_000_000);
+    assert.equal(getNextEngagementCosmeticMilestone(500_000_000), null);
 
     const identity = normalizePlayerIdentity({
         bio: "x".repeat(MAX_PROFILE_BIO_LENGTH + 20),

@@ -123,7 +123,7 @@ async function helpPageXP(guild) {
         value: "• `/xp` — compact level and progress bar\n\n• `/profile` — unified profile with progression, collections, and the FNT cosmetic shop\n\n• `/xproles` — view 5 themed role sections\n\n• `/xprolesync` — admin force-sync rank roles now\n\n• `/leaderboard` — server-wide engagement XP ranking\n\n• `/daily` — claim streak bonus"
     }, {
         name: "🪖 Progression Rules",
-        value: `• Each eligible non-bot message grants ${(0, settings_1.getMessageXpGain)().toLocaleString()} engagement XP.\n\n• XP role progression ends at 50,000,000 XP.\n\n• Voice time and achievements are tracked in /profile.\n\n• Raid XP is tracked separately in your PMC profile.`
+        value: `• Each eligible non-bot message grants ${(0, settings_1.getMessageXpGain)().toLocaleString()} engagement XP.\n\n• XP role progression ends at 500,000,000 XP.\n\n• Voice time and achievements are tracked in /profile.\n\n• Raid XP is tracked separately in your PMC profile.`
     });
     if (!rankChunks.length) {
         embed.addFields({ name: "🎖️ Rank Unlock Directory", value: "No rank directory entries available." });

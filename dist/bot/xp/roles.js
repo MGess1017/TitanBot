@@ -118,7 +118,17 @@ exports.XP_ROLE_TIERS = [
     { xp: 35000000, roleId: "9999999999999900009", name: "Aether Commander" },
     { xp: 39000000, roleId: "9999999999999900010", name: "Celestial Titan" },
     { xp: 44000000, roleId: "9999999999999900011", name: "Omniversal Champion" },
-    { xp: 50000000, roleId: "9999999999999900012", name: "FNT Immortal" }
+    { xp: 50000000, roleId: "9999999999999900012", name: "FNT Immortal" },
+    { xp: 75000000, roleId: "9999999999999900013", name: "Cosmic Regent" },
+    { xp: 100000000, roleId: "9999999999999900014", name: "Rift Emperor" },
+    { xp: 150000000, roleId: "9999999999999900015", name: "Quantum Sovereign" },
+    { xp: 200000000, roleId: "9999999999999900016", name: "Event Horizon" },
+    { xp: 250000000, roleId: "9999999999999900017", name: "Astral Architect" },
+    { xp: 300000000, roleId: "9999999999999900018", name: "Omni Sovereign" },
+    { xp: 350000000, roleId: "9999999999999900019", name: "Paradox Warden" },
+    { xp: 400000000, roleId: "9999999999999900020", name: "Multiversal Monarch" },
+    { xp: 450000000, roleId: "9999999999999900021", name: "Eternal Ascendant" },
+    { xp: 500000000, roleId: "9999999999999900022", name: "Titan Beyond" }
 ];
 function readXpRoleDeadLetters() {
     if (!fs_extra_1.default.existsSync(config_1.XP_ROLE_DEAD_LETTER_FILE))
@@ -249,6 +259,21 @@ async function getEffectiveXpRoleEntriesForGuild(_guild) {
     return mergeXpRoleEntries(readXpRoleEntries());
 }
 const XP_ROLE_COLORS = [0x64748b, 0x38bdf8, 0x22c55e, 0xeab308, 0xf97316, 0xef4444, 0xa855f7, 0x14b8a6];
+const ENDGAME_XP_ROLE_COLORS = new Map([
+    [75000000, 0x8b5cf6],
+    [100000000, 0xdb2777],
+    [150000000, 0x06b6d4],
+    [200000000, 0x312e81],
+    [250000000, 0xf59e0b],
+    [300000000, 0x22d3ee],
+    [350000000, 0xf43f5e],
+    [400000000, 0x7c3aed],
+    [450000000, 0xfde68a],
+    [500000000, 0xf8fafc]
+]);
+function getXpRoleColor(entry, index) {
+    return ENDGAME_XP_ROLE_COLORS.get(entry.xp) ?? XP_ROLE_COLORS[Math.min(index, XP_ROLE_COLORS.length - 1)];
+}
 function formatXpTierDisplayName(entry) {
     return `${entry.name} [${entry.xp.toLocaleString()} XP]`;
 }
@@ -262,12 +287,13 @@ async function ensureXpTierRoles(guild) {
     for (let index = 0; index < entries.length; index++) {
         const entry = entries[index];
         const displayName = formatXpTierDisplayName(entry);
+        const roleColor = getXpRoleColor(entry, index);
         let role = guild.roles.cache.get(entry.roleId) || guild.roles.cache.find(candidate => candidate.name === entry.name || candidate.name === displayName) || null;
         if (!role) {
             role = await guild.roles.create({
                 name: displayName,
                 colors: {
-                    primaryColor: XP_ROLE_COLORS[Math.min(index, XP_ROLE_COLORS.length - 1)]
+                    primaryColor: roleColor
                 },
                 reason: `Create missing XP tier role for ${entry.xp} XP`
             }).catch(() => null);
@@ -290,6 +316,13 @@ async function ensureXpTierRoles(guild) {
             else {
                 (0, audit_1.appendAuditEvent)("xp_role_rename_failed", { guildId: guild.id, roleId: role.id, xp: entry.xp, name: displayName });
             }
+        }
+        if (ENDGAME_XP_ROLE_COLORS.has(entry.xp) && role.color !== roleColor) {
+            const recolored = await role.setColor(roleColor, `XP tier aesthetic updated for ${entry.xp} XP`).catch(() => null);
+            if (recolored)
+                (0, audit_1.appendAuditEvent)("xp_role_recolored", { guildId: guild.id, roleId: role.id, xp: entry.xp, color: roleColor });
+            else
+                (0, audit_1.appendAuditEvent)("xp_role_recolor_failed", { guildId: guild.id, roleId: role.id, xp: entry.xp, color: roleColor });
         }
         if (entry.roleId !== role.id) {
             entries[index] = { ...entry, roleId: role.id };
