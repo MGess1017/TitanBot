@@ -63,7 +63,7 @@ import { trackTicketReply } from "./bot/tickets/experience";
 import { startIgnGamesNews, stopIgnGamesNews } from "./bot/core/ignGamesNews";
 import { setupTarkovNews, stopTarkovNewsPollers } from "./bot/core/tarkovNews";
 import { ensureClanPanelForGuild, handleClanInteraction } from "./bot/panels/clans";
-import { syncClanChannelAccess } from "./bot/core/clans";
+import { evaluateClanAchievements, syncClanChannelAccess } from "./bot/core/clans";
 import { ensurePromotionPanelForGuild, handlePromotionInteraction } from "./bot/panels/promotion";
 
 // Entry point: wires Discord events, timers, and startup. Feature code lives in src/bot/ (see README "Project layout").
@@ -322,6 +322,7 @@ setInterval(() => {
     runAsyncWithBoundary("staffHealthMonitor", () => runStaffHealthMonitor("interval_10m"));
     for (const guild of client.guilds.cache.values()) {
         runAsyncWithBoundary(`clanAccessSync:${guild.id}`, () => syncClanChannelAccess(guild));
+        evaluateClanAchievements(guild.id);
     }
     antiRaidDetector.prune(Date.now());
 }, HEALTH_WATCHDOG_INTERVAL_MS).unref();

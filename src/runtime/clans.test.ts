@@ -59,6 +59,18 @@ async function runClanTests(): Promise<void> {
         assert.equal(store.get(clan.id)?.leaderId, memberId);
         assert.equal(store.get(clan.id)?.officerIds.includes(leaderId), true);
 
+        store.setSeniorOfficer(clan.id, memberId, otherId, true);
+        assert.equal(store.get(clan.id)?.seniorOfficerIds.includes(otherId), true);
+        store.update(clan.id, memberId, { ...valid, name: "Void Operatives", tag: "VOPS", joinPolicy: "application" });
+        const applicantId = "444444444444444444";
+        store.apply(clan.id, applicantId, "I can contribute daily clan activity.");
+        assert.throws(() => store.reviewApplication(clan.id, "555555555555555555", applicantId, true), /senior/i);
+        store.reviewApplication(clan.id, memberId, applicantId, true, 1_100_000);
+        assert.equal(store.get(clan.id)?.memberIds.includes(applicantId), true);
+        store.ban(clan.id, memberId, applicantId);
+        assert.equal(store.get(clan.id)?.bannedUserIds.includes(applicantId), true);
+        assert.equal(store.get(clan.id)?.memberIds.includes(applicantId), false);
+
         store.disband(clan.id, memberId);
         assert.equal(store.get(clan.id), null);
 

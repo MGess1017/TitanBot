@@ -5,12 +5,14 @@ import {
 } from "discord.js";
 import {
     CLAN_PANEL_TITLE, CLAN_PREFIX, buildClanAboutModal, buildClanCreateModal, buildClanDirectory,
-    buildClanIdentityModal, buildClanLauncher, buildClanPreview, buildClanWorkspace, readClanCustomization
+    buildClanApplicationModal, buildClanIdentityModal, buildClanLauncher, buildClanPreview, buildClanWorkspace,
+    readClanCustomization
 } from "../../features/clanPanel";
 import { CLAN_XP_REQUIREMENT, type Clan, type ClanCustomization } from "../../features/clans";
 import { BOT_OWNER_USER_ID, CLAN_CHANNEL_ID } from "../core/config";
 import {
-    ensureClanChannelAccess, getClanStore, rememberClanPanelMessage, syncClanChannelAccess
+    ensureClanChannelAccess, ensureClanInfrastructure, evaluateClanAchievements, getClanLeaderboard, getClanStore,
+    rememberClanPanelMessage, removeClanInfrastructure, syncAllClanInfrastructure, syncClanChannelAccess
 } from "../core/clans";
 import { appendAuditEvent } from "../core/audit";
 import { ensureUser } from "../../utils";
@@ -55,6 +57,8 @@ export async function ensureClanPanelForGuild(guild: Guild): Promise<void> {
     const sent = existing ? await existing.edit(payload) : await channel.send(payload);
     rememberClanPanelMessage(guild.id, sent.id);
     await syncClanChannelAccess(guild, channel);
+    await syncAllClanInfrastructure(guild);
+    evaluateClanAchievements(guild.id);
 }
 
 function memberPage(clan: Clan, session: ManagementSession, actorId: string) {
@@ -68,7 +72,9 @@ function memberPage(clan: Clan, session: ManagementSession, actorId: string) {
         .setColor(Number.parseInt(clan.color.slice(1), 16))
         .setTitle(`${clan.badge} ${clan.name} • Roster`)
         .setDescription(memberIds.map(id => {
-            const role = id === clan.leaderId ? "👑 Leader" : clan.officerIds.includes(id) ? "🛡️ Officer" : "Member";
+            const role = id === clan.leaderId ? "👑 Leader"
+                : clan.seniorOfficerIds.includes(id) ? "⭐ Senior Officer"
+                : clan.officerIds.includes(id) ? "🛡️ Officer" : "Member";
             const badge = clan.hiddenBadgeUserIds.includes(id) ? " • badge hidden" : "";
             return `<@${id}> — ${role}${badge}`;
         }).join("\n").slice(0, 4096) || "No members on this page.")
@@ -78,7 +84,9 @@ function memberPage(clan: Clan, session: ManagementSession, actorId: string) {
             .setCustomId(`${CLAN_PREFIX}member:${session.id}`)
             .setPlaceholder("Select a member for leadership actions")
             .addOptions(memberIds.slice(0, 25).map(id => ({
-                label: id === clan.leaderId ? "Leader" : clan.officerIds.includes(id) ? "Officer" : "Member",
+                label: id === clan.leaderId ? "Leader"
+                    : clan.seniorOfficerIds.includes(id) ? "Senior Officer"
+                    : clan.officerIds.includes(id) ? "Officer" : "Member",
                 description: id,
                 value: id,
                 default: id === selected
@@ -90,14 +98,20 @@ function memberPage(clan: Clan, session: ManagementSession, actorId: string) {
     );
     const canManage = clan.leaderId === actorId;
     const controls = canManage && selected ? new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(`${CLAN_PREFIX}senior:${session.id}:${selected}`)
+            .setLabel(clan.seniorOfficerIds.includes(selected) ? "Remove Senior" : "Make Senior").setStyle(ButtonStyle.Success)
+            .setDisabled(selected === clan.leaderId),
         new ButtonBuilder().setCustomId(`${CLAN_PREFIX}officer:${session.id}:${selected}`).setLabel(clan.officerIds.includes(selected) ? "Remove Officer" : "Make Officer").setStyle(ButtonStyle.Primary).setDisabled(selected === clan.leaderId),
         new ButtonBuilder().setCustomId(`${CLAN_PREFIX}badge:${session.id}:${selected}`).setLabel(clan.hiddenBadgeUserIds.includes(selected) ? "Restore Badge" : "Remove Badge").setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(`${CLAN_PREFIX}remove:${session.id}:${selected}`).setLabel("Remove Member").setStyle(ButtonStyle.Danger).setDisabled(selected === clan.leaderId),
+    ) : null;
+    const leadershipControls = canManage && selected ? new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(`${CLAN_PREFIX}ban:${session.id}:${selected}`).setLabel("Ban Member").setStyle(ButtonStyle.Danger).setDisabled(selected === clan.leaderId),
         new ButtonBuilder().setCustomId(`${CLAN_PREFIX}transfer:${session.id}:${selected}`).setLabel("Transfer Leadership").setStyle(ButtonStyle.Success).setDisabled(selected === clan.leaderId)
     ) : null;
     return {
         embeds: [embed],
-        components: [select, navigation, ...(controls ? [controls] : [])],
+        components: [select, navigation, ...(controls ? [controls] : []), ...(leadershipControls ? [leadershipControls] : [])],
         allowedMentions: { parse: [] as const }
     };
 }
@@ -128,9 +142,13 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
         }
         if (action === "create_submit" && interaction.isModalSubmit()) {
             const input = readClanCustomization(interaction.fields);
-            const clan = store.create(interaction.guild.id, interaction.user.id, input, randomUUID(), Date.now());
+            const clan = store.create(
+                interaction.guild.id, interaction.user.id, input, randomUUID(), Date.now(),
+                ensureUser(interaction.user.id).xp
+            );
+            const provisioned = await ensureClanInfrastructure(interaction.guild, clan);
             appendAuditEvent("clan_created", { clanId: clan.id, guildId: clan.guildId, leaderId: clan.leaderId, name: clan.name });
-            await interaction.reply({ ...buildClanWorkspace(clan, interaction.user.id), flags: MessageFlags.Ephemeral });
+            await interaction.reply({ ...buildClanWorkspace(provisioned.clan, interaction.user.id), flags: MessageFlags.Ephemeral });
             return true;
         }
         if (action === "open" && interaction.isButton()) {
@@ -141,7 +159,7 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
             return true;
         }
         if (action === "browse" && interaction.isButton()) {
-            await interaction.reply({ ...buildClanDirectory(store.list(interaction.guild.id)), flags: MessageFlags.Ephemeral });
+            await interaction.reply({ ...buildClanDirectory(store.list(interaction.guild.id), getClanLeaderboard(interaction.guild.id)), flags: MessageFlags.Ephemeral });
             return true;
         }
         if (action === "directory" && interaction.isStringSelectMenu()) {
@@ -151,15 +169,34 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
             return true;
         }
         if (action === "join" && interaction.isButton()) {
-            const clan = store.join(id, interaction.user.id);
+            const clan = store.join(id, interaction.user.id, ensureUser(interaction.user.id).xp);
+            await ensureClanInfrastructure(interaction.guild, clan);
             appendAuditEvent("clan_member_joined", { clanId: clan.id, userId: interaction.user.id });
             await interaction.update(buildClanWorkspace(clan, interaction.user.id));
+            return true;
+        }
+        if (action === "apply" && interaction.isButton()) {
+            const clan = store.get(id);
+            if (!clan || clan.guildId !== interaction.guild.id) throw new Error("That clan no longer exists.");
+            await interaction.showModal(buildClanApplicationModal(clan));
+            return true;
+        }
+        if (action === "apply_submit" && interaction.isModalSubmit()) {
+            const clan = store.apply(id, interaction.user.id, interaction.fields.getTextInputValue("message"));
+            appendAuditEvent("clan_application_submitted", { clanId: clan.id, userId: interaction.user.id });
+            await interaction.reply({
+                content: `Application submitted to **${clan.name} [${clan.tag}]**. A senior officer or the leader will review it.`,
+                flags: MessageFlags.Ephemeral
+            });
             return true;
         }
         if (action === "leave" && interaction.isButton()) {
             const clan = store.get(id);
             if (!clan || clan.guildId !== interaction.guild.id) throw new Error("That clan no longer exists.");
             store.leave(id, interaction.user.id);
+            const remaining = store.get(id);
+            if (remaining) await ensureClanInfrastructure(interaction.guild, remaining);
+            else await removeClanInfrastructure(interaction.guild, clan);
             await interaction.update({ content: "You left the clan. Your clan badge has been removed from future XP card renders.", embeds: [], components: [] });
             return true;
         }
@@ -174,8 +211,9 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
             if (!clan || clan.guildId !== interaction.guild.id || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can customize this clan.");
             const input: ClanCustomization = action === "identity_submit"
                 ? readClanCustomization(interaction.fields, clan)
-                : { ...clan, description: interaction.fields.getTextInputValue("description"), joinPolicy: interaction.fields.getTextInputValue("policy").trim().toLowerCase() as "open" | "invite" };
+                : { ...clan, description: interaction.fields.getTextInputValue("description"), joinPolicy: interaction.fields.getTextInputValue("policy").trim().toLowerCase() as "open" | "invite" | "application" };
             const updated = store.update(id, interaction.user.id, input);
+            await ensureClanInfrastructure(interaction.guild, updated);
             appendAuditEvent("clan_customized", { clanId: updated.id, actorId: interaction.user.id });
             await interaction.reply({ ...buildClanWorkspace(updated, interaction.user.id), flags: MessageFlags.Ephemeral });
             return true;
@@ -221,18 +259,90 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
             await interaction.update(memberPage(clan, session, interaction.user.id));
             return true;
         }
-        if (["officer", "badge", "remove", "transfer"].includes(action) && interaction.isButton()) {
+        if (["senior", "officer", "badge", "remove", "ban", "transfer"].includes(action) && interaction.isButton()) {
             const session = getSession(id, interaction.user.id);
             if (extra !== session.selectedUserId) throw new Error("Select that member again before using a leadership action.");
             let clan = store.get(session.clanId);
             if (!clan || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can perform that action.");
+            if (action === "senior") clan = store.setSeniorOfficer(clan.id, interaction.user.id, extra, !clan.seniorOfficerIds.includes(extra));
             if (action === "officer") clan = store.setOfficer(clan.id, interaction.user.id, extra, !clan.officerIds.includes(extra));
             if (action === "badge") clan = store.setMemberBadge(clan.id, interaction.user.id, extra, clan.hiddenBadgeUserIds.includes(extra));
             if (action === "remove") clan = store.removeMember(clan.id, interaction.user.id, extra);
+            if (action === "ban") clan = store.ban(clan.id, interaction.user.id, extra);
             if (action === "transfer") clan = store.transfer(clan.id, interaction.user.id, extra);
             appendAuditEvent(`clan_${action}`, { clanId: clan.id, actorId: interaction.user.id, targetUserId: extra });
+            await ensureClanInfrastructure(interaction.guild, clan);
             if (action === "transfer" || action === "remove") session.selectedUserId = null;
             await interaction.update(memberPage(clan, session, interaction.user.id));
+            return true;
+        }
+        if (action === "applications" && interaction.isButton()) {
+            const clan = store.get(id);
+            if (!clan || !store.isSeniorOfficer(clan, interaction.user.id)) throw new Error("Only the leader or a senior officer can review applications.");
+            const applications = clan.applications.slice(0, 25);
+            await interaction.reply({
+                embeds: [new EmbedBuilder().setColor(Number.parseInt(clan.color.slice(1), 16))
+                    .setTitle(`${clan.badge} ${clan.name} • Applications`)
+                    .setDescription(applications.length ? applications.map((application, index) =>
+                        `${index + 1}. <@${application.userId}>\n${application.message.slice(0, 180)}`).join("\n\n").slice(0, 4000)
+                        : "No pending applications.")],
+                components: applications.length ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                    new StringSelectMenuBuilder().setCustomId(`${CLAN_PREFIX}application_select:${clan.id}`)
+                        .setPlaceholder("Select an application to review").addOptions(applications.map(application => ({
+                            label: application.userId, description: application.message.slice(0, 100), value: application.userId
+                        })))
+                )] : [],
+                flags: MessageFlags.Ephemeral,
+                allowedMentions: { parse: [] }
+            });
+            return true;
+        }
+        if (action === "bans" && interaction.isButton()) {
+            const clan = store.get(id);
+            if (!clan || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can manage bans.");
+            await interaction.reply({
+                embeds: [new EmbedBuilder().setColor(Number.parseInt(clan.color.slice(1), 16))
+                    .setTitle(`${clan.badge} ${clan.name} • Clan Bans`)
+                    .setDescription(clan.bannedUserIds.map(userId => `<@${userId}>`).join("\n") || "No banned players.")],
+                components: clan.bannedUserIds.length ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                    new StringSelectMenuBuilder().setCustomId(`${CLAN_PREFIX}unban:${clan.id}`)
+                        .setPlaceholder("Select a player to unban")
+                        .addOptions(clan.bannedUserIds.slice(0, 25).map(userId => ({ label: userId, value: userId })))
+                )] : [],
+                flags: MessageFlags.Ephemeral,
+                allowedMentions: { parse: [] }
+            });
+            return true;
+        }
+        if (action === "unban" && interaction.isStringSelectMenu()) {
+            const clan = store.unban(id, interaction.user.id, interaction.values[0]);
+            await interaction.update(buildClanWorkspace(clan, interaction.user.id));
+            return true;
+        }
+        if (action === "application_select" && interaction.isStringSelectMenu()) {
+            const clan = store.get(id);
+            const userId = interaction.values[0];
+            if (!clan || !clan.applications.some(application => application.userId === userId)
+                || !store.isSeniorOfficer(clan, interaction.user.id)) throw new Error("That application is no longer reviewable.");
+            await interaction.update({
+                embeds: [new EmbedBuilder().setColor(Number.parseInt(clan.color.slice(1), 16))
+                    .setTitle(`Recruitment Application • ${userId}`)
+                    .setDescription(clan.applications.find(application => application.userId === userId)!.message)],
+                components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+                    new ButtonBuilder().setCustomId(`${CLAN_PREFIX}application_accept:${clan.id}:${userId}`).setLabel("Accept").setStyle(ButtonStyle.Success),
+                    new ButtonBuilder().setCustomId(`${CLAN_PREFIX}application_deny:${clan.id}:${userId}`).setLabel("Deny").setStyle(ButtonStyle.Danger)
+                )],
+                allowedMentions: { parse: [] }
+            });
+            return true;
+        }
+        if ((action === "application_accept" || action === "application_deny") && interaction.isButton()) {
+            const clan = store.reviewApplication(id, interaction.user.id, extra, action === "application_accept", ensureUser(extra).xp);
+            await ensureClanInfrastructure(interaction.guild, clan);
+            appendAuditEvent(`clan_application_${action === "application_accept" ? "approved" : "denied"}`, {
+                clanId: id, actorId: interaction.user.id, userId: extra
+            });
+            await interaction.update({ content: `Application ${action === "application_accept" ? "approved" : "denied"}.`, embeds: [], components: [] });
             return true;
         }
         if (action === "disband" && interaction.isButton()) {
@@ -251,6 +361,7 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
         if (action === "disband_confirm" && interaction.isButton()) {
             const clan = store.get(id);
             if (!clan || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can disband this clan.");
+            await removeClanInfrastructure(interaction.guild, clan);
             store.disband(id, interaction.user.id);
             appendAuditEvent("clan_disbanded", { clanId: id, actorId: interaction.user.id });
             await interaction.update({ content: `**${clan.name} [${clan.tag}]** was disbanded.`, components: [] });

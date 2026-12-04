@@ -17,6 +17,7 @@ export const PROMOTION_PREFIX = "promotion:";
 const PROMOTION_PANEL_TITLE = "FNTCORD | PROMOTION COMMAND";
 const QUESTIONS_PER_PAGE = 4;
 const RANK_COLORS = { Owner: 0xf59e0b, Admiral: 0x3b82f6, Shaman: 0xa855f7, Grunt: 0x22c55e, Initiate: 0x64748b } as const;
+const pendingApprovalLocks = new Set<string>();
 
 let promotionStore: PromotionStore | undefined;
 export function getPromotionStore(): PromotionStore {
@@ -144,16 +145,17 @@ function candidateInvite(attempt: PromotionAttempt) {
 function candidatePage(attempt: PromotionAttempt) {
     const version = getPromotionVersion(attempt.versionId);
     const start = attempt.page * QUESTIONS_PER_PAGE;
-    const indices = Array.from({ length: QUESTIONS_PER_PAGE }, (_, offset) => start + offset)
-        .filter(index => index < version.questions.length);
-    const rows: Array<ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>> = indices.map(index => {
+    const positions = Array.from({ length: QUESTIONS_PER_PAGE }, (_, offset) => start + offset)
+        .filter(position => position < version.questions.length);
+    const rows: Array<ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>> = positions.map(position => {
+        const index = attempt.questionOrder[position];
         const question = version.questions[index];
         return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
             new StringSelectMenuBuilder()
                 .setCustomId(`${PROMOTION_PREFIX}answer:${attempt.id}:${index}`)
-                .setPlaceholder(`${index + 1}. ${question.prompt}`.slice(0, 150))
-                .addOptions(question.options.map((option, optionIndex) => ({
-                    label: option.slice(0, 100),
+                .setPlaceholder(`${position + 1}. ${question.prompt}`.slice(0, 150))
+                .addOptions(attempt.optionOrders[index].map(optionIndex => ({
+                    label: question.options[optionIndex].slice(0, 100),
                     value: String(optionIndex),
                     default: attempt.answers[index] === optionIndex
                 })))
@@ -185,7 +187,9 @@ function candidatePage(attempt: PromotionAttempt) {
 }
 
 function ownerResults(attempts: PromotionAttempt[], all: boolean) {
-    const selected = attempts.filter(attempt => all ? attempt.status !== "active" : attempt.status === "pending").slice(0, 25);
+    const selected = attempts.filter(attempt => all
+        ? attempt.status !== "active" || attempt.inviteDeliveryFailed
+        : attempt.status === "pending" || attempt.inviteDeliveryFailed || attempt.decisionDeliveryFailed).slice(0, 25);
     const embed = new EmbedBuilder()
         .setColor(all ? 0x64748b : 0xf59e0b)
         .setTitle(all ? "Promotion Test History" : "Promotion Review Queue")
@@ -193,7 +197,9 @@ function ownerResults(attempts: PromotionAttempt[], all: boolean) {
             ? selected.map(attempt => [
                 `<@${attempt.candidateId}> • **${attempt.status.toUpperCase()}**`,
                 `Score: **${attempt.score ?? "-"} / 30** • Version **${attempt.versionId}** • <t:${Math.floor((attempt.completedAt || attempt.createdAt) / 1000)}:R>`,
-                attempt.reviewReason ? `Note: ${attempt.reviewReason}` : ""
+                attempt.reviewReason ? `Note: ${attempt.reviewReason}` : "",
+                attempt.inviteDeliveryFailed ? "⚠️ Candidate DM delivery failed; relaunch is available." : "",
+                attempt.decisionDeliveryFailed ? "⚠️ Decision DM delivery failed; resend is available." : ""
             ].filter(Boolean).join("\n")).join("\n\n").slice(0, 4000)
             : all ? "No completed tests yet." : "No candidates are awaiting promotion review.");
     if (!selected.length) return { embeds: [embed], components: [], allowedMentions: { parse: [] as const } };
@@ -233,6 +239,16 @@ function reviewPayload(attempt: PromotionAttempt) {
             ),
             new ActionRowBuilder<ButtonBuilder>().addComponents(
                 new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}deny:${attempt.id}`).setLabel("Deny Promotion").setStyle(ButtonStyle.Danger)
+            )
+        ] : attempt.inviteDeliveryFailed ? [
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}resend_invite:${attempt.id}`)
+                    .setLabel("Resend Candidate DM").setStyle(ButtonStyle.Primary)
+            )
+        ] : attempt.decisionDeliveryFailed ? [
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}resend_decision:${attempt.id}`)
+                    .setLabel("Resend Decision DM").setStyle(ButtonStyle.Primary)
             )
         ] : [],
         allowedMentions: { parse: [] as const }
@@ -292,8 +308,9 @@ export async function handlePromotionInteraction(interaction: Interaction): Prom
             const attempt = activeAttempt || store.start(interaction.guild.id, candidateId, interaction.user.id);
             try {
                 await member.send(candidateInvite(attempt));
+                store.markInviteDelivery(attempt.id, false);
             } catch (error) {
-                store.cancel(attempt.id);
+                store.markInviteDelivery(attempt.id, true);
                 throw new Error("The candidate's DMs are closed. Enable DMs and launch the test again.");
             }
             appendAuditEvent(activeAttempt ? "promotion_test_relaunched" : "promotion_test_launched", {
@@ -372,10 +389,61 @@ export async function handlePromotionInteraction(interaction: Interaction): Prom
             requireOwner(interaction);
             if (!interaction.guild) throw new Error("This decision must be made in the server.");
             const rank = interaction.values[0] as Exclude<typeof PROMOTION_RANKS[number], "Owner">;
-            await applyPromotionRank(interaction.guild, parts[2], rank);
-            const decided = store.decide(parts[2], interaction.user.id, true, rank, `Approved as ${rank}.`);
-            await notifyPromotionDecision(interaction.guild, decided);
-            await interaction.update({ embeds: [promotionDecisionEmbed(decided)], components: [] });
+            const attempt = store.get(parts[2]);
+            if (!attempt || attempt.status !== "pending") throw new Error("This promotion review is stale or was already decided.");
+            await interaction.update(approvalConfirmation(attempt, rank));
+            return true;
+        }
+        if (action === "approve_confirm" && interaction.isButton()) {
+            requireOwner(interaction);
+            if (!interaction.guild) throw new Error("This decision must be made in the server.");
+            const rank = parts[3] as Exclude<typeof PROMOTION_RANKS[number], "Owner">;
+            if (!PROMOTION_RANKS.filter(value => value !== "Owner").includes(rank)) throw new Error("Choose a valid promotion rank.");
+            if (pendingApprovalLocks.has(parts[2])) throw new Error("This promotion is already being processed.");
+            pendingApprovalLocks.add(parts[2]);
+            try {
+                await verifyRoleHierarchy(interaction.guild, rank);
+                await applyPromotionRank(interaction.guild, parts[2], rank);
+                const decided = store.decide(parts[2], interaction.user.id, true, rank, `Approved as ${rank}.`);
+                await notifyPromotionDecision(interaction.guild, decided);
+                await interaction.update({ embeds: [promotionDecisionEmbed(decided)], components: [] });
+            } finally {
+                pendingApprovalLocks.delete(parts[2]);
+            }
+            return true;
+        }
+        if (action === "cancel_confirm" && interaction.isButton()) {
+            requireOwner(interaction);
+            const attempt = store.get(parts[2]);
+            if (!attempt || attempt.status !== "pending") throw new Error("This promotion review is stale.");
+            await interaction.update(reviewPayload(attempt));
+            return true;
+        }
+        if (action === "resend_decision" && interaction.isButton()) {
+            requireOwner(interaction);
+            if (!interaction.guild) throw new Error("This action must be used in the server.");
+            const attempt = store.get(parts[2]);
+            if (!attempt || !["approved", "denied"].includes(attempt.status)) throw new Error("There is no decision to resend.");
+            await notifyPromotionDecision(interaction.guild, attempt);
+            await interaction.update(reviewPayload(store.get(attempt.id)!));
+            return true;
+        }
+        if (action === "resend_invite" && interaction.isButton()) {
+            requireOwner(interaction);
+            if (!interaction.guild) throw new Error("This action must be used in the server.");
+            const attempt = store.get(parts[2]);
+            if (!attempt || attempt.status !== "active" || attempt.inviteDeliveryFailed !== true) {
+                throw new Error("There is no failed candidate delivery to recover.");
+            }
+            const member = await interaction.guild.members.fetch(attempt.candidateId).catch(() => null);
+            if (!member) throw new Error("The candidate has left the server.");
+            const sent = await member.send(candidateInvite(attempt)).then(() => true).catch(() => false);
+            store.markInviteDelivery(attempt.id, !sent);
+            if (!sent) throw new Error("The candidate still has DMs closed. Ask them to enable server-member DMs.");
+            appendAuditEvent("promotion_test_invite_recovered", {
+                attemptId: attempt.id, candidateId: attempt.candidateId, actorId: interaction.user.id
+            });
+            await interaction.update({ content: "Candidate test panel resent successfully.", embeds: [], components: [] });
             return true;
         }
         if (action === "deny_submit" && interaction.isModalSubmit()) {
@@ -416,11 +484,46 @@ async function applyPromotionRank(guild: Guild, attemptId: string, rank: Exclude
     }
 }
 
+function approvalConfirmation(attempt: PromotionAttempt, rank: Exclude<typeof PROMOTION_RANKS[number], "Owner">) {
+    return {
+        embeds: [new EmbedBuilder()
+            .setColor(RANK_COLORS[rank])
+            .setTitle("Confirm Promotion")
+            .setDescription([
+                `Candidate: <@${attempt.candidateId}>`,
+                `Test result: **${attempt.score}/30** • Version ${attempt.versionId}`,
+                `Assign rank: **${rank}**`,
+                "",
+                "Confirming will replace the candidate's other FNT promotion roles and send a private outcome DM."
+            ].join("\n"))
+            .setFooter({ text: `Attempt ${attempt.id} • Revalidated at confirmation` })],
+        components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}approve_confirm:${attempt.id}:${rank}`)
+                .setLabel(`Confirm ${rank}`).setStyle(ButtonStyle.Success),
+            new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}cancel_confirm:${attempt.id}`)
+                .setLabel("Cancel").setStyle(ButtonStyle.Secondary)
+        )],
+        allowedMentions: { parse: [] as const }
+    };
+}
+
+async function verifyRoleHierarchy(guild: Guild, rank: Exclude<typeof PROMOTION_RANKS[number], "Owner">): Promise<void> {
+    const bot = guild.members.me || await guild.members.fetchMe();
+    const role = guild.roles.cache.find(item => item.name === rank);
+    if (!bot.permissions.has(PermissionFlagsBits.ManageRoles)) throw new Error("The bot lacks Manage Roles permission.");
+    if (!role || role.comparePositionTo(bot.roles.highest) >= 0) {
+        throw new Error(`The bot's highest role must be above ${rank} before promotion can continue.`);
+    }
+}
+
 async function notifyPromotionDecision(guild: Guild, attempt: PromotionAttempt): Promise<void> {
     const candidate = await guild.members.fetch(attempt.candidateId).catch(() => null);
     if (candidate) {
-        await candidate.send({ embeds: [promotionDecisionEmbed(attempt)] }).catch(error =>
-            console.warn(`[promotion] Could not DM candidate ${attempt.candidateId} their decision:`, error));
+        const sent = await candidate.send({ embeds: [promotionDecisionEmbed(attempt)] }).then(() => true).catch(error => {
+            console.warn(`[promotion] Could not DM candidate ${attempt.candidateId} their decision:`, error);
+            return false;
+        });
+        getPromotionStore().markDecisionDelivery(attempt.id, !sent);
     }
     appendAuditEvent(attempt.status === "approved" ? "promotion_approved" : "promotion_denied", {
         attemptId: attempt.id, guildId: guild.id, candidateId: attempt.candidateId,

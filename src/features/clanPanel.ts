@@ -16,7 +16,7 @@ export function buildClanLauncher() {
                 "## The Million-XP Society",
                 "Forge an identity, recruit without a roster cap, and place your clan insignia on every XP player card.",
                 "",
-                "**Clan powers:** unlimited members, open or invite-only recruitment, officers, leadership transfer, badge enforcement, custom colors, mottos, descriptions and tags.",
+                "**Clan powers:** unlimited members, applications, hierarchical officers, private announcements/voice, seasonal achievements, badge enforcement and full identity customization.",
                 "",
                 "-# Access is granted automatically at 1,000,000 server XP. Clan leadership controls remain enforced by the bot."
             ].join("\n"))
@@ -32,7 +32,8 @@ export function buildClanLauncher() {
 
 export function buildClanWorkspace(clan: Clan, userId: string) {
     const leader = clan.leaderId === userId;
-    const officer = leader || clan.officerIds.includes(userId);
+    const senior = leader || clan.seniorOfficerIds.includes(userId);
+    const officer = senior || clan.officerIds.includes(userId);
     const rows = [
         new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(`${CLAN_PREFIX}roster:${clan.id}:0`).setLabel("Roster & Ranks").setStyle(ButtonStyle.Primary),
@@ -48,9 +49,18 @@ export function buildClanWorkspace(clan: Clan, userId: string) {
             ] : [])
         ));
     }
+    if (senior && clan.applications.length) {
+        rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId(`${CLAN_PREFIX}applications:${clan.id}`).setLabel(`Applications (${clan.applications.length})`)
+                .setEmoji("📥").setStyle(ButtonStyle.Success)
+        ));
+    }
     if (leader) {
         rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(`${CLAN_PREFIX}manage:${clan.id}`).setLabel("Leadership Controls").setEmoji("👑").setStyle(ButtonStyle.Primary),
+            ...(clan.bannedUserIds.length ? [
+                new ButtonBuilder().setCustomId(`${CLAN_PREFIX}bans:${clan.id}`).setLabel(`Bans (${clan.bannedUserIds.length})`).setStyle(ButtonStyle.Secondary)
+            ] : []),
             new ButtonBuilder().setCustomId(`${CLAN_PREFIX}disband:${clan.id}`).setLabel("Disband Clan").setEmoji("⚠️").setStyle(ButtonStyle.Danger)
         ));
     }
@@ -63,8 +73,15 @@ export function buildClanWorkspace(clan: Clan, userId: string) {
                 { name: "Motto", value: clan.motto || "No motto", inline: false },
                 { name: "Leader", value: `<@${clan.leaderId}>`, inline: true },
                 { name: "Members", value: clan.memberIds.length.toLocaleString("en-US"), inline: true },
+                { name: "Seasonal Honors", value: clan.achievementIds.length
+                    ? clan.achievementIds.map(id => id.replace(/^[^-]+:/, "")).join(" • ")
+                    : "Earn 100K seasonal clan XP to unlock the first honor.", inline: false },
                 { name: "Recruiting", value: clan.joinPolicy === "open" ? "Open enrollment" : "Invite only", inline: true },
                 { name: "Your Authority", value: leader ? "👑 Leader" : officer ? "🛡️ Officer" : "Member", inline: true },
+                { name: "Private HQ", value: [
+                    clan.announcementChannelId ? `<#${clan.announcementChannelId}>` : "Announcements pending",
+                    clan.voiceChannelId ? `<#${clan.voiceChannelId}>` : "Voice HQ pending"
+                ].join("\n"), inline: false },
                 { name: "Clan Badge", value: `${clan.badge} \`${clan.tag}\` — shown permanently on member XP cards unless the leader hides it.`, inline: false }
             )
             .setFooter({ text: `CLAN NEXUS • ${clan.memberIds.length.toLocaleString("en-US")} / ∞ members` })
@@ -97,8 +114,8 @@ export function buildClanIdentityModal(clan: Clan): ModalBuilder {
 }
 
 export function buildClanAboutModal(clan: Clan): ModalBuilder {
-    const policy = new TextInputBuilder().setCustomId("policy").setLabel("Join policy: open or invite")
-        .setStyle(TextInputStyle.Short).setValue(clan.joinPolicy).setRequired(true).setMaxLength(6);
+    const policy = new TextInputBuilder().setCustomId("policy").setLabel("Join policy: open, invite, or application")
+        .setStyle(TextInputStyle.Short).setValue(clan.joinPolicy).setRequired(true).setMaxLength(11);
     return new ModalBuilder().setCustomId(`${CLAN_PREFIX}about_submit:${clan.id}`).setTitle("Customize clan lore")
         .addComponents(
             new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId("description")
@@ -133,17 +150,25 @@ export function validatePanelCustomizationInputs(tag: string, color: string): vo
     if (!CLAN_HEX_COLOR_PATTERN.test(color.trim().toUpperCase())) throw new Error("Use a six-digit color such as #8B5CF6.");
 }
 
-export function buildClanDirectory(clans: Clan[]) {
+export type ClanLeaderboardLine = { clan: Clan; totalXp: number; seasonalXp: number };
+
+export function buildClanDirectory(clans: Clan[], leaderboard: ClanLeaderboardLine[] = []) {
     const visible = clans.slice(0, 25);
     const embed = new EmbedBuilder()
         .setColor(0x38bdf8)
-        .setTitle("Clan Directory")
+        .setTitle("Clan Directory & Leaderboard")
         .setDescription(visible.length
             ? visible.map((clan, index) =>
                 `### ${index + 1}. ${clan.badge} ${clan.name} [${clan.tag}]\n`
                 + `${clan.motto || "No motto"}\n`
-                + `**${clan.memberIds.length.toLocaleString("en-US")} / ∞ members** • ${clan.joinPolicy === "open" ? "Open" : "Invite only"}`).join("\n\n").slice(0, 4000)
+                +                 `**${clan.memberIds.length.toLocaleString("en-US")} / ∞ members** • ${clan.joinPolicy === "open" ? "Open" : clan.joinPolicy === "application" ? "Applications" : "Invite only"}`).join("\n\n").slice(0, 3000)
             : "No clans have been founded yet. Open **Create Clan** to establish the first dynasty.")
+        .addFields(leaderboard.length ? {
+            name: "Clan Power Ranking",
+            value: leaderboard.slice(0, 10).map((line, index) =>
+                `**${index + 1}. ${line.clan.badge} ${line.clan.name}** — ${line.totalXp.toLocaleString("en-US")} XP • ${line.seasonalXp.toLocaleString("en-US")} seasonal`).join("\n").slice(0, 1024),
+            inline: false
+        } : { name: "Clan Power Ranking", value: "No ranked clans yet.", inline: false })
         .setFooter({ text: `Showing ${visible.length} of ${clans.length} clans • Unlimited roster size` });
     if (!visible.length) return { embeds: [embed], components: [], allowedMentions: { parse: [] as const } };
     return {
@@ -152,7 +177,7 @@ export function buildClanDirectory(clans: Clan[]) {
             new StringSelectMenuBuilder().setCustomId(`${CLAN_PREFIX}directory`).setPlaceholder("Select a clan to inspect or join")
                 .addOptions(visible.map(clan => ({
                     label: `${clan.name} [${clan.tag}]`.slice(0, 100),
-                    description: `${clan.memberIds.length.toLocaleString("en-US")} members • ${clan.joinPolicy === "open" ? "Open" : "Invite only"}`.slice(0, 100),
+                    description: `${clan.memberIds.length.toLocaleString("en-US")} members • ${clan.joinPolicy === "open" ? "Open" : clan.joinPolicy === "application" ? "Applications" : "Invite only"}`.slice(0, 100),
                     value: clan.id
                 })))
         )],
@@ -169,11 +194,20 @@ export function buildClanPreview(clan: Clan) {
             .addFields(
                 { name: "Leader", value: `<@${clan.leaderId}>`, inline: true },
                 { name: "Roster", value: `${clan.memberIds.length.toLocaleString("en-US")} / ∞`, inline: true },
-                { name: "Recruiting", value: clan.joinPolicy === "open" ? "Open" : "Invite required", inline: true }
+                { name: "Recruiting", value: clan.joinPolicy === "open" ? "Open" : clan.joinPolicy === "application" ? "Applications accepted" : "Invite required", inline: true }
             )],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder().setCustomId(`${CLAN_PREFIX}join:${clan.id}`).setLabel("Join Clan").setStyle(ButtonStyle.Success)
+            new ButtonBuilder().setCustomId(`${CLAN_PREFIX}${clan.joinPolicy === "application" ? "apply" : "join"}:${clan.id}`)
+                .setLabel(clan.joinPolicy === "application" ? "Apply to Clan" : "Join Clan").setStyle(ButtonStyle.Success)
         )],
         allowedMentions: { parse: [] as const }
     };
+}
+
+export function buildClanApplicationModal(clan: Clan): ModalBuilder {
+    return new ModalBuilder().setCustomId(`${CLAN_PREFIX}apply_submit:${clan.id}`).setTitle(`Apply: ${clan.name}`.slice(0, 45))
+        .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId("message").setLabel("Why should this clan accept you?")
+                .setStyle(TextInputStyle.Paragraph).setRequired(true).setMinLength(10).setMaxLength(500)
+        ));
 }

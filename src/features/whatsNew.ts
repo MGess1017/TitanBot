@@ -8,27 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-032",
-    title: "FNTCORD — Patch 032: Promotion Command & FN Credit",
-    intro: "Owner-controlled promotion exams and private member-credit reviews now power consistent rank decisions.",
+    id: "fnt-patch-033",
+    title: "FNTCORD — Patch 033: Promotion Safeguards & Clan Operations",
+    intro: "Promotion reviews are tamper-resistant, and clans now operate with private HQs, rankings and seasonal progression.",
     sections: [
         {
-            name: "01 • Five Private Promotion Exams",
+            name: "01 • Protected Promotion Workflow",
             lines: [
-                "The owner-only Promotion channel launches 30-question factual PC/console exams directly to a candidate's DM.",
-                "Five rotating versions require 25/30 to qualify; every answer, score and owner decision is logged."
+                "Each test now randomizes both question and answer-option order; retries reuse the active attempt instead of creating duplicates.",
+                "Owner approval requires a fresh confirmation and role hierarchy check, while stale decisions and failed DMs remain recoverable and logged."
             ]
         },
         {
-            name: "02 • Review, Ranks & FN Credit",
+            name: "02 • Clan HQ & Seasonal Competition",
             lines: [
-                "Owner approval assigns one of Admiral, Shaman, Grunt or Initiate and privately notifies the candidate; denial records a private reason.",
-                "The owner-only /fncredit command shows conduct, reports, actions, activity and support performance as an advisory 1-5 star report.",
-                "Profile badge menus now paginate owned badges and avoid Discord-incompatible emoji metadata."
+                "Clans gain private announcement and voice channels, total-XP leaderboard ranking, senior officers, bans and recruitment applications.",
+                "Quarterly XP achievements track 100K, 1M and 10M activity milestones, with baselines persisted per member."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 032 • Promotion Command & FN Credit"
+    footer: "FNTCORD • Patch 033 • Promotion Safeguards & Clan Operations"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

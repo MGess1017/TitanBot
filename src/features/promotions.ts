@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { queueJsonWrite, readJsonSnapshot } from "../runtime/jsonPersistence";
 import { PROMOTION_VERSIONS, scorePromotionAnswers } from "./promotionQuestions";
 
@@ -12,6 +12,8 @@ export type PromotionAttempt = {
     candidateId: string;
     requestedById: string;
     versionId: number;
+    questionOrder: number[];
+    optionOrders: number[][];
     answers: Array<number | null>;
     page: number;
     status: PromotionAttemptStatus;
@@ -23,6 +25,8 @@ export type PromotionAttempt = {
     createdAt: number;
     completedAt: number | null;
     reviewedAt: number | null;
+    inviteDeliveryFailed: boolean;
+    decisionDeliveryFailed: boolean;
 };
 type PromotionSnapshot = { schemaVersion: 1; attempts: PromotionAttempt[] };
 
@@ -43,9 +47,23 @@ function parseAttempt(raw: unknown): PromotionAttempt | null {
         ? raw.status as PromotionAttemptStatus : "failed";
     const rank = PROMOTION_RANKS.includes(raw.rank as PromotionRank) && raw.rank !== "Owner"
         ? raw.rank as Exclude<PromotionRank, "Owner"> : null;
+    const questionOrder = Array.isArray(raw.questionOrder)
+        && raw.questionOrder.length === 30
+        && new Set(raw.questionOrder).size === 30
+        && raw.questionOrder.every(value => Number.isInteger(value) && Number(value) >= 0 && Number(value) < 30)
+        ? raw.questionOrder.map(Number)
+        : Array.from({ length: 30 }, (_, index) => index);
+    const optionOrders = Array.isArray(raw.optionOrders)
+        && raw.optionOrders.length === 30
+        && raw.optionOrders.every(order => Array.isArray(order) && order.length === 4
+            && new Set(order).size === 4 && order.every(value => Number.isInteger(value) && Number(value) >= 0 && Number(value) < 4))
+        ? raw.optionOrders.map(order => order.map(Number))
+        : Array.from({ length: 30 }, () => [0, 1, 2, 3]);
     return {
         id: raw.id, guildId: raw.guildId, candidateId: raw.candidateId, requestedById: raw.requestedById,
         versionId: Number(raw.versionId),
+        questionOrder,
+        optionOrders,
         answers: raw.answers.map(answer => Number.isInteger(answer) && Number(answer) >= 0 && Number(answer) <= 3 ? Number(answer) : null),
         page: Math.max(0, Math.min(7, Number.isInteger(raw.page) ? Number(raw.page) : 0)),
         status,
@@ -56,7 +74,9 @@ function parseAttempt(raw: unknown): PromotionAttempt | null {
         reviewedById: typeof raw.reviewedById === "string" ? raw.reviewedById : null,
         createdAt: Number(raw.createdAt) || Date.now(),
         completedAt: Number(raw.completedAt) || null,
-        reviewedAt: Number(raw.reviewedAt) || null
+        reviewedAt: Number(raw.reviewedAt) || null,
+        inviteDeliveryFailed: raw.inviteDeliveryFailed === true,
+        decisionDeliveryFailed: raw.decisionDeliveryFailed === true
     };
 }
 
@@ -92,9 +112,13 @@ export class PromotionStore {
         if (!availableVersion) throw new Error("That candidate has completed all five promotion test versions.");
         const attempt: PromotionAttempt = {
             id: randomUUID(), guildId, candidateId, requestedById,
-            versionId: availableVersion.id, answers: Array.from({ length: 30 }, () => null),
+            versionId: availableVersion.id,
+            questionOrder: shuffle(Array.from({ length: 30 }, (_, index) => index)),
+            optionOrders: Array.from({ length: 30 }, () => shuffle([0, 1, 2, 3])),
+            answers: Array.from({ length: 30 }, () => null),
             page: 0, status: "active", score: null, qualified: false, rank: null,
-            reviewReason: "", reviewedById: null, createdAt: now, completedAt: null, reviewedAt: null
+            reviewReason: "", reviewedById: null, createdAt: now, completedAt: null, reviewedAt: null,
+            inviteDeliveryFailed: false, decisionDeliveryFailed: false
         };
         this.snapshot.attempts.push(attempt);
         this.save();
@@ -106,8 +130,17 @@ export class PromotionStore {
         return attempt ? structuredClone(attempt) : null;
     }
 
-    cancel(id: string): void {
-        this.snapshot.attempts = this.snapshot.attempts.filter(item => item.id !== id || item.status !== "active");
+    markInviteDelivery(id: string, failed: boolean): void {
+        const attempt = this.snapshot.attempts.find(item => item.id === id);
+        if (!attempt || attempt.status !== "active") return;
+        attempt.inviteDeliveryFailed = failed;
+        this.save();
+    }
+
+    markDecisionDelivery(id: string, failed: boolean): void {
+        const attempt = this.snapshot.attempts.find(item => item.id === id);
+        if (!attempt || (attempt.status !== "approved" && attempt.status !== "denied")) return;
+        attempt.decisionDeliveryFailed = failed;
         this.save();
     }
 
@@ -167,4 +200,13 @@ export class PromotionStore {
         this.save();
         return structuredClone(attempt);
     }
+}
+
+function shuffle(values: number[], random = randomInt): number[] {
+    const result = [...values];
+    for (let index = result.length - 1; index > 0; index--) {
+        const target = random(index + 1);
+        [result[index], result[target]] = [result[target], result[index]];
+    }
+    return result;
 }

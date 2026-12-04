@@ -38,6 +38,10 @@ async function runPromotionTests(): Promise<void> {
         const ownerId = "402639384756879360";
         const attempt = store.start(guildId, candidateId, ownerId, 1000);
         assert.equal(attempt.versionId, 1);
+        assert.deepEqual([...attempt.questionOrder].sort((a, b) => a - b), Array.from({ length: 30 }, (_, index) => index));
+        assert.equal(attempt.optionOrders.length, 30);
+        assert.ok(attempt.optionOrders.every(order =>
+            order.length === 4 && [...order].sort((a, b) => a - b).join(",") === "0,1,2,3"));
         const questions = PROMOTION_VERSIONS[0].questions;
         for (let index = 0; index < 25; index++) store.answer(attempt.id, candidateId, index, questions[index].answerIndex);
         for (let index = 25; index < 30; index++) store.answer(attempt.id, candidateId, index, (questions[index].answerIndex + 1) % 4);
