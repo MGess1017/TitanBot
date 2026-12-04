@@ -7,23 +7,31 @@ exports.getPmcTierVisual = getPmcTierVisual;
 const config_1 = require("../core/config");
 const ACCESS_POINT_BADGES = [
     {
+        key: "elite",
         threshold: 1000,
         label: "Elite Access Tier (1000+ AP)",
+        emoji: "👑",
         iconUrl: "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f451.png"
     },
     {
+        key: "veteran",
         threshold: 500,
         label: "Veteran Access Tier (500+ AP)",
+        emoji: "⚔️",
         iconUrl: "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/2694.png"
     },
     {
+        key: "operator",
         threshold: 250,
         label: "Operator Access Tier (250+ AP)",
+        emoji: "🛡️",
         iconUrl: "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f6e1.png"
     },
     {
+        key: "recruit",
         threshold: 0,
         label: "Recruit Access Tier",
+        emoji: "🔹",
         iconUrl: "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f539.png"
     }
 ];

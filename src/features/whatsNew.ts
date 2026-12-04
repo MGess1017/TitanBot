@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-020",
-    title: "FNTCORD — Patch 020: Balanced Support Routing",
-    intro: "Ticket auto-routing now fairly randomizes eligible Ticket Handlers while respecting active workloads.",
+    id: "fnt-patch-021",
+    title: "FNTCORD — Patch 021: Authority Badge Cards",
+    intro: "Arena player cards now recognize Access Point authority tiers with server-branded custom emojis.",
     sections: [
         {
-            name: "01 • Fair Handler Selection",
+            name: "01 • Threshold Authority Badges",
             lines: [
-                "New tickets are assigned securely at random among handlers tied for the lowest active ticket count.",
-                "The same support-role validation remains in place, so only official Ticket Handlers can receive auto-routed cases."
+                "Published and private player cards display Recruit, Operator, Veteran or Elite authority at 0, 250, 500 and 1,000 Access Points.",
+                "The matching server custom emoji is used when available, with an FNT-branded icon fallback."
             ]
         },
         {
-            name: "02 • Controlled Notifications",
+            name: "02 • Badge-Only Recognition",
             lines: [
-                "Member messages notify the assigned handler only; handler responses notify the ticket owner.",
-                "Transfers, unclaims and manual assignments continue to update the authoritative handler without duplicate notification pings."
+                "Public card embeds show the member's current Access Point total and authority tier.",
+                "Authority badges remain recognition only and never grant moderation permissions."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 020 • Balanced Support Routing"
+    footer: "FNTCORD • Patch 021 • Authority Badge Cards"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

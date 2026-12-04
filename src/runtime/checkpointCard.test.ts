@@ -52,8 +52,11 @@ async function verifyWorkspaceInteractions(): Promise<void> {
         CHECKPOINT_WORKSPACE_ID, CHECKPOINT_REFRESH_ID, CHECKPOINT_RETRY_ID,
         CHECKPOINT_SECTIONS, isCheckpointComplete, isCheckpointSectionId: (value: string) => CHECKPOINT_SECTION_IDS.includes(value as typeof CHECKPOINT_SECTION_IDS[number]),
         parseCheckpointStat, parseIngameName, validateCheckpointStats,
+        getAuthorityBadge: async () => ({ label: "Operator Access Tier (250+ AP)", emoji: "🛡️", fallbackEmoji: "🛡️", accessPoints: 300, image: null }),
+        getPoints: () => 300,
+        getAccessPointBadge: () => ({ label: "Operator Access Tier (250+ AP)", emoji: "🛡️" }),
         renderCheckpointCard: async () => ({ buffer: Buffer.from("card"), rating: 80, tier: getCheckpointTier(80) }),
-        fetchAvatarBuffer: async () => null, getCheckpointCardChannel: async () => channel, upsertCheckpointCardMessage,
+        fetchRemoteImage: async () => null, getCheckpointCardChannel: async () => channel, upsertCheckpointCardMessage,
         savePoints: () => { if (failSave) throw new Error("disk full"); },
         appendAuditEvent: () => undefined, isFeatureEnabled: () => true, toSafeString: String,
         rejectIfRateLimited: () => null, COMMAND_RATE_LIMIT_WINDOW_MS: 1500,
@@ -152,6 +155,10 @@ async function main(): Promise<void> {
     assert.match(describeCheckpointProgress({}, "FNT_Ghost"), /✅ In-Game Name: \*\*FNT\\_Ghost\*\*/);
     const cardMessage = buildCheckpointCardMessage("1", "FNT_Ghost", 80, getCheckpointTier(80), Buffer.from([0]));
     assert.equal(cardMessage.embeds[0].toJSON().title, "FNT\\_Ghost • PMC Rating 80", "card title uses the in-game name");
+    const authorityMessage = buildCheckpointCardMessage("1", "FNT_Ghost", 80, getCheckpointTier(80), Buffer.from([0]), Date.now(), {
+        label: "Operator Access Tier (250+ AP)", emoji: "<:operator:123456>", accessPoints: 300
+    });
+    assert.match(authorityMessage.embeds[0].toJSON().description || "", /<:operator:123456> \*\*Operator Access Tier\*\* • 300 AP/);
 
     assert.deepEqual(parseCheckpointStat("playerKills", "1,240"), { ok: true, value: 1240 });
     assert.deepEqual(parseCheckpointStat("winRate", "56.1%"), { ok: true, value: 56.1 });
@@ -192,7 +199,13 @@ async function main(): Promise<void> {
     assert.equal(isCheckpointComplete(strong), true);
     assert.equal(isCheckpointComplete({ kd: 1 }), false);
 
-    const card = await renderCheckpointCard({ userId: "123456789012345678", ingameName: "FNT_Ghost", stats: strong, updatedAt: Date.now() });
+    const card = await renderCheckpointCard({
+        userId: "123456789012345678",
+        ingameName: "FNT_Ghost",
+        stats: strong,
+        updatedAt: Date.now(),
+        authority: { label: "Operator Access Tier (250+ AP)", emoji: "🛡️", accessPoints: 300 }
+    });
     assert.equal(card.rating, strongRating.rating);
     assert.deepEqual([...card.buffer.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], "card must be a PNG");
     await verifyWorkspaceInteractions();

@@ -18,6 +18,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const canvas_1 = require("@napi-rs/canvas");
 const discord_js_1 = require("discord.js");
 const checkpointRating_1 = require("../game/checkpointRating");
+const componentsV2_1 = require("../bot/ui/componentsV2");
 exports.CHECKPOINT_PANEL_TITLE = "FNTCORD | Arena Player Cards";
 exports.CHECKPOINT_LEGACY_PANEL_TITLE = "Arena Player Rating";
 exports.CHECKPOINT_WORKSPACE_ID = "checkpoint_card:workspace";
@@ -137,6 +138,36 @@ async function renderCheckpointCard(input) {
         catch {
             // Avatar art is optional; the card still renders without it.
         }
+    }
+    if (input.authority) {
+        const badgeX = 215;
+        const badgeY = 180;
+        let badgeRendered = false;
+        if (input.authority.image) {
+            try {
+                const badgeImage = await (0, canvas_1.loadImage)(input.authority.image);
+                ctx.drawImage(badgeImage, badgeX - 28, badgeY - 28, 56, 56);
+                badgeRendered = true;
+            }
+            catch {
+                // The Unicode fallback below keeps the badge visible if a custom emoji cannot be decoded.
+            }
+        }
+        if (!badgeRendered) {
+            ctx.textAlign = "center";
+            ctx.font = '44px "Segoe UI Emoji"';
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(input.authority.fallbackEmoji || input.authority.emoji, badgeX, badgeY + 15);
+        }
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = tier.accent;
+        fitFont(ctx, input.authority.label.replace(/ \(.+\)$/, "").toUpperCase(), "FNT Bold", 20, 390);
+        ctx.fillText(input.authority.label.replace(/ \(.+\)$/, "").toUpperCase(), 255, badgeY - 10);
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.font = '16px "FNT Semi"';
+        ctx.fillText(`${input.authority.accessPoints.toLocaleString()} ACCESS POINTS`, 255, badgeY + 18);
+        ctx.textBaseline = "alphabetic";
     }
     ctx.textAlign = "center";
     ctx.shadowColor = tier.accent;
@@ -278,13 +309,16 @@ function buildCheckpointBreakdownEmbed(stats, cardUrl, updatedAt) {
         embed.setTimestamp(updatedAt);
     return embed;
 }
-function buildCheckpointCardMessage(userId, ingameName, rating, tier, buffer, updatedAt = Date.now()) {
+function buildCheckpointCardMessage(userId, ingameName, rating, tier, buffer, updatedAt = Date.now(), authority) {
     return {
         content: `<@${userId}>`,
         embeds: [new discord_js_1.EmbedBuilder()
                 .setColor(tier.color)
                 .setTitle(`${(0, discord_js_1.escapeMarkdown)(ingameName)} • PMC Rating ${rating}`)
-                .setDescription(`Tier: **${tier.name}** / Self-reported stats`)
+                .setDescription([
+                `Tier: **${tier.name}** / Self-reported stats`,
+                authority ? `Authority: ${authority.emoji} **${authority.label.replace(/ \(.+\)$/, "")}** • ${authority.accessPoints.toLocaleString()} AP` : null
+            ].filter(Boolean).join("\n"))
                 .setFooter({ text: "FNTCORD / SELF-REPORTED / STATS UPDATED AT TIMESTAMP" })
                 .setImage(`attachment://${exports.CHECKPOINT_CARD_FILE}`)
                 .setTimestamp(updatedAt)],
@@ -295,7 +329,8 @@ function buildCheckpointCardMessage(userId, ingameName, rating, tier, buffer, up
     };
 }
 function isCheckpointPanel(message, botId) {
-    return message.author.id === botId && [exports.CHECKPOINT_PANEL_TITLE, exports.CHECKPOINT_LEGACY_PANEL_TITLE].includes(message.embeds[0]?.title || "");
+    return message.author.id === botId && [exports.CHECKPOINT_PANEL_TITLE, exports.CHECKPOINT_LEGACY_PANEL_TITLE]
+        .some(title => (0, componentsV2_1.messageHasTitle)(message, title));
 }
 async function upsertCheckpointPanel(channel, botId, storedId) {
     const payload = buildCheckpointPanel();
@@ -303,8 +338,8 @@ async function upsertCheckpointPanel(channel, botId, storedId) {
         try {
             const message = await channel.messages.fetch(storedId);
             if (isCheckpointPanel(message, botId)) {
-                await message.edit(payload);
-                return message.id;
+                const edited = await message.edit(payload);
+                return edited?.id || message.id;
             }
         }
         catch (error) {
@@ -315,8 +350,8 @@ async function upsertCheckpointPanel(channel, botId, storedId) {
     const recent = await channel.messages.fetch({ limit: 100 });
     const existing = recent.find(message => isCheckpointPanel(message, botId));
     if (existing) {
-        await existing.edit(payload);
-        return existing.id;
+        const edited = await existing.edit(payload);
+        return edited?.id || existing.id;
     }
     return (await channel.send(payload)).id;
 }

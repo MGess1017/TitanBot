@@ -18,6 +18,7 @@ const hubPreferences_1 = require("../../game/hubPreferences");
 const inquiryPanel_1 = require("../../features/inquiryPanel");
 const rateLimit_1 = require("../../runtime/rateLimit");
 const config_1 = require("../core/config");
+const visuals_1 = require("../pmc/visuals");
 const checkpointCardQueues = new Map();
 function queueCheckpointWork(userId, work) {
     const previous = checkpointCardQueues.get(userId) || Promise.resolve();
@@ -69,17 +70,38 @@ async function ensureCheckpointCardPanel() {
     if (previousId !== messageId)
         (0, store_1.setGuildPanelMessageId)(channel.guild.id, "checkpointCard", messageId);
 }
-async function fetchAvatarBuffer(url) {
+async function fetchRemoteImage(url, label) {
     try {
         const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
         if (!response.ok)
-            throw new Error(`Avatar HTTP ${response.status}`);
+            throw new Error(`${label} HTTP ${response.status}`);
         return Buffer.from(await response.arrayBuffer());
     }
     catch (error) {
-        console.warn("[checkpointCard] Optional avatar unavailable:", error);
+        console.warn(`[checkpointCard] Optional ${label.toLowerCase()} unavailable:`, error);
         return null;
     }
+}
+async function getAuthorityBadge(guild, userId) {
+    const accessPoints = (0, utils_1.getPoints)(userId);
+    const badge = (0, visuals_1.getAccessPointBadge)(accessPoints);
+    const candidates = new Set([
+        `${badge.key}_access`, `access_${badge.key}`, `authority_${badge.key}`,
+        `fnt_${badge.key}`, `fntcord_${badge.key}`, badge.key
+    ].map(name => name.toLowerCase()));
+    const customEmoji = guild.emojis.cache.find(emoji => candidates.has(emoji.name?.toLowerCase() || ""))
+        || guild.emojis.cache.find(emoji => {
+            const name = emoji.name?.toLowerCase() || "";
+            return name.includes(badge.key) && (name.includes("access") || name.includes("authority") || name.startsWith("fnt"));
+        });
+    const image = await fetchRemoteImage(customEmoji?.imageURL({ extension: "png", size: 128 }) || badge.iconUrl, "authority badge");
+    return {
+        label: badge.label,
+        emoji: customEmoji?.toString() || badge.emoji,
+        fallbackEmoji: badge.emoji,
+        accessPoints,
+        image
+    };
 }
 /** Renders and posts/edits the player's public card. Serialized per user so rapid edits cannot race. */
 function publishCheckpointCard(discordUser) {
@@ -87,21 +109,22 @@ function publishCheckpointCard(discordUser) {
         if ((0, hubPreferences_1.normalizeHubPreferences)((0, utils_1.ensureUser)(discordUser.id).preferences.hub).cardVisibility === "private") {
             throw new Error("Your card is private. Use Refresh Card for a private preview.");
         }
+        const channel = await getCheckpointCardChannel();
+        const authority = await getAuthorityBadge(channel.guild, discordUser.id);
         const profile = (0, utils_1.ensureUser)(discordUser.id).checkpointProfile;
         if (!profile || !profile.ingameName || !(0, checkpointRating_1.isCheckpointComplete)(profile.stats))
             throw new Error("Checkpoint profile is incomplete.");
         const stats = { ...profile.stats };
         const ingameName = profile.ingameName;
-        const avatar = await fetchAvatarBuffer(discordUser.displayAvatarURL({ extension: "png", size: 128 }));
+        const avatar = await fetchRemoteImage(discordUser.displayAvatarURL({ extension: "png", size: 128 }), "avatar");
         const rendered = await (0, checkpointCard_1.renderCheckpointCard)({
-            userId: discordUser.id, ingameName, stats, updatedAt: profile.updatedAt, avatar
+            userId: discordUser.id, ingameName, stats, updatedAt: profile.updatedAt, avatar, authority
         });
         if ((0, hubPreferences_1.normalizeHubPreferences)((0, utils_1.ensureUser)(discordUser.id).preferences.hub).cardVisibility === "private") {
             throw new Error("Your card was switched to private while rendering. Refresh for a private preview.");
         }
-        const channel = await getCheckpointCardChannel();
         const storedId = profile.cardChannelId === channel.id ? profile.cardMessageId : null;
-        const message = await (0, checkpointCard_1.upsertCheckpointCardMessage)(channel, storedId, (0, checkpointCard_1.buildCheckpointCardMessage)(discordUser.id, ingameName, rendered.rating, rendered.tier, rendered.buffer, profile.updatedAt));
+        const message = await (0, checkpointCard_1.upsertCheckpointCardMessage)(channel, storedId, (0, checkpointCard_1.buildCheckpointCardMessage)(discordUser.id, ingameName, rendered.rating, rendered.tier, rendered.buffer, profile.updatedAt, authority));
         const latest = (0, utils_1.ensureUser)(discordUser.id).checkpointProfile;
         if (latest && (latest.cardMessageId !== message.id || latest.cardChannelId !== channel.id)) {
             latest.cardMessageId = message.id;
@@ -135,10 +158,19 @@ async function finishCheckpointSave(interaction, savedLabel) {
     }
     try {
         if (preferences.cardVisibility === "private") {
+            const authority = interaction.guild
+                ? await getAuthorityBadge(interaction.guild, interaction.user.id)
+                : {
+                    label: (0, visuals_1.getAccessPointBadge)((0, utils_1.getPoints)(interaction.user.id)).label,
+                    emoji: (0, visuals_1.getAccessPointBadge)((0, utils_1.getPoints)(interaction.user.id)).emoji,
+                    fallbackEmoji: (0, visuals_1.getAccessPointBadge)((0, utils_1.getPoints)(interaction.user.id)).emoji,
+                    accessPoints: (0, utils_1.getPoints)(interaction.user.id),
+                    image: null
+                };
             const rendered = await (0, checkpointCard_1.renderCheckpointCard)({
-                userId: interaction.user.id, ingameName, stats, updatedAt: profile.updatedAt
+                userId: interaction.user.id, ingameName, stats, updatedAt: profile.updatedAt, authority
             });
-            const preview = (0, checkpointCard_1.buildCheckpointCardMessage)(interaction.user.id, ingameName, rendered.rating, rendered.tier, rendered.buffer, profile.updatedAt);
+            const preview = (0, checkpointCard_1.buildCheckpointCardMessage)(interaction.user.id, ingameName, rendered.rating, rendered.tier, rendered.buffer, profile.updatedAt, authority);
             await interaction.editReply({
                 content: `**${savedLabel}.** Private preview / nothing posted publicly.`,
                 embeds: preview.embeds, files: preview.files, components: workspace.components, attachments: [], allowedMentions: { parse: [] }

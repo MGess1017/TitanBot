@@ -10,33 +10,26 @@ const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
 exports.WHATS_NEW_COLOR = 0x9b59b6;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-010",
-    title: "FNTCORD — Patch 010: Verified Store Reviews",
-    intro: "Verified feedback. Private records. An uncluttered FNTCORD store.",
+    id: "fnt-patch-021",
+    title: "FNTCORD — Patch 021: Authority Badge Cards",
+    intro: "Arena player cards now recognize Access Point authority tiers with server-branded custom emojis.",
     sections: [
         {
-            name: "01 • Verified Fulfillment",
+            name: "01 • Threshold Authority Badges",
             lines: [
-                "The server owner can confirm a tracked store request as fulfilled from Owner Control, with a reason and final preview.",
-                "Only that request's recipient can leave one review. Closing a ticket does not automatically verify fulfillment."
+                "Published and private player cards display Recruit, Operator, Veteran or Elite authority at 0, 250, 500 and 1,000 Access Points.",
+                "The matching server custom emoji is used when available, with an FNT-branded icon fallback."
             ]
         },
         {
-            name: "02 • Immediate Item Reviews",
+            name: "02 • Badge-Only Recognition",
             lines: [
-                "Eligible members can leave a 1–5 rating and a short comment from the item's private store view. Reviews publish immediately without owner approval.",
-                "Review buttons appear only for items with reviews. Read ratings and paginated feedback privately without filling channels with messages."
-            ]
-        },
-        {
-            name: "03 • Private Review Log",
-            lines: [
-                "Owner Control keeps a persistent, paginated log of fulfillment confirmations and every submitted review, including request references and receipts.",
-                "Public review views omit customer IDs and ticket details. Feedback survives restarts; duplicate submissions are rejected."
+                "Public card embeds show the member's current Access Point total and authority tier.",
+                "Authority badges remain recognition only and never grant moderation permissions."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 010 • Verified Reviews"
+    footer: "FNTCORD • Patch 021 • Authority Badge Cards"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     return new discord_js_1.EmbedBuilder()

@@ -71,6 +71,13 @@ export type CheckpointCardInput = {
     stats: Record<CheckpointStatKey, number>;
     updatedAt: number;
     avatar?: Buffer | null;
+    authority?: {
+        label: string;
+        emoji: string;
+        fallbackEmoji?: string;
+        accessPoints: number;
+        image?: Buffer | null;
+    };
 };
 
 export async function renderCheckpointCard(input: CheckpointCardInput): Promise<{ buffer: Buffer; rating: number; tier: CheckpointTier }> {
@@ -148,6 +155,36 @@ export async function renderCheckpointCard(input: CheckpointCardInput): Promise<
         } catch {
             // Avatar art is optional; the card still renders without it.
         }
+    }
+
+    if (input.authority) {
+        const badgeX = 215;
+        const badgeY = 180;
+        let badgeRendered = false;
+        if (input.authority.image) {
+            try {
+                const badgeImage = await loadImage(input.authority.image);
+                ctx.drawImage(badgeImage, badgeX - 28, badgeY - 28, 56, 56);
+                badgeRendered = true;
+            } catch {
+                // The Unicode fallback below keeps the badge visible if a custom emoji cannot be decoded.
+            }
+        }
+        if (!badgeRendered) {
+            ctx.textAlign = "center";
+            ctx.font = '44px "Segoe UI Emoji"';
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(input.authority.fallbackEmoji || input.authority.emoji, badgeX, badgeY + 15);
+        }
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = tier.accent;
+        fitFont(ctx, input.authority.label.replace(/ \(.+\)$/, "").toUpperCase(), "FNT Bold", 20, 390);
+        ctx.fillText(input.authority.label.replace(/ \(.+\)$/, "").toUpperCase(), 255, badgeY - 10);
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.font = '16px "FNT Semi"';
+        ctx.fillText(`${input.authority.accessPoints.toLocaleString()} ACCESS POINTS`, 255, badgeY + 18);
+        ctx.textBaseline = "alphabetic";
     }
 
     ctx.textAlign = "center";
@@ -303,13 +340,24 @@ export function buildCheckpointBreakdownEmbed(stats: Record<CheckpointStatKey, n
     return embed;
 }
 
-export function buildCheckpointCardMessage(userId: string, ingameName: string, rating: number, tier: CheckpointTier, buffer: Buffer, updatedAt = Date.now()) {
+export function buildCheckpointCardMessage(
+    userId: string,
+    ingameName: string,
+    rating: number,
+    tier: CheckpointTier,
+    buffer: Buffer,
+    updatedAt = Date.now(),
+    authority?: { label: string; emoji: string; accessPoints: number }
+) {
     return {
         content: `<@${userId}>`,
         embeds: [new EmbedBuilder()
             .setColor(tier.color)
             .setTitle(`${escapeMarkdown(ingameName)} • PMC Rating ${rating}`)
-            .setDescription(`Tier: **${tier.name}** / Self-reported stats`)
+            .setDescription([
+                `Tier: **${tier.name}** / Self-reported stats`,
+                authority ? `Authority: ${authority.emoji} **${authority.label.replace(/ \(.+\)$/, "")}** • ${authority.accessPoints.toLocaleString()} AP` : null
+            ].filter(Boolean).join("\n"))
             .setFooter({ text: "FNTCORD / SELF-REPORTED / STATS UPDATED AT TIMESTAMP" })
             .setImage(`attachment://${CHECKPOINT_CARD_FILE}`)
             .setTimestamp(updatedAt)],
