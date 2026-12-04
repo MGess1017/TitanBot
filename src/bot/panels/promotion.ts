@@ -287,15 +287,23 @@ export async function handlePromotionInteraction(interaction: Interaction): Prom
             if (!/^\d{17,21}$/.test(candidateId)) throw new Error("Enter a valid Discord user ID.");
             const member = await interaction.guild.members.fetch(candidateId).catch(() => null);
             if (!member) throw new Error("That user is not currently in this server.");
-            const attempt = store.start(interaction.guild.id, candidateId, interaction.user.id);
+            const activeAttempt = store.list(interaction.guild.id).find(item =>
+                item.candidateId === candidateId && item.status === "active");
+            const attempt = activeAttempt || store.start(interaction.guild.id, candidateId, interaction.user.id);
             try {
                 await member.send(candidateInvite(attempt));
             } catch (error) {
                 store.cancel(attempt.id);
                 throw new Error("The candidate's DMs are closed. Enable DMs and launch the test again.");
             }
-            appendAuditEvent("promotion_test_launched", { attemptId: attempt.id, guildId: attempt.guildId, candidateId, requestedById: interaction.user.id, versionId: attempt.versionId });
-            await interaction.reply({ content: `Private Version ${attempt.versionId} test sent to <@${candidateId}>.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+            appendAuditEvent(activeAttempt ? "promotion_test_relaunched" : "promotion_test_launched", {
+                attemptId: attempt.id, guildId: attempt.guildId, candidateId,
+                requestedById: interaction.user.id, versionId: attempt.versionId
+            });
+            await interaction.reply({
+                content: `Private Version ${attempt.versionId} test ${activeAttempt ? "re-sent" : "sent"} to <@${candidateId}>.`,
+                flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }
+            });
             return true;
         }
 
