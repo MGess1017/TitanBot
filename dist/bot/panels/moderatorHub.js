@@ -42,7 +42,7 @@ function buildModeratorHub(isOwner) {
 async function handleModeratorHubInteraction(interaction) {
     if (!interaction.isButton() || !interaction.customId.startsWith("modhub:"))
         return false;
-    if (!interaction.guild || (!(0, staffDesk_1.isStaffMember)(interaction.member) && !config_1.OWNER_PANEL_USER_IDS.includes(interaction.user.id))) {
+    if (!interaction.guild || (!(0, staffDesk_1.isStaffWorkspaceMember)(interaction.member) && !config_1.OWNER_PANEL_USER_IDS.includes(interaction.user.id))) {
         await interaction.reply({ content: "This workspace is for authorized staff only.", flags: discord_js_1.MessageFlags.Ephemeral });
         return true;
     }

@@ -110,6 +110,9 @@ exports.ticketReportCommands = {
     ticketassign: async (interaction) => {
         return await registry_1.ticketCommandHandlers.ticketassign(interaction);
     },
+    tickettransfer: async (interaction) => (0, actions_1.handleTicketAssignCommand)(interaction),
+    ticketreassign: async (interaction) => (0, actions_1.handleTicketAssignCommand)(interaction),
+    ticketunclaim: async (interaction) => (0, actions_1.handleTicketUnclaimCommand)(interaction),
     ticketstatus: async (interaction) => {
         return await registry_1.ticketCommandHandlers.ticketstatus(interaction);
     },
@@ -321,8 +324,8 @@ exports.ticketReportCommands = {
 /** Staff desk and advanced ticket tools. */
 exports.staffTicketCommands = {
     staff: async (interaction) => {
-        if (!interaction.guild || !(0, staffDesk_1.isStaffMember)(interaction.member))
-            return "Staff only. This desk is for administrators and configured staff roles.";
+        if (!interaction.guild || !(0, staffDesk_1.isStaffWorkspaceMember)(interaction.member))
+            return "Staff workspace access is restricted to its authorized member allowlist.";
         return JSON.stringify({ ...(0, staffDesk_1.buildStaffHomeFor)(interaction.guild.id, interaction.channelId), staffPayload: true });
     },
     ticketworkload: async (interaction) => {

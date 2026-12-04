@@ -18,7 +18,7 @@ import {
 } from "../tickets/actions";
 import { createTicketChannel } from "../tickets/channels";
 import { type CommandHandlerMap, ticketCommandHandlers } from "./registry";
-import { buildStaffHomeFor, isStaffMember } from "../staff/staffDesk";
+import { buildStaffHomeFor, isStaffWorkspaceMember } from "../staff/staffDesk";
 import { buildResolveConfirmation } from "../tickets/experience";
 
 /** Ticket and member report commands. */
@@ -374,7 +374,7 @@ export const ticketReportCommands: CommandHandlerMap = {
 /** Staff desk and advanced ticket tools. */
 export const staffTicketCommands: CommandHandlerMap = {
     staff: async interaction => {
-        if (!interaction.guild || !isStaffMember(interaction.member)) return "Staff only. This desk is for administrators and configured staff roles.";
+        if (!interaction.guild || !isStaffWorkspaceMember(interaction.member)) return "Staff workspace access is restricted to its authorized member allowlist.";
         return JSON.stringify({ ...buildStaffHomeFor(interaction.guild.id, interaction.channelId), staffPayload: true });
     },
     ticketworkload: async interaction => {

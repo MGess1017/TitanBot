@@ -26,6 +26,7 @@ import {
 } from "../moderation/store";
 import { findTicketByChannel, saveTicketStore, type TicketEntry, ticketStore } from "../tickets/store";
 import { handleAntiRaidAction, lastHealthIssues, runStaffHealthCheck } from "./safety";
+import { STAFF_WORKSPACE_USER_IDS } from "../core/config";
 
 export function isStaffMember(member: GuildMember | APIInteractionGuildMember | null | undefined): boolean {
     if (!member) return false;
@@ -37,6 +38,12 @@ export function isStaffMember(member: GuildMember | APIInteractionGuildMember | 
     const roleIds: string[] = Array.isArray(member.roles) ? member.roles : [...member.roles.cache.keys()];
     const staffRoles = botSettingsStore.get().staffRoleIds;
     return roleIds.some(id => staffRoles.includes(id));
+}
+
+export function isStaffWorkspaceMember(member: GuildMember | APIInteractionGuildMember | null | undefined): boolean {
+    if (!member) return false;
+    const userId = "id" in member ? member.id : member.user.id;
+    return STAFF_WORKSPACE_USER_IDS.includes(userId);
 }
 
 export async function fetchGuildTextChannel(channelId: string): Promise<TextChannel | null> {
@@ -132,7 +139,7 @@ export async function handleStaffInteraction(interaction: Interaction): Promise<
     if (!(interaction.isMessageComponent() || interaction.isModalSubmit())) return false;
     const customId = interaction.customId;
     if (!customId.startsWith("staff:") && !customId.startsWith(`${STAFF_IDS.alert}:`)) return false;
-    if (!interaction.guild || !isStaffMember(interaction.member)) {
+    if (!interaction.guild || !isStaffWorkspaceMember(interaction.member)) {
         await interaction.reply({ content: "Staff only.", flags: MessageFlags.Ephemeral });
         return true;
     }

@@ -21,7 +21,7 @@ async function main(): Promise<void> {
         ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, STAFF_IDS, TICKET_IDS,
         OWNER_PANEL_CHANNEL_ID: "owner-channel", REPORT_LOG_CHANNEL_ID: "report-channel",
         OWNER_PANEL_USER_IDS: ["owner", "other-owner"],
-        isStaffMember: (member: { staff?: boolean }) => Boolean(member?.staff),
+        isStaffWorkspaceMember: (member: { staff?: boolean }) => Boolean(member?.staff),
         buildStaffHomeFor: () => ({ embeds: [], components: [] }),
         confirmations, CONFIRMATION_MS: 60_000, randomUUID: () => "confirmation-token",
         appendAuditEvent: () => undefined,

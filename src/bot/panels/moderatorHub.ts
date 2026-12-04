@@ -7,7 +7,7 @@ import { TICKET_IDS } from "../ui/ids";
 import { OWNER_PANEL_CHANNEL_ID, OWNER_PANEL_USER_IDS, REPORT_LOG_CHANNEL_ID } from "../core/config";
 import { appendAuditEvent } from "../core/audit";
 import { requestManagedRestart } from "../core/restart";
-import { buildStaffHomeFor, isStaffMember } from "../staff/staffDesk";
+import { buildStaffHomeFor, isStaffWorkspaceMember } from "../staff/staffDesk";
 import { runStaffHealthCheck } from "../staff/safety";
 import { points } from "../../utils";
 import { ticketStore } from "../tickets/store";
@@ -60,7 +60,7 @@ export function buildModeratorHub(isOwner: boolean) {
 
 export async function handleModeratorHubInteraction(interaction: Interaction): Promise<boolean> {
     if (!interaction.isButton() || !interaction.customId.startsWith("modhub:")) return false;
-    if (!interaction.guild || (!isStaffMember(interaction.member) && !OWNER_PANEL_USER_IDS.includes(interaction.user.id))) {
+    if (!interaction.guild || (!isStaffWorkspaceMember(interaction.member) && !OWNER_PANEL_USER_IDS.includes(interaction.user.id))) {
         await interaction.reply({ content: "This workspace is for authorized staff only.", flags: MessageFlags.Ephemeral });
         return true;
     }

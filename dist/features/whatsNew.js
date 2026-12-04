@@ -10,26 +10,26 @@ const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
 exports.WHATS_NEW_COLOR = 0x9b59b6;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-026",
-    title: "FNTCORD — Patch 026: Identity & Signal Studio",
-    intro: "Members can now build a complete cosmetic identity with country flags, regional roles, updates and community pings.",
+    id: "fnt-patch-027",
+    title: "FNTCORD — Patch 027: Restricted Staff Operations",
+    intro: "Staff Workspace access is now governed by a dedicated four-member authorization allowlist.",
     sections: [
         {
-            name: "01 • World Identity",
+            name: "01 • Explicit Workspace Authorization",
             lines: [
-                "The Role Studio includes 197 country flag roles, paginated across Africa, the Americas, Asia, Europe and Oceania.",
-                "Country roles are created only when selected, preserving Discord role capacity while supporting every world identity."
+                "Only the four configured leadership members can open the Staff Workspace or its Staff Desk controls.",
+                "Discord Administrator permission and legacy staff roles no longer bypass this workspace allowlist."
             ]
         },
         {
-            name: "02 • Signal & Community Profiles",
+            name: "02 • Owner Safeguards Preserved",
             lines: [
-                "Twenty-five curated signal, playstyle, creator and region roles cover updates, announcements, events, raids, LFG, giveaways and more.",
-                "Every role toggles on or off independently, and new members receive a direct button to the studio."
+                "Owner-only controls, restart confirmations and existing ticket-handler permissions remain independently protected.",
+                "Unauthorized workspace attempts are rejected at the interaction boundary before any staff data is shown."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 026 • Identity & Signal Studio"
+    footer: "FNTCORD • Patch 027 • Restricted Staff Operations"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     return new discord_js_1.EmbedBuilder()

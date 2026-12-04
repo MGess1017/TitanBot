@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.isStaffMember = isStaffMember;
+exports.isStaffWorkspaceMember = isStaffWorkspaceMember;
 exports.fetchGuildTextChannel = fetchGuildTextChannel;
 exports.postStaffAlert = postStaffAlert;
 exports.buildStaffHomeFor = buildStaffHomeFor;
@@ -19,6 +20,7 @@ const audit_1 = require("../core/audit");
 const store_1 = require("../moderation/store");
 const store_2 = require("../tickets/store");
 const safety_1 = require("./safety");
+const config_1 = require("../core/config");
 function isStaffMember(member) {
     if (!member)
         return false;
@@ -31,6 +33,12 @@ function isStaffMember(member) {
     const roleIds = Array.isArray(member.roles) ? member.roles : [...member.roles.cache.keys()];
     const staffRoles = settings_1.botSettingsStore.get().staffRoleIds;
     return roleIds.some(id => staffRoles.includes(id));
+}
+function isStaffWorkspaceMember(member) {
+    if (!member)
+        return false;
+    const userId = "id" in member ? member.id : member.user.id;
+    return config_1.STAFF_WORKSPACE_USER_IDS.includes(userId);
 }
 async function fetchGuildTextChannel(channelId) {
     if (!channelId)
@@ -124,7 +132,7 @@ async function handleStaffInteraction(interaction) {
     const customId = interaction.customId;
     if (!customId.startsWith("staff:") && !customId.startsWith(`${staffHub_1.STAFF_IDS.alert}:`))
         return false;
-    if (!interaction.guild || !isStaffMember(interaction.member)) {
+    if (!interaction.guild || !isStaffWorkspaceMember(interaction.member)) {
         await interaction.reply({ content: "Staff only.", flags: discord_js_1.MessageFlags.Ephemeral });
         return true;
     }
