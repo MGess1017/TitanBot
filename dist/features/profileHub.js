@@ -217,7 +217,7 @@ function buildProfileComponents(snapshot, page, viewerId) {
             default: snapshot.achievementShowcase?.featured.includes(item.title) || false
         })))).toJSON());
     }
-    if ((page === "overview" || page === "collections") && snapshot.cosmeticShopEnabled) {
+    if ((page === "overview" || page === "collections" || page === "progression") && snapshot.cosmeticShopEnabled) {
         rows.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(exports.PROFILE_IDS.shop).setLabel("Cosmetic Shop").setEmoji("🛍️").setStyle(discord_js_1.ButtonStyle.Primary)).toJSON());
     }
     if (page === "overview" && viewerId === snapshot.userId) {

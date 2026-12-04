@@ -19,6 +19,7 @@ export const HUB_SECTIONS = {
     profiles: { title: "Profiles", description: "Your identity, cards and RuneScape", items: ["xp", "pmc", "profile", "arena", "rs3"] },
     operations: { title: "Operations", description: "Raid preparation and field guides", items: ["inventory", "guide:raids", "guide:shop"] },
     economy: { title: "Economy", description: "Wallet, banking and supply directory", items: ["wallet", "guide:bank", "guide:games"] },
+    community: { title: "Community", description: "Rankings, XP roles and cosmetic progression", items: ["leaderboard", "xproles", "cosmetics"] },
     guides: { title: "Guides & Support", description: "Quick answers and private assistance", items: ["guide:general", "guide:xp", "guide:rs3", "support"] }
 } as const;
 const HUB_DESTINATIONS: Record<string, { label: string; description: string }> = {
@@ -29,6 +30,9 @@ const HUB_DESTINATIONS: Record<string, { label: string; description: string }> =
     rs3: { label: "RuneScape Profile", description: "Open your saved player or search by name" },
     inventory: { label: "Inventory", description: "Your equipment and collected supplies" },
     wallet: { label: "Wallet & Bank", description: "Your current balances" },
+    leaderboard: { label: "Community Leaderboards", description: "XP, voice, achievements and raid rankings" },
+    xproles: { label: "XP Rank Directory", description: "All 53 progression roles and thresholds" },
+    cosmetics: { label: "Cosmetic Vault", description: "Owned items and your next engagement unlocks" },
     support: { label: "Private Support", description: "Find the designated support panel" }
 };
 export type InquiryPayload = {
@@ -92,7 +96,7 @@ export function inquiryControls(): APIActionRowComponent<APIComponentInMessageAc
 export function buildInquiryHome(): InquiryPayload {
     return {
         embed: new EmbedBuilder().setColor(0x9b59b6).setTitle(INQUIRY_TITLE)
-            .setDescription("**Your server. Your workspace.**\nProfiles, operations, economy and answers in one place.\nChoose a workspace below. Everything opens privately.")
+            .setDescription("**Your server. Your workspace.**\nProfiles, operations, economy, community rankings and answers in one place.\nChoose a workspace below. Everything opens privately.")
             .setFooter({ text: "FNTCORD / COMMAND HUB / PRIVATE WORKSPACES" })
             .toJSON(),
         components: inquiryControls()

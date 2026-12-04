@@ -18,6 +18,9 @@ const checkpointCard_1 = require("../../features/checkpointCard");
 const playerCards_1 = require("./playerCards");
 const checkpointRating_1 = require("../../game/checkpointRating");
 const settings_1 = require("../core/settings");
+const componentsV2_1 = require("../ui/componentsV2");
+const views_2 = require("../raid/views");
+const help_1 = require("../ui/help");
 const hubPreferenceSaves = new Set();
 async function ensureInquiryPanelForGuild(guild) {
     const channel = guild.channels.cache.get(config_1.PLAYER_COUNT_CHANNEL_ID) || await guild.channels.fetch(config_1.PLAYER_COUNT_CHANNEL_ID);
@@ -35,14 +38,16 @@ async function ensureInquiryPanelForGuild(guild) {
             throw error;
         });
         if (stored && stored.author.id === guild.client.user.id
-            && [inquiryPanel_1.INQUIRY_TITLE, inquiryPanel_1.INQUIRY_LEGACY_TITLE, inquiryPanel_1.INQUIRY_PREVIOUS_TITLE].includes(stored.embeds[0]?.title || "")) {
-            await stored.edit(payload);
+            && [inquiryPanel_1.INQUIRY_TITLE, inquiryPanel_1.INQUIRY_LEGACY_TITLE, inquiryPanel_1.INQUIRY_PREVIOUS_TITLE].some(title => (0, componentsV2_1.messageHasTitle)(stored, title))) {
+            const edited = await stored.edit(payload);
+            if (edited.id !== storedId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, "inquiry", edited.id);
             return;
         }
     }
     const recent = await channel.messages.fetch({ limit: 100 });
     const existing = recent.find(message => message.author.id === guild.client.user.id
-        && [inquiryPanel_1.INQUIRY_TITLE, inquiryPanel_1.INQUIRY_LEGACY_TITLE, inquiryPanel_1.INQUIRY_PREVIOUS_TITLE].includes(message.embeds[0]?.title || ""));
+        && [inquiryPanel_1.INQUIRY_TITLE, inquiryPanel_1.INQUIRY_LEGACY_TITLE, inquiryPanel_1.INQUIRY_PREVIOUS_TITLE].some(title => (0, componentsV2_1.messageHasTitle)(message, title)));
     const message = existing ? await existing.edit(payload) : await channel.send(payload);
     (0, store_1.setGuildPanelMessageId)(guild.id, "inquiry", message.id);
 }
@@ -177,8 +182,19 @@ async function handleInquiryInteraction(interaction) {
         else if (target === "pmc:details") {
             payload = JSON.parse((0, views_1.buildPmcProfilePayload)(interaction.user, "details"));
         }
-        else if (target === "profile") {
-            payload = (0, profile_1.buildProfilePayload)(interaction.user, "overview", interaction.user.id, interaction.guild);
+        else if (target === "profile" || target === "cosmetics") {
+            payload = (0, profile_1.buildProfilePayload)(interaction.user, target === "cosmetics" ? "collections" : "overview", interaction.user.id, interaction.guild);
+        }
+        else if (target === "leaderboard") {
+            payload = JSON.parse((0, views_2.buildLeaderboardPayload)());
+        }
+        else if (target === "xproles") {
+            payload = {
+                embed: new discord_js_1.EmbedBuilder().setColor(0x9b59b6).setTitle("🏅 FNTCORD | XP Rank Directory")
+                    .setDescription("Highest earned role is equipped. Progression now extends through **500M XP**.")
+                    .addFields((0, help_1.buildThemedRoleSections)(await (0, help_1.resolveXpRoleLines)(interaction.guild)))
+                    .setFooter({ text: "FNTCORD / LIVE DISCORD ROLE DIRECTORY" }).toJSON()
+            };
         }
         else if (target === "themes") {
             payload = (0, profile_1.buildThemeStudioPayload)(interaction.user.id);

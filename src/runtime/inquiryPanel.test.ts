@@ -207,6 +207,9 @@ async function verifyPrivateInteractions(): Promise<void> {
         buildXpProfilePayload: (user: { id: string }) => JSON.stringify(withHubNavigation({
             embed: { title: `XP ${user.id}`, description: String(savedXp) }, progressionCard: "xp"
         }, "xp")),
+        buildLeaderboardPayload: () => JSON.stringify({ embed: { title: "Community Leaderboards" }, components: [] }),
+        resolveXpRoleLines: async () => ["3,000 XP -> Tier 1"],
+        buildThemedRoleSections: (lines: string[]) => [{ name: "Command Ranks", value: lines.join("\n") }],
         buildPmcProfilePayload: (user: { id: string }) => JSON.stringify(withHubNavigation({
             embed: { title: `PMC ${user.id}` }, progressionCard: "pmc", components: [
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -263,7 +266,7 @@ async function verifyPrivateInteractions(): Promise<void> {
     }
     const destinations = [
         "home", "shortcut", "settings", "settings:appearance", "settings:privacy", "settings:notifications", "settings:games",
-        "xp:details", "pmc:details", "arena:details", "themes", "preview:xp", "preview:pmc", "rs3player:GzaWizz",
+        "xp:details", "pmc:details", "arena:details", "themes", "leaderboard", "xproles", "cosmetics", "preview:xp", "preview:pmc", "rs3player:GzaWizz",
         ...Object.keys(HUB_SECTIONS).map(key => `section:${key}`),
         ...Object.values(HUB_SECTIONS).flatMap(section => [...section.items])
     ];

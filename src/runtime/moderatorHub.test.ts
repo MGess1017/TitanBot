@@ -53,7 +53,8 @@ async function main(): Promise<void> {
     const staff = fake("modhub:open", "staff", true);
     await context.handleModeratorHubInteraction(staff.interaction);
     assert.equal(staff.events[0].payload.flags, MessageFlags.Ephemeral);
-    assert.equal(staff.events[0].payload.components?.length, 2);
+    assert.equal(staff.events[0].payload.components?.length, 3);
+    assert.ok((staff.events[0].payload.components?.length || 0) <= 5);
     const denied = fake("modhub:restart", "staff", true);
     await context.handleModeratorHubInteraction(denied.interaction);
     assert.match(denied.events[0].payload.content || "", /Only authorized/);

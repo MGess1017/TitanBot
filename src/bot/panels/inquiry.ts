@@ -19,6 +19,8 @@ import { getCheckpointCardUrl, removeCheckpointPublicCard } from "./playerCards"
 import { isCheckpointComplete } from "../../game/checkpointRating";
 import { isFeatureEnabled } from "../core/settings";
 import { messageHasTitle } from "../ui/componentsV2";
+import { buildLeaderboardPayload } from "../raid/views";
+import { buildThemedRoleSections, resolveXpRoleLines } from "../ui/help";
 
 const hubPreferenceSaves = new Set<string>();
 
@@ -159,8 +161,22 @@ export async function handleInquiryInteraction(interaction: Interaction): Promis
             payload = buildProfilePayload(interaction.user, "progression", interaction.user.id, interaction.guild);
         } else if (target === "pmc:details") {
             payload = JSON.parse(buildPmcProfilePayload(interaction.user, "details"));
-        } else if (target === "profile") {
-            payload = buildProfilePayload(interaction.user, "overview", interaction.user.id, interaction.guild);
+        } else if (target === "profile" || target === "cosmetics") {
+            payload = buildProfilePayload(
+                interaction.user,
+                target === "cosmetics" ? "collections" : "overview",
+                interaction.user.id,
+                interaction.guild
+            );
+        } else if (target === "leaderboard") {
+            payload = JSON.parse(buildLeaderboardPayload());
+        } else if (target === "xproles") {
+            payload = {
+                embed: new EmbedBuilder().setColor(0x9b59b6).setTitle("🏅 FNTCORD | XP Rank Directory")
+                    .setDescription("Highest earned role is equipped. Progression now extends through **500M XP**.")
+                    .addFields(buildThemedRoleSections(await resolveXpRoleLines(interaction.guild)))
+                    .setFooter({ text: "FNTCORD / LIVE DISCORD ROLE DIRECTORY" }).toJSON()
+            };
         } else if (target === "themes") {
             payload = buildThemeStudioPayload(interaction.user.id);
         } else if (target === "xp" || target === "pmc" || target === "preview:xp" || target === "preview:pmc") {

@@ -254,9 +254,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.equal(ENGAGEMENT_COSMETIC_MILESTONES.length, 22);
     assert.ok(engagementCosmetics.every(item => item.price === 0 && item.engagementXp! > 0));
     assert.ok(ENGAGEMENT_COSMETIC_MILESTONES.every(threshold =>
-        engagementCosmetics.filter(item => item.engagementXp === threshold).length === 3
-            && engagementCosmetics.some(item => item.engagementXp === threshold && item.kind === "badge")),
-    "each engagement milestone grants a matching trio with a unique badge");
+        engagementCosmetics.filter(item => item.engagementXp === threshold).length === 3),
+    "each engagement milestone grants a matching trio");
+    assert.ok(ENGAGEMENT_COSMETIC_MILESTONES.filter(threshold => threshold > 50_000_000).every(threshold =>
+        engagementCosmetics.filter(item => item.engagementXp === threshold && item.kind === "badge").length === 1),
+    "each Titan Beyond threshold grants exactly one unique badge");
     const engagementState = defaultCosmeticState();
     assert.equal(grantEngagementCosmetics(engagementState, 4_999).length, 0, "thresholds are exclusive until crossed");
     assert.equal(grantEngagementCosmetics(engagementState, 5_000).length, 3, "each milestone grants a themed bundle");

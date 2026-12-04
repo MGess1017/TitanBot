@@ -336,7 +336,7 @@ export function buildProfileComponents(snapshot: ProfileSnapshot, page: ProfileP
                 })))
         ).toJSON());
     }
-    if ((page === "overview" || page === "collections") && snapshot.cosmeticShopEnabled) {
+    if ((page === "overview" || page === "collections" || page === "progression") && snapshot.cosmeticShopEnabled) {
         rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(PROFILE_IDS.shop).setLabel("Cosmetic Shop").setEmoji("🛍️").setStyle(ButtonStyle.Primary)
         ).toJSON());

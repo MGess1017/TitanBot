@@ -10,26 +10,26 @@ const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
 exports.WHATS_NEW_COLOR = 0x9b59b6;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-023",
-    title: "FNTCORD — Patch 023: Titan Beyond",
-    intro: "The FNT endgame now extends to 500M XP with ten cosmic roles and thirty new mythic identity cosmetics.",
+    id: "fnt-patch-024",
+    title: "FNTCORD — Patch 024: Leadership Command Center",
+    intro: "The Command Hub now includes community leaderboards, live XP-role tools and a much stronger staff leadership workspace.",
     sections: [
         {
-            name: "01 • Ten Cosmic Endgame Roles",
+            name: "01 • Expanded Command Hub",
             lines: [
-                "New role thresholds unlock Cosmic Regent at 75M, Rift Emperor at 100M and eight increasingly prestigious ranks through Titan Beyond at 500M.",
-                "Every role is styled, automatically created when permissions allow and synchronized with one active XP rank."
+                "Members can open community leaderboards, the complete 53-role XP directory and their 22-milestone cosmetic vault directly from the hub.",
+                "Every destination remains private and keeps its existing profile, ranking and customization controls."
             ]
         },
         {
-            name: "02 • Thirty Titan Beyond Cosmetics",
+            name: "02 • Leadership Operations",
             lines: [
-                "Each new threshold grants a unique mythic badge plus two matching premium cosmetics, for 66 total engagement unlocks across 22 milestones.",
-                "Rewards remain cosmetic and activity-only: qualifying XP still comes exclusively from tracked chat and voice."
+                "Authorized staff now get live community statistics, support and safety totals, leaderboards, XP-role inspection and panel repair.",
+                "Authorized owners can force-sync all XP roles; bot restart remains owner-only and confirmation protected."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 023 • Titan Beyond"
+    footer: "FNTCORD • Patch 024 • Leadership Command Center"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     return new discord_js_1.EmbedBuilder()
