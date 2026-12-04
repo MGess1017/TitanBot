@@ -15,7 +15,8 @@ import {
 } from "../features/staffHub";
 import { buildProfileComponents, buildProfileEmbed, buildShopPayload, PROFILE_IDS, type ProfileSnapshot } from "../features/profileHub";
 import {
-    COSMETICS, defaultCosmeticState, DEFAULT_THEME_ID, equipCosmetic, MAX_SHOWCASE_BADGES, normalizeCosmeticState,
+    COSMETICS, defaultCosmeticState, DEFAULT_THEME_ID, ENGAGEMENT_COSMETIC_MILESTONES, equipCosmetic,
+    getNextEngagementCosmeticMilestone, grantEngagementCosmetics, MAX_SHOWCASE_BADGES, normalizeCosmeticState,
     normalizeProfilePreferences, purchaseCosmetic, grantCosmetic
 } from "../game/cosmetics";
 import {
@@ -248,6 +249,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.ok(state.emojiIds.includes(lockedEmoji.id));
     assert.ok(COSMETICS.some(item => item.kind === "card"));
     assert.ok(COSMETICS.some(item => item.kind === "effect" && item.animated));
+    const engagementCosmetics = COSMETICS.filter(item => item.unlock === "engagement");
+    assert.equal(engagementCosmetics.length, 36, "copious engagement catalog is complete");
+    assert.equal(ENGAGEMENT_COSMETIC_MILESTONES.length, 12);
+    assert.ok(engagementCosmetics.every(item => item.price === 0 && item.engagementXp! > 0));
+    const engagementState = defaultCosmeticState();
+    assert.equal(grantEngagementCosmetics(engagementState, 4_999).length, 0, "thresholds are exclusive until crossed");
+    assert.equal(grantEngagementCosmetics(engagementState, 5_000).length, 3, "each milestone grants a themed bundle");
+    assert.equal(grantEngagementCosmetics(engagementState, 5_000).length, 0, "engagement rewards are idempotent");
+    assert.equal(purchaseCosmetic(engagementState, rich, "card_engagement_holo_operator", 1).reason, "locked");
+    assert.equal(getNextEngagementCosmeticMilestone(5_000)?.threshold, 25_000);
 
     const identity = normalizePlayerIdentity({
         bio: "x".repeat(MAX_PROFILE_BIO_LENGTH + 20),
@@ -314,6 +325,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.equal(progression.weekly.xp, 700);
     assert.equal(progression.weekly.messages, 1);
     assert.equal(progression.weekly.voiceMinutes, 2);
+    assert.equal(progression.lifetime.engagementXp, 700);
     const rolled = normalizePlayerProgression(progression, now + 8 * 24 * 60 * 60 * 1000);
     assert.equal(rolled.weekly.xp, 0, "weekly counters reset without deleting lifetime state");
     assert.equal(rolled.seasonal.xp, 700);

@@ -7,7 +7,7 @@ export type CosmeticKind =
 export type CosmeticRarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
 export type CosmeticUnlockSource =
     | "starter" | "shop" | "achievement" | "event" | "seasonal" | "community"
-    | "server" | "premium" | "staff" | "prestige";
+    | "server" | "premium" | "staff" | "prestige" | "engagement";
 
 export type CosmeticItem = {
     id: string;
@@ -24,6 +24,7 @@ export type CosmeticItem = {
     cardStyle?: "classic" | "gaming" | "cyberpunk" | "fantasy" | "scifi" | "neon" | "minimalist" | "titan" | "seasonal" | "prestige";
     asset?: string;
     animated?: boolean;
+    engagementXp?: number;
     tags?: string[];
 };
 
@@ -105,8 +106,82 @@ export const COSMETICS: CosmeticItem[] = [
 
     { id: "theme_fnt_gradient_aurora", kind: "theme", name: "FNT Aurora Gradient", price: 1800, color: 0x9b59b6, gradient: [0x7c3aed, 0x22d3ee], rarity: "legendary", description: "Purple-to-cyan gradient identity." },
     { id: "theme_fnt_gradient_sunset", kind: "theme", name: "FNT Sunset Gradient", price: 1800, color: 0xf97316, gradient: [0xdc2626, 0xf59e0b], rarity: "legendary", description: "Crimson-to-amber gradient identity." },
-    { id: "theme_fnt_animated_rift", kind: "theme", name: "FNT Animated Rift", price: 3000, color: 0xc026d3, gradient: [0x312e81, 0xdb2777], rarity: "mythic", animated: true, description: "Animated-style rift theme metadata for future renderers." }
+    { id: "theme_fnt_animated_rift", kind: "theme", name: "FNT Animated Rift", price: 3000, color: 0xc026d3, gradient: [0x312e81, 0xdb2777], rarity: "mythic", animated: true, description: "Animated-style rift theme metadata for future renderers." },
+
+    { id: "title_engagement_signal_initiate", kind: "title", name: "Signal Initiate", price: 0, text: "Signal Initiate", rarity: "epic", unlock: "engagement", engagementXp: 5_000, description: "Earn 5K server XP through chat and voice." },
+    { id: "badge_engagement_comms_spark", kind: "badge", name: "Comms Spark", price: 0, emoji: "⚡", rarity: "epic", unlock: "engagement", engagementXp: 5_000, tags: ["engagement"], description: "A live-frequency mark for 5K chat and voice XP." },
+    { id: "emoji_engagement_signal", kind: "emoji", name: "Pure Signal", price: 0, emoji: "📶", rarity: "epic", unlock: "engagement", engagementXp: 5_000, tags: ["engagement"], description: "A top-tier signal reaction earned through activity." },
+
+    { id: "theme_engagement_ion_aurora", kind: "theme", name: "FNT Ion Aurora", price: 0, color: 0x8b5cf6, gradient: [0x22d3ee, 0xc026d3], rarity: "legendary", unlock: "engagement", engagementXp: 25_000, description: "Iridescent ion color earned at 25K engagement XP." },
+    { id: "border_engagement_prismatic", kind: "border", name: "Prismatic Edge", price: 0, color: 0x22d3ee, rarity: "legendary", unlock: "engagement", engagementXp: 25_000, animated: true, description: "A shifting multi-color edge for sustained activity." },
+    { id: "effect_engagement_chromatic", kind: "effect", name: "Chromatic Pulse", price: 0, rarity: "legendary", unlock: "engagement", engagementXp: 25_000, animated: true, description: "A pulsing chromatic profile aura." },
+
+    { id: "card_engagement_holo_operator", kind: "card", name: "Holographic Operator", price: 0, cardStyle: "titan", rarity: "legendary", unlock: "engagement", engagementXp: 50_000, animated: true, description: "Premium holographic card unlocked at 50K engagement XP." },
+    { id: "nameplate_engagement_frequency", kind: "nameplate", name: "Elite Frequency", price: 0, rarity: "legendary", unlock: "engagement", engagementXp: 50_000, animated: true, description: "A prestige nameplate for always-on operators." },
+    { id: "decoration_engagement_signal_wings", kind: "decoration", name: "Signal Wings", price: 0, emoji: "〰️", rarity: "legendary", unlock: "engagement", engagementXp: 50_000, animated: true, description: "Twin signal-wave corner ornaments." },
+
+    { id: "title_engagement_comms_elite", kind: "title", name: "Comms Elite", price: 0, text: "Comms Elite", rarity: "legendary", unlock: "engagement", engagementXp: 100_000, description: "A 100K chat and voice XP distinction." },
+    { id: "badge_engagement_broadcast", kind: "badge", name: "Master Broadcaster", price: 0, emoji: "📡", rarity: "legendary", unlock: "engagement", engagementXp: 100_000, tags: ["engagement"], description: "Marks a player heard throughout the server." },
+    { id: "emoji_engagement_crown", kind: "emoji", name: "Signal Crown", price: 0, emoji: "👑", rarity: "legendary", unlock: "engagement", engagementXp: 100_000, tags: ["engagement"], description: "Royal comms identity at 100K engagement XP." },
+
+    { id: "background_engagement_nightglass", kind: "background", name: "Nightglass Spectrum", price: 0, asset: "radio", cardStyle: "cyberpunk", rarity: "legendary", unlock: "engagement", engagementXp: 250_000, animated: true, description: "A spectral overlay for the radio-room backdrop." },
+    { id: "effect_engagement_arc_light", kind: "effect", name: "Arc-Light Halo", price: 0, rarity: "legendary", unlock: "engagement", engagementXp: 250_000, animated: true, description: "An electric halo surrounding the identity card." },
+    { id: "border_engagement_royal_foil", kind: "border", name: "Royal Foil", price: 0, color: 0xfacc15, rarity: "legendary", unlock: "engagement", engagementXp: 250_000, animated: true, description: "Reflective royal-gold profile foil." },
+
+    { id: "card_engagement_prism_veteran", kind: "card", name: "Prism Veteran Card", price: 0, cardStyle: "neon", rarity: "mythic", unlock: "engagement", engagementXp: 500_000, animated: true, description: "Mythic full-spectrum foil at 500K engagement XP." },
+    { id: "theme_engagement_violet_star", kind: "theme", name: "FNT Violet Starfall", price: 0, color: 0xa855f7, gradient: [0x1e1b4b, 0xdb2777], rarity: "mythic", unlock: "engagement", engagementXp: 500_000, animated: true, description: "A deep-space violet prestige gradient." },
+    { id: "nameplate_engagement_sovereign", kind: "nameplate", name: "Voice Sovereign", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 500_000, animated: true, description: "A sovereign identity plate at half a million engagement XP." },
+
+    { id: "title_engagement_voice_of_fnt", kind: "title", name: "Voice of FNT", price: 0, text: "Voice of FNT", rarity: "mythic", unlock: "engagement", engagementXp: 1_000_000, description: "One million chat and voice XP. The server knows the name." },
+    { id: "badge_engagement_million_frequency", kind: "badge", name: "Million Frequency", price: 0, emoji: "💠", rarity: "mythic", unlock: "engagement", engagementXp: 1_000_000, tags: ["engagement"], description: "A million-strength FNT signal badge." },
+    { id: "decoration_engagement_orbitals", kind: "decoration", name: "Mythic Orbitals", price: 0, emoji: "🪐", rarity: "mythic", unlock: "engagement", engagementXp: 1_000_000, animated: true, description: "Orbiting insignia reserved for million-XP operators." },
+
+    { id: "card_engagement_cosmic_signature", kind: "card", name: "Cosmic Signature Card", price: 0, cardStyle: "scifi", rarity: "mythic", unlock: "engagement", engagementXp: 2_000_000, animated: true, description: "A cosmic foil signature at 2M engagement XP." },
+    { id: "effect_engagement_nebula", kind: "effect", name: "Living Nebula", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 2_000_000, animated: true, description: "A living purple-cyan nebula treatment." },
+    { id: "border_engagement_black_ice", kind: "border", name: "Black-Ice Hologram", price: 0, color: 0xe0f2fe, rarity: "mythic", unlock: "engagement", engagementXp: 2_000_000, animated: true, description: "Obsidian and ice holographic framing." },
+
+    { id: "theme_engagement_solar_apex", kind: "theme", name: "FNT Solar Apex", price: 0, color: 0xf97316, gradient: [0x7c2d12, 0xfde047], rarity: "mythic", unlock: "engagement", engagementXp: 5_000_000, animated: true, description: "Solar-plasma identity for 5M engagement XP." },
+    { id: "nameplate_engagement_eternal", kind: "nameplate", name: "Eternal Operator", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 5_000_000, animated: true, description: "The ultimate long-service operator plate." },
+    { id: "emoji_engagement_apex", kind: "emoji", name: "Apex Signal", price: 0, emoji: "☄️", rarity: "mythic", unlock: "engagement", engagementXp: 5_000_000, tags: ["engagement"], description: "A falling-star reaction for five million engagement XP." },
+
+    { id: "card_engagement_astral_monarch", kind: "card", name: "Astral Monarch Card", price: 0, cardStyle: "prestige", rarity: "mythic", unlock: "engagement", engagementXp: 10_000_000, animated: true, description: "An astral monarch full-art collectible." },
+    { id: "border_engagement_event_horizon", kind: "border", name: "Event Horizon", price: 0, color: 0x7c3aed, rarity: "mythic", unlock: "engagement", engagementXp: 10_000_000, animated: true, description: "A purple-black holographic event horizon." },
+    { id: "effect_engagement_supernova", kind: "effect", name: "Supernova Bloom", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 10_000_000, animated: true, description: "A supernova-grade animated card bloom." },
+
+    { id: "title_engagement_legend_manifest", kind: "title", name: "Living Legend", price: 0, text: "Living Legend", rarity: "mythic", unlock: "engagement", engagementXp: 25_000_000, description: "A living server legend with 25M engagement XP." },
+    { id: "badge_engagement_titan_frequency", kind: "badge", name: "Titan Frequency", price: 0, emoji: "🜲", rarity: "mythic", unlock: "engagement", engagementXp: 25_000_000, tags: ["engagement"], description: "A signature badge for the server's absolute core." },
+    { id: "decoration_engagement_celestial", kind: "decoration", name: "Celestial Crownwork", price: 0, emoji: "✨", rarity: "mythic", unlock: "engagement", engagementXp: 25_000_000, animated: true, description: "Celestial corner work for 25M engagement XP." },
+
+    { id: "card_engagement_immortal_spectrum", kind: "card", name: "Immortal Spectrum Card", price: 0, cardStyle: "prestige", rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "The capstone card for all possible chat and voice XP progression." },
+    { id: "theme_engagement_infinity", kind: "theme", name: "FNT Infinity", price: 0, color: 0x22d3ee, gradient: [0x000000, 0x9333ea], rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "The complete FNT spectrum at maximum engagement XP." },
+    { id: "effect_engagement_holographic_infinity", kind: "effect", name: "Holographic Infinity", price: 0, rarity: "mythic", unlock: "engagement", engagementXp: 50_000_000, animated: true, description: "The ultimate holographic foil effect." }
 ];
+
+const engagementMilestones = COSMETICS.filter(item => item.unlock === "engagement" && item.engagementXp !== undefined)
+    .sort((left, right) => (left.engagementXp || 0) - (right.engagementXp || 0));
+
+export const ENGAGEMENT_COSMETIC_MILESTONES = [...new Set(engagementMilestones.map(item => item.engagementXp!))];
+
+export function grantEngagementCosmetics(state: CosmeticState, engagementXp: number): CosmeticItem[] {
+    const newlyGranted: CosmeticItem[] = [];
+    for (const item of engagementMilestones) {
+        if (engagementXp >= item.engagementXp!
+            && !state.owned.includes(item.id)
+            && grantCosmetic(state, item.id)) newlyGranted.push(item);
+    }
+    return newlyGranted;
+}
+
+export function getNextEngagementCosmeticMilestone(engagementXp: number): {
+    threshold: number;
+    items: CosmeticItem[];
+} | null {
+    const threshold = ENGAGEMENT_COSMETIC_MILESTONES.find(value => value > engagementXp);
+    return threshold === undefined ? null : {
+        threshold,
+        items: engagementMilestones.filter(item => item.engagementXp === threshold)
+    };
+}
 
 const BY_ID = new Map(COSMETICS.map(item => [item.id, item]));
 

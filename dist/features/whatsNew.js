@@ -10,26 +10,26 @@ const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
 exports.WHATS_NEW_COLOR = 0x9b59b6;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-021",
-    title: "FNTCORD — Patch 021: Authority Badge Cards",
-    intro: "Arena player cards now recognize Access Point authority tiers with server-branded custom emojis.",
+    id: "fnt-patch-022",
+    title: "FNTCORD — Patch 022: Holographic Engagement Vault",
+    intro: "Profiles now unlock a massive premium cosmetic vault exclusively through chat and voice XP.",
     sections: [
         {
-            name: "01 • Threshold Authority Badges",
+            name: "01 • 36 Premium Cosmetics",
             lines: [
-                "Published and private player cards display Recruit, Operator, Veteran or Elite authority at 0, 250, 500 and 1,000 Access Points.",
-                "The matching server custom emoji is used when available, with an FNT-branded icon fallback."
+                "Twelve chat-and-voice milestones unlock legendary and mythic titles, badges, cards, themes, borders, effects, nameplates, decorations and emojis.",
+                "XP cards apply equipped holo foil, spectral glow, premium frames, titles, showcase badges and decorations directly to the rendered profile."
             ]
         },
         {
-            name: "02 • Badge-Only Recognition",
+            name: "02 • Activity-Only Unlocks",
             lines: [
-                "Public card embeds show the member's current Access Point total and authority tier.",
-                "Authority badges remain recognition only and never grant moderation permissions."
+                "Crates, owner changes, raids and other XP rewards never qualify for these cosmetics; only tracked chat and voice participation advances the vault.",
+                "Profiles show exact engagement XP, unlocked milestones and the next complete cosmetic bundle."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 021 • Authority Badge Cards"
+    footer: "FNTCORD • Patch 022 • Holographic Engagement Vault"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     return new discord_js_1.EmbedBuilder()

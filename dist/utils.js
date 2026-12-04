@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PMC_LEVEL_THRESHOLDS = exports.PMC_PRESTIGE_TIERS = exports.PMC_TIER_MILESTONES = exports.PMC_PRESTIGE_CAP = exports.PMC_PRESTIGE_LEVEL_REQUIREMENT = exports.PMC_LEVEL_CAP = exports.XP_LEVEL_THRESHOLDS = exports.points = exports.SIR_GRU_ABILITIES = exports.SIR_GRU_MAX_LEVEL = exports.SIR_GRU_FOLLOWER_ID = exports.GAME_STAT_KEYS = exports.FOLLOWER_SUPPORT_ROLES = void 0;
+exports.PMC_LEVEL_THRESHOLDS = exports.PMC_PRESTIGE_TIERS = exports.PMC_TIER_MILESTONES = exports.PMC_PRESTIGE_CAP = exports.PMC_PRESTIGE_LEVEL_REQUIREMENT = exports.PMC_LEVEL_CAP = exports.XP_LEVEL_THRESHOLDS = exports.XP_PROGRESSION_CAP = exports.XP_LEVEL_CAP = exports.points = exports.SIR_GRU_ABILITIES = exports.SIR_GRU_MAX_LEVEL = exports.SIR_GRU_FOLLOWER_ID = exports.GAME_STAT_KEYS = exports.FOLLOWER_SUPPORT_ROLES = void 0;
 exports.getFollowerSupportRole = getFollowerSupportRole;
 exports.getSirGruLevelXp = getSirGruLevelXp;
 exports.getSirGruLevelFromXp = getSirGruLevelFromXp;
@@ -68,6 +68,9 @@ const achievements_1 = require("./game/achievements");
 const xpCrates_1 = require("./game/xpCrates");
 const checkpointRating_1 = require("./game/checkpointRating");
 const cosmetics_1 = require("./game/cosmetics");
+const profileIdentity_1 = require("./game/profileIdentity");
+const playerProgression_1 = require("./game/playerProgression");
+const universalInventory_1 = require("./game/universalInventory");
 exports.FOLLOWER_SUPPORT_ROLES = {
     balanced: { label: "Balanced", description: "Standard support across all raid bonuses." },
     scout: { label: "Scout", description: "25% stronger follower extraction bonus; 25% less follower token bonus." },
@@ -266,6 +269,8 @@ function defaultUserState() {
         latestXpCrate: null,
         checkpointProfile: null,
         cosmetics: (0, cosmetics_1.defaultCosmeticState)(),
+        identity: (0, profileIdentity_1.defaultPlayerIdentity)(),
+        progression: (0, playerProgression_1.defaultPlayerProgression)(),
         preferences: (0, cosmetics_1.defaultProfilePreferences)(),
         dailyStreak: 0,
         achievements: [],
@@ -297,6 +302,7 @@ function defaultUserState() {
         raidHistory: [],
         lastRaid: 0,
         inventory: {},
+        inventoryMeta: (0, universalInventory_1.defaultInventoryMetadata)(),
         gameStats: defaultGameStats()
     };
 }
@@ -443,6 +449,9 @@ function getXpPersistenceSnapshot(userId) {
 }
 const validatedCheckpointProfiles = new WeakSet();
 const validatedCosmetics = new WeakSet();
+const validatedIdentity = new WeakSet();
+const validatedProgression = new WeakSet();
+const validatedInventoryMeta = new WeakSet();
 const validatedPreferences = new WeakSet();
 function ensureUser(userId) {
     if (!exports.points[userId]) {
@@ -507,6 +516,18 @@ function ensureUser(userId) {
     if (!user.cosmetics || !validatedCosmetics.has(user.cosmetics)) {
         user.cosmetics = (0, cosmetics_1.normalizeCosmeticState)(user.cosmetics);
         validatedCosmetics.add(user.cosmetics);
+    }
+    if (!user.identity || !validatedIdentity.has(user.identity)) {
+        user.identity = (0, profileIdentity_1.normalizePlayerIdentity)(user.identity);
+        validatedIdentity.add(user.identity);
+    }
+    if (!user.progression || !validatedProgression.has(user.progression)) {
+        user.progression = (0, playerProgression_1.normalizePlayerProgression)(user.progression);
+        validatedProgression.add(user.progression);
+    }
+    if (!user.inventoryMeta || !validatedInventoryMeta.has(user.inventoryMeta)) {
+        user.inventoryMeta = (0, universalInventory_1.normalizeInventoryMetadata)(user.inventoryMeta);
+        validatedInventoryMeta.add(user.inventoryMeta);
     }
     if (!user.preferences || !validatedPreferences.has(user.preferences)) {
         user.preferences = (0, cosmetics_1.normalizeProfilePreferences)(user.preferences);
@@ -633,18 +654,63 @@ function getPoints(userId) {
     return ensureUser(userId).modPoints;
 }
 function grantProgressAchievements(user) {
-    const unlocked = (0, achievements_1.getNewProgressAchievements)(user.xp, user.voiceMinutes, user.achievementIds);
+    (0, cosmetics_1.grantEngagementCosmetics)(user.cosmetics, user.progression.lifetime.engagementXp);
+    const cosmeticOwned = user.cosmetics.owned;
+    const metrics = {
+        messages: user.progression.lifetime.messages,
+        commands: user.progression.lifetime.commands,
+        helpedMembers: user.progression.lifetime.helpedMembers,
+        events: user.progression.lifetime.events,
+        raids: user.pmcRaids,
+        raidWins: user.pmcRaidWins,
+        bossKills: user.pmcBossKills,
+        uniqueBosses: Object.values(user.bossProgress).filter(progress => progress.kills > 0).length,
+        cosmetics: cosmeticOwned.length,
+        badges: cosmeticOwned.filter(id => (0, cosmetics_1.getCosmetic)(id)?.kind === "badge").length,
+        cards: cosmeticOwned.filter(id => (0, cosmetics_1.getCosmetic)(id)?.kind === "card").length,
+        emojis: cosmeticOwned.filter(id => (0, cosmetics_1.getCosmetic)(id)?.kind === "emoji").length,
+        inventoryItems: Object.values(user.inventory).reduce((sum, quantity) => sum + Math.max(0, quantity), 0),
+        fnTokens: user.fnTokens,
+        reputation: user.progression.reputation,
+        communityScore: user.progression.communityScore,
+        dailyStreak: user.dailyStreak,
+        prestige: user.prestige,
+        seasonalXp: user.progression.seasonal.xp,
+        guildContribution: 0,
+        supportResolved: user.progression.support.resolved,
+        supportAverage: user.progression.support.ratingCount >= 25
+            ? user.progression.support.ratingSum / user.progression.support.ratingCount
+            : 0,
+        supportFiveStars: user.progression.support.fiveStarReviews,
+        supportFastResponses: user.progression.support.fastResponses,
+        supportReputation: user.progression.support.reputation,
+        supportRaidTickets: user.progression.support.categoryCounts.raid || 0,
+        supportGuildTickets: user.progression.support.categoryCounts.guild || 0,
+        supportPerfectMonths: user.progression.support.perfectMonths
+    };
+    const unlocked = [
+        ...(0, achievements_1.getNewProgressAchievements)(user.xp, user.voiceMinutes, user.achievementIds),
+        ...(0, achievements_1.getNewExtendedAchievements)(metrics, user.achievementIds)
+    ];
     for (const achievement of unlocked) {
         user.achievementIds.push(achievement.id);
         const badge = achievement.id.startsWith("voice_") ? "🎧" : "🏆";
         user.achievements.push(`${badge} ${achievement.title}`);
+        (0, playerProgression_1.awardAchievementPoints)(user.progression, (0, achievements_1.getAchievementPointValue)(achievement));
+        if ("reward" in achievement && achievement.reward) {
+            const granted = (0, universalInventory_1.grantUniversalReward)(user, achievement.reward, `achievement:${achievement.id}`, "achievement");
+            user.progression.reputation += granted.granted.reputation || 0;
+            user.progression.communityScore += granted.granted.guildContribution || 0;
+            user.progression.achievementPoints += granted.granted.achievementPoints || 0;
+        }
     }
     return unlocked;
 }
 function syncProgressAchievements(userId) {
     const user = ensureUser(userId);
+    const ownedBefore = user.cosmetics.owned.length;
     const unlocked = grantProgressAchievements(user);
-    if (unlocked.length)
+    if (unlocked.length || user.cosmetics.owned.length !== ownedBefore)
         savePoints();
     return unlocked;
 }
@@ -752,33 +818,16 @@ function addXP(userId, amount) {
     savePoints();
     return user.xp;
 }
-exports.XP_LEVEL_THRESHOLDS = [
-    120000,
-    240000,
-    360000,
-    480000,
-    600000,
-    720000,
-    840000,
-    960000,
-    1080000,
-    1200000,
-    1320000,
-    1440000,
-    1560000,
-    1680000,
-    1800000,
-    1920000,
-    2040000,
-    2160000,
-    2280000,
-    2400000,
-    2520000,
-    2640000,
-    2760000,
-    2880000,
-    3000000
-];
+exports.XP_LEVEL_CAP = 100;
+exports.XP_PROGRESSION_CAP = 50000000;
+const XP_FIRST_LEVEL_THRESHOLD = 120000;
+const XP_CURVE_FACTOR = (exports.XP_PROGRESSION_CAP - XP_FIRST_LEVEL_THRESHOLD * exports.XP_LEVEL_CAP)
+    / (exports.XP_LEVEL_CAP * (exports.XP_LEVEL_CAP - 1));
+exports.XP_LEVEL_THRESHOLDS = Array.from({ length: exports.XP_LEVEL_CAP }, (_, index) => {
+    const level = index + 1;
+    return Math.round(XP_FIRST_LEVEL_THRESHOLD * level
+        + XP_CURVE_FACTOR * level * (level - 1));
+});
 function getXPLevel(xp) {
     for (let i = exports.XP_LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
         if (xp >= exports.XP_LEVEL_THRESHOLDS[i])

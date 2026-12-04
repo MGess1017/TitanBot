@@ -8,6 +8,7 @@ import { normalizeHubPreferences } from "../../game/hubPreferences";
 import { getThemeColor } from "../../features/profileHub";
 import { buildHubDashboard, INQUIRY_IDS, withHubNavigation } from "../../features/inquiryPanel";
 import { CHECKPOINT_SECTION_IDS, isSectionComplete } from "../../game/checkpointRating";
+import { getCosmetic } from "../../game/cosmetics";
 
 export function buildDashboardPayload(user: User, guild: Guild | null) {
     const state = ensureUser(user.id);
@@ -83,11 +84,27 @@ export async function progressionCardAttachment(kind: ProgressionCardKind, user:
     const state = ensureUser(user.id);
     const preferences = normalizeHubPreferences(state.preferences.hub);
     const snapshot = getProgressionCardSnapshot(kind, user, guild);
+    const title = getCosmetic(state.cosmetics.titleId);
+    const border = getCosmetic(state.cosmetics.loadout.border);
+    const background = getCosmetic(state.cosmetics.loadout.background);
+    const configuredBackground = preferences.background !== "automatic"
+        ? preferences.background
+        : background?.asset === "checkpoint" ? "checkpoint" : "radio";
     return new AttachmentBuilder(await renderProgressionCard({
         ...snapshot,
         stats: preferences.highlights === "none" ? [] : preferences.highlights === "primary" ? snapshot.stats.slice(0, 1) : snapshot.stats,
-        ...(preferences.background !== "automatic" ? { background: preferences.background } : {}),
-        ...(preferences.accent === "theme" ? { accent: `#${getThemeColor(state.cosmetics).toString(16).padStart(6, "0")}` } : {})
+        background: configuredBackground,
+        ...(preferences.accent === "theme" ? { accent: `#${getThemeColor(state.cosmetics).toString(16).padStart(6, "0")}` } : {}),
+        appearance: {
+            title: title?.text || null,
+            nameplate: getCosmetic(state.cosmetics.loadout.nameplate)?.name || null,
+            badges: state.cosmetics.badgeIds.map(id => getCosmetic(id)?.emoji || "").filter(Boolean),
+            borderColor: border?.color ? `#${border.color.toString(16).padStart(6, "0")}` : undefined,
+            borderId: border?.id,
+            effectId: state.cosmetics.loadout.effect,
+            decoration: getCosmetic(state.cosmetics.loadout.decoration)?.emoji || null,
+            cardId: state.cosmetics.loadout.card
+        }
     }), {
         name: `${kind}-profile.png`
     });

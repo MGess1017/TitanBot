@@ -31,7 +31,7 @@ export async function handleRewardAndAutocompleteInteraction(interaction: Intera
                 const user = ensureUser(interaction.user.id);
                 const claim = claimXpCrate(user);
                 if (!claim.ok) return claim;
-                awardEngagementXp(interaction.guild, interaction.user.id, claim.reward.xp);
+                awardEngagementXp(interaction.guild, interaction.user.id, claim.reward.xp, 0, false);
                 savePoints();
                 return claim;
             });

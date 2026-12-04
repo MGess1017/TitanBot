@@ -9,7 +9,7 @@ import {
     INQUIRY_IDS, INQUIRY_TITLE, INQUIRY_LEGACY_TITLE, INQUIRY_PREVIOUS_TITLE, inquiryControls, searchInquiry, type InquiryPayload
 } from "../features/inquiryPanel";
 import { normalizeHubPreferences, type HubPreferences } from "../game/hubPreferences";
-import { defaultCosmeticState, normalizeProfilePreferences } from "../game/cosmetics";
+import { defaultCosmeticState, getCosmetic, normalizeProfilePreferences } from "../game/cosmetics";
 import { CHECKPOINT_SECTION_IDS, CHECKPOINT_STAT_KEYS, isCheckpointComplete, isSectionComplete, type CheckpointProfile } from "../game/checkpointRating";
 import { buildCheckpointBreakdownEmbed, buildCheckpointWorkspace } from "../features/checkpointCard";
 import { buildInventoryPayload } from "../game/payloads";
@@ -447,8 +447,8 @@ async function verifyCardPreferences(): Promise<void> {
     const snapshots: Array<{ background?: string; accent?: string; xp: number; stats: unknown[] }> = [];
     let highlights = "all";
     const context = vm.createContext({
-        ensureUser: () => ({ preferences: { hub: { background: "radio", accent: "theme", highlights } }, cosmetics: {} }),
-        normalizeHubPreferences, getThemeColor: () => 0x38bdf8,
+        ensureUser: () => ({ preferences: { hub: { background: "radio", accent: "theme", highlights } }, cosmetics: defaultCosmeticState() }),
+        normalizeHubPreferences, getThemeColor: () => 0x38bdf8, getCosmetic,
         getProgressionCardSnapshot: () => ({ xp: 12345, stats: [{ label: "One", value: "1" }, { label: "Two", value: "2" }, { label: "Three", value: "3" }] }),
         renderProgressionCard: async (snapshot: typeof snapshots[number]) => { snapshots.push(snapshot); return Buffer.from("card"); },
         AttachmentBuilder: class {

@@ -9,7 +9,7 @@ import {
 import { isXpCrateReward, type XpCrateReward } from "./game/xpCrates";
 import { normalizeCheckpointProfile, type CheckpointProfile } from "./game/checkpointRating";
 import {
-    defaultCosmeticState, defaultProfilePreferences, getCosmetic, normalizeCosmeticState, normalizeProfilePreferences,
+    defaultCosmeticState, defaultProfilePreferences, getCosmetic, grantEngagementCosmetics, normalizeCosmeticState, normalizeProfilePreferences,
     type CosmeticState, type ProfilePreferences
 } from "./game/cosmetics";
 import {
@@ -728,6 +728,7 @@ export function getPoints(userId: string): number {
 }
 
 function grantProgressAchievements(user: UserState): ProgressAchievement[] {
+    grantEngagementCosmetics(user.cosmetics, user.progression.lifetime.engagementXp);
     const cosmeticOwned = user.cosmetics.owned;
     const metrics: AchievementMetrics = {
         messages: user.progression.lifetime.messages,
@@ -782,8 +783,9 @@ function grantProgressAchievements(user: UserState): ProgressAchievement[] {
 
 export function syncProgressAchievements(userId: string): ProgressAchievement[] {
     const user = ensureUser(userId);
+    const ownedBefore = user.cosmetics.owned.length;
     const unlocked = grantProgressAchievements(user);
-    if (unlocked.length) savePoints();
+    if (unlocked.length || user.cosmetics.owned.length !== ownedBefore) savePoints();
     return unlocked;
 }
 

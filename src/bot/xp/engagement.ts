@@ -39,10 +39,18 @@ export function saveVoiceXpSessions(now = Date.now()): void {
     })));
 }
 
-export function awardEngagementXp(guild: Guild | null, userId: string, xpDelta: number, voiceMinutesDelta = 0): { previousXp: number; totalXp: number } {
+export function awardEngagementXp(
+    guild: Guild | null,
+    userId: string,
+    xpDelta: number,
+    voiceMinutesDelta = 0,
+    qualifyForCosmetics = true
+): { previousXp: number; totalXp: number } {
     const user = ensureUser(userId);
-    if (voiceMinutesDelta > 0) user.voiceMinutes += voiceMinutesDelta;
-    recordEngagementProgress(user.progression, xpDelta, voiceMinutesDelta);
+    if (qualifyForCosmetics) {
+        if (voiceMinutesDelta > 0) user.voiceMinutes += voiceMinutesDelta;
+        recordEngagementProgress(user.progression, xpDelta, voiceMinutesDelta);
+    }
     const previousXp = user.xp;
     const totalXp = addXP(userId, xpDelta);
     if (guild && getEffectiveXpRoleEntries().some(entry => previousXp < entry.xp && totalXp >= entry.xp)) {

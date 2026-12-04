@@ -25,6 +25,7 @@ export type PlayerProgressionState = {
     seasonal: SeasonalProgress;
     milestoneIds: string[];
     lifetime: {
+        engagementXp: number;
         messages: number;
         commands: number;
         events: number;
@@ -67,7 +68,7 @@ export function defaultPlayerProgression(now = Date.now()): PlayerProgressionSta
         weekly: defaultWeekly(now),
         seasonal: { seasonId: null, xp: 0, achievementPoints: 0, communityScore: 0, claimedMilestoneIds: [] },
         milestoneIds: [],
-        lifetime: { messages: 0, commands: 0, events: 0, helpedMembers: 0 },
+        lifetime: { engagementXp: 0, messages: 0, commands: 0, events: 0, helpedMembers: 0 },
         support: {
             resolved: 0, ratingCount: 0, ratingSum: 0, fiveStarReviews: 0, fiveStarStreak: 0,
             fastResponses: 0, reputation: 0, perfectMonths: 0, categoryCounts: {}
@@ -107,6 +108,9 @@ export function normalizePlayerProgression(raw: unknown, now = Date.now()): Play
             ? [...new Set(source.milestoneIds.filter((id): id is string => typeof id === "string"))].slice(0, 500)
             : [],
         lifetime: {
+            engagementXp: source.lifetime && typeof source.lifetime.engagementXp === "number"
+                ? nonNegativeInteger(source.lifetime.engagementXp)
+                : 0,
             messages: nonNegativeInteger(source.lifetime?.messages),
             commands: nonNegativeInteger(source.lifetime?.commands),
             events: nonNegativeInteger(source.lifetime?.events),
@@ -140,6 +144,7 @@ export function recordEngagementProgress(
     state.schemaVersion = PLAYER_PROGRESSION_VERSION;
     state.weekly = normalized.weekly;
     state.weekly.xp += Math.max(0, Math.floor(xp));
+    state.lifetime.engagementXp += Math.max(0, Math.floor(xp));
     if (voiceMinutes > 0) state.weekly.voiceMinutes += Math.max(0, Math.floor(voiceMinutes));
     else if (xp > 0) {
         state.weekly.messages += 1;

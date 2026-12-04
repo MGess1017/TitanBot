@@ -14,6 +14,7 @@ const hubPreferences_1 = require("../../game/hubPreferences");
 const profileHub_1 = require("../../features/profileHub");
 const inquiryPanel_1 = require("../../features/inquiryPanel");
 const checkpointRating_1 = require("../../game/checkpointRating");
+const cosmetics_1 = require("../../game/cosmetics");
 function buildDashboardPayload(user, guild) {
     const state = (0, utils_1.ensureUser)(user.id);
     const preferences = (0, hubPreferences_1.normalizeHubPreferences)(state.preferences.hub);
@@ -80,11 +81,27 @@ async function progressionCardAttachment(kind, user, guild) {
     const state = (0, utils_1.ensureUser)(user.id);
     const preferences = (0, hubPreferences_1.normalizeHubPreferences)(state.preferences.hub);
     const snapshot = getProgressionCardSnapshot(kind, user, guild);
+    const title = (0, cosmetics_1.getCosmetic)(state.cosmetics.titleId);
+    const border = (0, cosmetics_1.getCosmetic)(state.cosmetics.loadout.border);
+    const background = (0, cosmetics_1.getCosmetic)(state.cosmetics.loadout.background);
+    const configuredBackground = preferences.background !== "automatic"
+        ? preferences.background
+        : background?.asset === "checkpoint" ? "checkpoint" : "radio";
     return new discord_js_1.AttachmentBuilder(await (0, progressionCard_1.renderProgressionCard)({
         ...snapshot,
         stats: preferences.highlights === "none" ? [] : preferences.highlights === "primary" ? snapshot.stats.slice(0, 1) : snapshot.stats,
-        ...(preferences.background !== "automatic" ? { background: preferences.background } : {}),
-        ...(preferences.accent === "theme" ? { accent: `#${(0, profileHub_1.getThemeColor)(state.cosmetics).toString(16).padStart(6, "0")}` } : {})
+        background: configuredBackground,
+        ...(preferences.accent === "theme" ? { accent: `#${(0, profileHub_1.getThemeColor)(state.cosmetics).toString(16).padStart(6, "0")}` } : {}),
+        appearance: {
+            title: title?.text || null,
+            nameplate: (0, cosmetics_1.getCosmetic)(state.cosmetics.loadout.nameplate)?.name || null,
+            badges: state.cosmetics.badgeIds.map(id => (0, cosmetics_1.getCosmetic)(id)?.emoji || "").filter(Boolean),
+            borderColor: border?.color ? `#${border.color.toString(16).padStart(6, "0")}` : undefined,
+            borderId: border?.id,
+            effectId: state.cosmetics.loadout.effect,
+            decoration: (0, cosmetics_1.getCosmetic)(state.cosmetics.loadout.decoration)?.emoji || null,
+            cardId: state.cosmetics.loadout.card
+        }
     }), {
         name: `${kind}-profile.png`
     });

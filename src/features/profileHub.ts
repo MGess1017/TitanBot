@@ -4,7 +4,7 @@ import {
     type APIActionRowComponent, type APIComponentInMessageActionRow, type APIEmbed
 } from "discord.js";
 import {
-    COSMETICS, getCosmetic, getCosmeticPrice, MAX_SHOWCASE_BADGES,
+    COSMETICS, ENGAGEMENT_COSMETIC_MILESTONES, getCosmetic, getCosmeticPrice, getNextEngagementCosmeticMilestone, MAX_SHOWCASE_BADGES,
     type CosmeticKind, type CosmeticState, type ProfilePreferences
 } from "../game/cosmetics";
 import {
@@ -129,7 +129,14 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
             embed.setDescription([
                 `<@${snapshot.userId}>`,
                 snapshot.identity?.bio || "No biography set.",
-                `**Showcase:** ${formatShowcase(snapshot.cosmetics)}`
+                `**Showcase:** ${formatShowcase(snapshot.cosmetics)}`,
+                (() => {
+                    const loadout = (["card", "border", "effect", "nameplate", "decoration"] as CosmeticKind[])
+                        .map(kind => getCosmetic(snapshot.cosmetics.loadout[kind]))
+                        .filter(Boolean)
+                        .map(item => `${item!.emoji ? `${item!.emoji} ` : ""}${item!.name}`);
+                    return loadout.length ? `**Signature Loadout:** ${loadout.join(" • ")}` : "";
+                })()
             ].join("\n")).addFields(
                 { name: "Engagement", value: `Level **${snapshot.level}** • **${snapshot.xp.toLocaleString()} XP**\n${snapshot.xpBar}\nRole: **${snapshot.xpRole}**`, inline: false },
                 { name: "Voice", value: snapshot.inVoice ? `In VC • **${snapshot.voiceMultiplier}x XP**` : "Not in VC • 1x", inline: true },
@@ -147,6 +154,19 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
                 {
                     name: "Community Identity",
                     value: `Reputation **${snapshot.progression?.reputation ?? 0}** • Community score **${snapshot.progression?.communityScore ?? 0}**\nAchievement points **${snapshot.progression?.achievementPoints ?? 0}**`,
+                    inline: false
+                },
+                {
+                    name: "Holographic Progress",
+                    value: (() => {
+                        const xp = snapshot.progression?.lifetime.engagementXp ?? 0;
+                        const milestones = ENGAGEMENT_COSMETIC_MILESTONES;
+                        const unlocked = milestones.filter(threshold => threshold <= xp).length;
+                        const next = getNextEngagementCosmeticMilestone(xp);
+                        return next
+                            ? `Chat + voice XP: **${xp.toLocaleString()}**\nMilestones: **${unlocked}/${milestones.length}** • ${Math.max(0, next.threshold - xp).toLocaleString()} XP to **${next.items.map(item => item.name).join(" / ")}**`
+                            : `Chat + voice XP: **${xp.toLocaleString()}**\nAll **${milestones.length}** holographic milestones unlocked.`;
+                    })(),
                     inline: false
                 },
                 {
@@ -356,11 +376,15 @@ export function buildShopPayload(state: CosmeticState, fnTokens: number, kind: C
                 const rarity = item.rarity || "common";
                 const price = getCosmeticPrice(item, multiplier);
                 const availability = owned ? (equipped ? "✅ Equipped" : "Owned")
-                    : (item.unlock && item.unlock !== "shop" ? `🔒 ${item.unlock}` : `${price.toLocaleString()} FN Token$`);
+                    : item.unlock === "engagement" && item.engagementXp
+                        ? `🔒 ${item.engagementXp.toLocaleString()} chat + voice XP`
+                        : item.unlock && item.unlock !== "shop"
+                            ? `🔒 ${item.unlock}`
+                            : `${price.toLocaleString()} FN Token$`;
                 return `${item.emoji ? `${item.emoji} ` : ""}**${item.name}** — ${availability}\n-# ${rarity.toUpperCase()} • ${item.description}`;
             }).join("\n").slice(0, 1024)
         });
-    const buyable = items.filter(item => !state.owned.includes(item.id));
+    const buyable = items.filter(item => !state.owned.includes(item.id) && (!item.unlock || item.unlock === "shop"));
     const owned = items.filter(item => state.owned.includes(item.id));
     const rows: Row[] = [
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()

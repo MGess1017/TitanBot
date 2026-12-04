@@ -30,7 +30,7 @@ async function handleRewardAndAutocompleteInteraction(interaction) {
                 const claim = (0, xpCrates_1.claimXpCrate)(user);
                 if (!claim.ok)
                     return claim;
-                (0, engagement_1.awardEngagementXp)(interaction.guild, interaction.user.id, claim.reward.xp);
+                (0, engagement_1.awardEngagementXp)(interaction.guild, interaction.user.id, claim.reward.xp, 0, false);
                 (0, utils_1.savePoints)();
                 return claim;
             });

@@ -27,6 +27,7 @@ const audit_1 = require("../core/audit");
 const roles_1 = require("./roles");
 const paths_1 = require("../core/paths");
 const voiceSessionStore_1 = require("../../runtime/voiceSessionStore");
+const playerProgression_1 = require("../../game/playerProgression");
 exports.VOICE_XP_SESSIONS = new Map();
 const VOICE_SESSION_FILE = node_path_1.default.resolve(paths_1.BOT_SRC_DIR, "..", "src", "data", "voice-sessions.json");
 let voiceSessionsSeeded = false;
@@ -42,10 +43,13 @@ function saveVoiceXpSessions(now = Date.now()) {
         doubleXpNotified: Boolean(session.doubleXpNotified)
     })));
 }
-function awardEngagementXp(guild, userId, xpDelta, voiceMinutesDelta = 0) {
+function awardEngagementXp(guild, userId, xpDelta, voiceMinutesDelta = 0, qualifyForCosmetics = true) {
     const user = (0, utils_1.ensureUser)(userId);
-    if (voiceMinutesDelta > 0)
-        user.voiceMinutes += voiceMinutesDelta;
+    if (qualifyForCosmetics) {
+        if (voiceMinutesDelta > 0)
+            user.voiceMinutes += voiceMinutesDelta;
+        (0, playerProgression_1.recordEngagementProgress)(user.progression, xpDelta, voiceMinutesDelta);
+    }
     const previousXp = user.xp;
     const totalXp = (0, utils_1.addXP)(userId, xpDelta);
     if (guild && (0, roles_1.getEffectiveXpRoleEntries)().some(entry => previousXp < entry.xp && totalXp >= entry.xp)) {
