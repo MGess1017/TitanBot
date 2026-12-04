@@ -60,6 +60,8 @@ import { handleRaidInteraction } from "./bot/interactions/raids";
 import { handleChatInputCommand } from "./bot/interactions/commands";
 import { refreshTicketPanelsForGuild } from "./bot/tickets/opsPanel";
 import { trackTicketReply } from "./bot/tickets/experience";
+import { startIgnGamesNews, stopIgnGamesNews } from "./bot/core/ignGamesNews";
+import { setupTarkovNews, stopTarkovNewsPollers } from "./bot/core/tarkovNews";
 
 // Entry point: wires Discord events, timers, and startup. Feature code lives in src/bot/ (see README "Project layout").
 let shuttingDown = false;
@@ -69,6 +71,8 @@ async function shutdown(reason: string, exitCode: number): Promise<void> {
     shuttingDown = true;
     stopStaffEmbedScheduler();
     stopLfgSchedulers();
+    stopIgnGamesNews();
+    stopTarkovNewsPollers();
     const deadline = setTimeout(() => {
         console.error("[shutdown] Persistence flush timed out; pending saves may not be durable.");
         releaseInstanceLock();
@@ -107,6 +111,7 @@ client.once("clientReady", () => runAsyncWithBoundary("clientReady", async () =>
     runAsyncWithBoundary("xpCratePanelInit", ensureXpCratePanel);
     runAsyncWithBoundary("checkpointCardPanelInit", ensureCheckpointCardPanel);
     runAsyncWithBoundary("whatsNewPost", postWhatsNewIfNeeded);
+    startIgnGamesNews();
     console.log(`[startup] ${buildStartupSummary(client.guilds.cache.size, Math.floor(process.uptime()), process.memoryUsage())}`);
     appendAuditEvent("startup", {
         userTag: client.user?.tag,
@@ -119,6 +124,7 @@ client.once("clientReady", () => runAsyncWithBoundary("clientReady", async () =>
     if (DISCORD_GUILD_ID) {
         const guild = await client.guilds.fetch(DISCORD_GUILD_ID).catch(() => null);
         if (guild) {
+            runAsyncWithBoundary("tarkovNewsSetup", () => setupTarkovNews(guild));
             await ensureStaffEmbedSchedulerForGuild(guild);
             await guild.commands.set(slashCommands);
             console.log(`Registered slash commands for guild ${guild.id}`);
@@ -154,6 +160,7 @@ client.once("clientReady", () => runAsyncWithBoundary("clientReady", async () =>
 
     if (client.guilds.cache.size > 0) {
         for (const guild of client.guilds.cache.values()) {
+            runAsyncWithBoundary("tarkovNewsSetup", () => setupTarkovNews(guild));
             await ensureStaffEmbedSchedulerForGuild(guild);
             await guild.commands.set(slashCommands).catch(() => undefined);
             purgeLegacyImportedTicketRecords(guild.id);

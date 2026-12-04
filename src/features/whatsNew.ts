@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-027",
-    title: "FNTCORD — Patch 027: Restricted Staff Operations",
-    intro: "Staff Workspace access is now governed by a dedicated four-member authorization allowlist.",
+    id: "fnt-patch-029",
+    title: "FNTCORD — Patch 029: Tarkov Intel Channels",
+    intro: "Three dedicated channels now organize Tarkov announcements, patch reports and studio-director updates.",
     sections: [
         {
-            name: "01 • Explicit Workspace Authorization",
+            name: "01 • Organized Tarkov Intel",
             lines: [
-                "Only the four configured leadership members can open the Staff Workspace or its Staff Desk controls.",
-                "Discord Administrator permission and legacy staff roles no longer bypass this workspace allowlist."
+                "Startup creates or reuses #tarkov-news, #tarkov-patches and #nikita-updates under the configured category.",
+                "Official TarkovWiki announcement cards are separated into news and patch channels; the first poll posts only one current story per stream."
             ]
         },
         {
-            name: "02 • Owner Safeguards Preserved",
+            name: "02 • Custom Field Reports",
             lines: [
-                "Owner-only controls, restart confirmations and existing ticket-handler permissions remain independently protected.",
-                "Unauthorized workspace attempts are rejected at the interaction boundary before any staff data is shown."
+                "Each channel has its own field-report design and randomized embed accent color; posts include a direct source link and no member pings.",
+                "Nikita's public X timeline uses the official X API v2 and requires X_API_BEARER_TOKEN in the deployment environment."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 027 • Restricted Staff Operations"
+    footer: "FNTCORD • Patch 029 • Tarkov Intel Channels"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

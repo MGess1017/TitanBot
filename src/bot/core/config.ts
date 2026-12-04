@@ -8,6 +8,9 @@ import { BOT_SRC_DIR } from "./paths";
 export const CHECKPOINT_CARD_CHANNEL_ID = process.env.CHECKPOINT_CARD_CHANNEL_ID || "1567414626273202286";
 
 export const WHATS_NEW_CHANNEL_ID = process.env.WHATS_NEW_CHANNEL_ID || "1554331042293485649";
+export const IGN_GAMES_NEWS_CHANNEL_ID = process.env.IGN_GAMES_NEWS_CHANNEL_ID || "1578535522488549550";
+export const TARKOV_NEWS_CATEGORY_ID = process.env.TARKOV_NEWS_CATEGORY_ID || "1523417152441421888";
+export const X_API_BEARER_TOKEN = process.env.X_API_BEARER_TOKEN || "";
 
 export const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || "";
 export const ACTIVITY_CHANNEL_ID = process.env.DISCORD_ACTIVITY_CHANNEL_ID || "";
@@ -103,6 +106,8 @@ export const BOT_SETTINGS_FILE = path.resolve(BOT_SRC_DIR, "../src/data/bot-sett
 export const KNOWLEDGE_BASE_FILE = path.resolve(BOT_SRC_DIR, "../src/data/knowledge-base.json");
 export const ANTI_RAID_INCIDENT_FILE = path.resolve(BOT_SRC_DIR, "../src/data/anti-raid-incidents.json");
 export const WHATS_NEW_FILE = path.resolve(BOT_SRC_DIR, "../src/data/whats-new.json");
+export const IGN_GAMES_NEWS_CURSOR_FILE = path.resolve(BOT_SRC_DIR, "../src/data/ign-games-news-cursor.json");
+export const TARKOV_NEWS_CURSOR_FILE = path.resolve(BOT_SRC_DIR, "../src/data/tarkov-news-cursors.json");
 export const TICKET_EXPORT_WEBHOOK_URL = process.env.TICKET_EXPORT_WEBHOOK_URL || "";
 export const SUPPORT_REVIEW_FILE = path.resolve(BOT_SRC_DIR, "../src/data/support-reviews.json");
 export const ARMY_ICON_URL = "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1fa96.png";
