@@ -62,6 +62,8 @@ import { refreshTicketPanelsForGuild } from "./bot/tickets/opsPanel";
 import { trackTicketReply } from "./bot/tickets/experience";
 import { startIgnGamesNews, stopIgnGamesNews } from "./bot/core/ignGamesNews";
 import { setupTarkovNews, stopTarkovNewsPollers } from "./bot/core/tarkovNews";
+import { ensureClanPanelForGuild, handleClanInteraction } from "./bot/panels/clans";
+import { syncClanChannelAccess } from "./bot/core/clans";
 
 // Entry point: wires Discord events, timers, and startup. Feature code lives in src/bot/ (see README "Project layout").
 let shuttingDown = false;
@@ -125,6 +127,7 @@ client.once("clientReady", () => runAsyncWithBoundary("clientReady", async () =>
         const guild = await client.guilds.fetch(DISCORD_GUILD_ID).catch(() => null);
         if (guild) {
             runAsyncWithBoundary("tarkovNewsSetup", () => setupTarkovNews(guild));
+            runAsyncWithBoundary("clanPanelInit", () => ensureClanPanelForGuild(guild));
             await ensureStaffEmbedSchedulerForGuild(guild);
             await guild.commands.set(slashCommands);
             console.log(`Registered slash commands for guild ${guild.id}`);
@@ -161,6 +164,7 @@ client.once("clientReady", () => runAsyncWithBoundary("clientReady", async () =>
     if (client.guilds.cache.size > 0) {
         for (const guild of client.guilds.cache.values()) {
             runAsyncWithBoundary("tarkovNewsSetup", () => setupTarkovNews(guild));
+            runAsyncWithBoundary("clanPanelInit", () => ensureClanPanelForGuild(guild));
             await ensureStaffEmbedSchedulerForGuild(guild);
             await guild.commands.set(slashCommands).catch(() => undefined);
             purgeLegacyImportedTicketRecords(guild.id);
@@ -313,6 +317,9 @@ setInterval(() => {
 setInterval(() => {
     runAsyncWithBoundary("healthWatchdogInterval", () => runHealthWatchdog("interval_10m"));
     runAsyncWithBoundary("staffHealthMonitor", () => runStaffHealthMonitor("interval_10m"));
+    for (const guild of client.guilds.cache.values()) {
+        runAsyncWithBoundary(`clanAccessSync:${guild.id}`, () => syncClanChannelAccess(guild));
+    }
     antiRaidDetector.prune(Date.now());
 }, HEALTH_WATCHDOG_INTERVAL_MS).unref();
 
@@ -358,6 +365,7 @@ process.on("beforeExit", () => {
 
 client.on("interactionCreate", interaction => runAsyncWithBoundary("interactionCreate", async () => {
     if (shuttingDown) return;
+    if (await handleClanInteraction(interaction)) return;
     if (await handleOwnerInteraction(interaction)) return;
     if (await handleStoreInteraction(interaction)) return;
     if (await handleStaffEmbedInteraction(interaction)) return;

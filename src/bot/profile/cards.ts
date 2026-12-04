@@ -9,6 +9,7 @@ import { getThemeColor } from "../../features/profileHub";
 import { buildHubDashboard, INQUIRY_IDS, withHubNavigation } from "../../features/inquiryPanel";
 import { CHECKPOINT_SECTION_IDS, isSectionComplete } from "../../game/checkpointRating";
 import { getCosmetic } from "../../game/cosmetics";
+import { getClanBadgeForUser } from "../core/clans";
 
 export function buildDashboardPayload(user: User, guild: Guild | null) {
     const state = ensureUser(user.id);
@@ -63,12 +64,14 @@ export function buildXpProfilePayload(user: User, guild: Guild | null): string {
     const next = roles.find(role => role.xp > state.xp);
     const nextCrateAt = state.latestXpCrate ? state.latestXpCrate.claimedAt + XP_CRATE_COOLDOWN_MS : 0;
     const crate = state.latestXpCrate;
+    const clan = guild ? getClanBadgeForUser(guild.id, user.id) : null;
     const embed = new EmbedBuilder()
         .setColor(0x9b59b6)
         .setTitle("FNTCORD | XP Card")
         .setDescription(`Level **${snapshot.level}** | **${state.xp.toLocaleString("en-US")} XP** | Voice **${snapshot.stats[0].value}**`)
         .setImage("attachment://xp-profile.png")
         .addFields(
+            { name: "Clan Insignia", value: clan ? `${clan.emoji} **${clan.name} [${clan.tag}]**` : "No active clan", inline: false },
             { name: "Rank", value: `${current?.name || "Unranked"}\n${next ? `${Math.max(0, next.xp - state.xp).toLocaleString("en-US")} XP to ${next.name}` : "Highest configured rank"}`, inline: true },
             { name: "Daily Crate", value: `${crate ? `Latest: ${crate.crateId} (+${crate.xp.toLocaleString("en-US")} XP)\n` : "No crate claimed yet.\n"}${nextCrateAt > Date.now() ? `Next: <t:${Math.floor(nextCrateAt / 1000)}:R>` : "Ready to claim"}`, inline: true }
         )
@@ -90,6 +93,7 @@ export async function progressionCardAttachment(kind: ProgressionCardKind, user:
     const configuredBackground = preferences.background !== "automatic"
         ? preferences.background
         : background?.asset === "checkpoint" ? "checkpoint" : "radio";
+    const clan = kind === "xp" && guild ? getClanBadgeForUser(guild.id, user.id) : null;
     return new AttachmentBuilder(await renderProgressionCard({
         ...snapshot,
         stats: preferences.highlights === "none" ? [] : preferences.highlights === "primary" ? snapshot.stats.slice(0, 1) : snapshot.stats,
@@ -103,7 +107,8 @@ export async function progressionCardAttachment(kind: ProgressionCardKind, user:
             borderId: border?.id,
             effectId: state.cosmetics.loadout.effect,
             decoration: getCosmetic(state.cosmetics.loadout.decoration)?.emoji || null,
-            cardId: state.cosmetics.loadout.card
+            cardId: state.cosmetics.loadout.card,
+            ...(clan ? { clan } : {})
         }
     }), {
         name: `${kind}-profile.png`

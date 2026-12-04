@@ -52,6 +52,7 @@ type GuildModerationState = {
         xpCrate?: string | null;
         checkpointCard?: string | null;
         lfg?: string | null;
+        clanPanel?: string | null;
     };
 };
 

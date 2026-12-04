@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-030",
-    title: "FNTCORD — Patch 030: Source Artwork",
-    intro: "News dispatches now use actual artwork from IGN, linked Tarkov articles and X media.",
+    id: "fnt-patch-031",
+    title: "FNTCORD — Patch 031: Clan Nexus",
+    intro: "The million-XP society is live with private access, unlimited clans and permanent XP-card insignias.",
     sections: [
         {
-            name: "01 • Original Source Media",
+            name: "01 • Private Clan Nexus",
             lines: [
-                "IGN posts prefer feed and article artwork, with page Open Graph images used when the RSS entry has no image.",
-                "Tarkov news and patch reports resolve the actual linked article image before posting."
+                "Members who reach 1,000,000 server XP automatically receive access to the private Clan Nexus channel.",
+                "The nexus supports clan creation, open or invite-only recruitment, an unlimited roster and paginated management."
             ]
         },
         {
-            name: "02 • Native X Attachments",
+            name: "02 • Leadership & Identity",
             lines: [
-                "Nikita updates display X-provided photos or video previews alongside the original post link.",
-                "Source artwork retains the existing source-specific layout, randomized accents and no-ping delivery."
+                "Leaders can appoint officers, invite/remove members, transfer leadership, customize identity/lore/policy and disband the clan.",
+                "Clan badges are rendered permanently on XP player cards; only leadership can hide or restore an individual member badge."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 030 • Source Artwork"
+    footer: "FNTCORD • Patch 031 • Clan Nexus"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

@@ -15,6 +15,8 @@ import { enqueueXpRoleSync, getEffectiveXpRoleEntries, notifyXpThresholdUnlock }
 import { BOT_SRC_DIR } from "../core/paths";
 import { readVoiceSessions, restoreVoiceSession, saveVoiceSessions } from "../../runtime/voiceSessionStore";
 import { recordEngagementProgress } from "../../game/playerProgression";
+import { syncClanAccessForMember } from "../core/clans";
+import { CLAN_XP_REQUIREMENT } from "../../features/clans";
 
 type VoiceXpSession = VoiceXpAccrualState & {
     guild: Guild;
@@ -53,6 +55,9 @@ export function awardEngagementXp(
     }
     const previousXp = user.xp;
     const totalXp = addXP(userId, xpDelta);
+    if (guild && previousXp < CLAN_XP_REQUIREMENT && totalXp >= CLAN_XP_REQUIREMENT) {
+        runAsyncWithBoundary("clanChannelUnlock", () => syncClanAccessForMember(guild, userId));
+    }
     if (guild && getEffectiveXpRoleEntries().some(entry => previousXp < entry.xp && totalXp >= entry.xp)) {
         enqueueXpRoleSync(guild, userId, totalXp);
         runAsyncWithBoundary("xpRoleThresholdNotification", () => notifyXpThresholdUnlock(guild, userId, previousXp, totalXp));
