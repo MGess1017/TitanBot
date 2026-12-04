@@ -10,26 +10,26 @@ const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
 exports.WHATS_NEW_COLOR = 0x9b59b6;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-024",
-    title: "FNTCORD — Patch 024: Leadership Command Center",
-    intro: "The Command Hub now includes community leaderboards, live XP-role tools and a much stronger staff leadership workspace.",
+    id: "fnt-patch-025",
+    title: "FNTCORD — Patch 025: The Architect's Crown",
+    intro: "The TitanBot architect now carries a one-of-one mythic identity badge created exclusively for the server owner.",
     sections: [
         {
-            name: "01 • Expanded Command Hub",
+            name: "01 • One-of-One Identity",
             lines: [
-                "Members can open community leaderboards, the complete 53-role XP directory and their 22-milestone cosmetic vault directly from the hub.",
-                "Every destination remains private and keeps its existing profile, ranking and customization controls."
+                "FNT Architect's Crown uses an exclusive black, violet and gold identity reserved for Discord user 402639384756879360.",
+                "The mythic badge is automatically granted and prioritized first in the owner's profile showcase."
             ]
         },
         {
-            name: "02 • Leadership Operations",
+            name: "02 • Permanently Exclusive",
             lines: [
-                "Authorized staff now get live community statistics, support and safety totals, leaderboards, XP-role inspection and panel repair.",
-                "Authorized owners can force-sync all XP roles; bot restart remains owner-only and confirmation protected."
+                "The crown cannot be purchased, achieved, traded or granted through any normal cosmetic reward path.",
+                "No other account receives the badge or its owner-only unlock metadata."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 024 • Leadership Command Center"
+    footer: "FNTCORD • Patch 025 • The Architect's Crown"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     return new discord_js_1.EmbedBuilder()

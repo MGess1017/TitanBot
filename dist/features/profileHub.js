@@ -36,7 +36,7 @@ function getThemeColor(state) {
     return (0, cosmetics_1.getCosmetic)(state.themeId)?.color ?? 0x9b59b6;
 }
 function formatShowcase(state) {
-    const badges = state.badgeIds.map(id => (0, cosmetics_1.getCosmetic)(id)).filter(Boolean).map(item => `${item.emoji} ${item.name}`);
+    const badges = state.badgeIds.map(id => (0, cosmetics_1.getCosmetic)(id)).filter(Boolean).map(item => `${item.id === "badge_fnt_architect_crown" ? "✦ " : ""}${item.emoji} ${item.name}${item.id === "badge_fnt_architect_crown" ? " ✦" : ""}`);
     return badges.length ? badges.join("  •  ") : "No badges showcased";
 }
 function header(snapshot, page) {

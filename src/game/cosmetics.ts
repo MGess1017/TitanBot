@@ -7,7 +7,7 @@ export type CosmeticKind =
 export type CosmeticRarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
 export type CosmeticUnlockSource =
     | "starter" | "shop" | "achievement" | "event" | "seasonal" | "community"
-    | "server" | "premium" | "staff" | "prestige" | "engagement";
+    | "server" | "premium" | "staff" | "prestige" | "engagement" | "owner";
 
 export type CosmeticItem = {
     id: string;
@@ -30,6 +30,7 @@ export type CosmeticItem = {
 
 export const DEFAULT_THEME_ID = "theme_fnt_purple";
 export const DEFAULT_CARD_ID = "card_fnt_classic";
+export const BOT_OWNER_BADGE_ID = "badge_fnt_architect_crown";
 export const MAX_SHOWCASE_BADGES = 3;
 export const MAX_LOADOUT_EMOJIS = 5;
 
@@ -41,6 +42,7 @@ export const COSMETICS: CosmeticItem[] = [
     { id: "theme_fnt_toxic", kind: "theme", name: "FNT Toxic Zone", price: 800, color: 0x22c55e, description: "Radiation-green FNT hazard." },
     { id: "theme_fnt_crimson", kind: "theme", name: "FNT Crimson Protocol", price: 900, color: 0xdc2626, description: "Blood-red FNT alert." },
     { id: "theme_fnt_gold", kind: "theme", name: "FNT Gold Reserve", price: 2500, color: 0xf5b82e, description: "Prestige gold FNT finish." },
+    { id: BOT_OWNER_BADGE_ID, kind: "badge", name: "FNT Architect's Crown", price: 0, emoji: "👁️‍🗨️", color: 0xf5b82e, gradient: [0x000000, 0x7c3aed], rarity: "mythic", unlock: "owner", animated: true, tags: ["owner", "founder", "architect"], description: "The one-of-one crown of the TitanBot architect. Never purchasable, transferable, or earnable." },
 
     { id: "title_night_raider", kind: "title", name: "Night Raider", price: 150, text: "Night Raider", description: "For operators who live after dark." },
     { id: "title_extract_artist", kind: "title", name: "Extraction Artist", price: 250, text: "Extraction Artist", description: "Always finds the way out." },

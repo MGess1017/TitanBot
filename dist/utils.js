@@ -68,6 +68,7 @@ const achievements_1 = require("./game/achievements");
 const xpCrates_1 = require("./game/xpCrates");
 const checkpointRating_1 = require("./game/checkpointRating");
 const cosmetics_1 = require("./game/cosmetics");
+const config_1 = require("./bot/core/config");
 const profileIdentity_1 = require("./game/profileIdentity");
 const playerProgression_1 = require("./game/playerProgression");
 const universalInventory_1 = require("./game/universalInventory");
@@ -516,6 +517,15 @@ function ensureUser(userId) {
     if (!user.cosmetics || !validatedCosmetics.has(user.cosmetics)) {
         user.cosmetics = (0, cosmetics_1.normalizeCosmeticState)(user.cosmetics);
         validatedCosmetics.add(user.cosmetics);
+    }
+    if (userId === config_1.BOT_OWNER_USER_ID && !user.cosmetics.owned.includes(cosmetics_1.BOT_OWNER_BADGE_ID)) {
+        user.cosmetics.owned.push(cosmetics_1.BOT_OWNER_BADGE_ID);
+        user.cosmetics.badgeIds = [cosmetics_1.BOT_OWNER_BADGE_ID, ...user.cosmetics.badgeIds.filter(id => id !== cosmetics_1.BOT_OWNER_BADGE_ID)].slice(0, 3);
+        savePoints();
+    }
+    else if (userId === config_1.BOT_OWNER_USER_ID && user.cosmetics.badgeIds[0] !== cosmetics_1.BOT_OWNER_BADGE_ID) {
+        user.cosmetics.badgeIds = [cosmetics_1.BOT_OWNER_BADGE_ID, ...user.cosmetics.badgeIds.filter(id => id !== cosmetics_1.BOT_OWNER_BADGE_ID)].slice(0, 3);
+        savePoints();
     }
     if (!user.identity || !validatedIdentity.has(user.identity)) {
         user.identity = (0, profileIdentity_1.normalizePlayerIdentity)(user.identity);

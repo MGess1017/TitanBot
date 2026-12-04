@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ENGAGEMENT_COSMETIC_MILESTONES = exports.COSMETICS = exports.MAX_LOADOUT_EMOJIS = exports.MAX_SHOWCASE_BADGES = exports.DEFAULT_CARD_ID = exports.DEFAULT_THEME_ID = void 0;
+exports.ENGAGEMENT_COSMETIC_MILESTONES = exports.COSMETICS = exports.MAX_LOADOUT_EMOJIS = exports.MAX_SHOWCASE_BADGES = exports.BOT_OWNER_BADGE_ID = exports.DEFAULT_CARD_ID = exports.DEFAULT_THEME_ID = void 0;
 exports.grantEngagementCosmetics = grantEngagementCosmetics;
 exports.getNextEngagementCosmeticMilestone = getNextEngagementCosmeticMilestone;
 exports.getCosmetic = getCosmetic;
@@ -17,6 +17,7 @@ exports.toggleFavoriteCosmetic = toggleFavoriteCosmetic;
 const hubPreferences_1 = require("./hubPreferences");
 exports.DEFAULT_THEME_ID = "theme_fnt_purple";
 exports.DEFAULT_CARD_ID = "card_fnt_classic";
+exports.BOT_OWNER_BADGE_ID = "badge_fnt_architect_crown";
 exports.MAX_SHOWCASE_BADGES = 3;
 exports.MAX_LOADOUT_EMOJIS = 5;
 exports.COSMETICS = [
@@ -27,6 +28,7 @@ exports.COSMETICS = [
     { id: "theme_fnt_toxic", kind: "theme", name: "FNT Toxic Zone", price: 800, color: 0x22c55e, description: "Radiation-green FNT hazard." },
     { id: "theme_fnt_crimson", kind: "theme", name: "FNT Crimson Protocol", price: 900, color: 0xdc2626, description: "Blood-red FNT alert." },
     { id: "theme_fnt_gold", kind: "theme", name: "FNT Gold Reserve", price: 2500, color: 0xf5b82e, description: "Prestige gold FNT finish." },
+    { id: exports.BOT_OWNER_BADGE_ID, kind: "badge", name: "FNT Architect's Crown", price: 0, emoji: "👁️‍🗨️", color: 0xf5b82e, gradient: [0x000000, 0x7c3aed], rarity: "mythic", unlock: "owner", animated: true, tags: ["owner", "founder", "architect"], description: "The one-of-one crown of the TitanBot architect. Never purchasable, transferable, or earnable." },
     { id: "title_night_raider", kind: "title", name: "Night Raider", price: 150, text: "Night Raider", description: "For operators who live after dark." },
     { id: "title_extract_artist", kind: "title", name: "Extraction Artist", price: 250, text: "Extraction Artist", description: "Always finds the way out." },
     { id: "title_loot_goblin", kind: "title", name: "Loot Goblin", price: 300, text: "Loot Goblin", description: "If it's not bolted down..." },

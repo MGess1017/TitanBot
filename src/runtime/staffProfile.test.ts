@@ -15,8 +15,8 @@ import {
 } from "../features/staffHub";
 import { buildProfileComponents, buildProfileEmbed, buildShopPayload, PROFILE_IDS, type ProfileSnapshot } from "../features/profileHub";
 import {
-    COSMETICS, defaultCosmeticState, DEFAULT_THEME_ID, ENGAGEMENT_COSMETIC_MILESTONES, equipCosmetic,
-    getNextEngagementCosmeticMilestone, grantEngagementCosmetics, MAX_SHOWCASE_BADGES, normalizeCosmeticState,
+    BOT_OWNER_BADGE_ID, COSMETICS, defaultCosmeticState, DEFAULT_THEME_ID, ENGAGEMENT_COSMETIC_MILESTONES, equipCosmetic,
+    getCosmetic, getNextEngagementCosmeticMilestone, grantEngagementCosmetics, MAX_SHOWCASE_BADGES, normalizeCosmeticState,
     normalizeProfilePreferences, purchaseCosmetic, grantCosmetic
 } from "../game/cosmetics";
 import {
@@ -247,6 +247,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.ok(grantCosmetic(state, lockedEmoji.id));
     assert.ok(equipCosmetic(state, lockedEmoji.id).ok, "granted emoji can enter a loadout");
     assert.ok(state.emojiIds.includes(lockedEmoji.id));
+    const ownerBadge = getCosmetic(BOT_OWNER_BADGE_ID);
+    assert.ok(ownerBadge && ownerBadge.unlock === "owner" && ownerBadge.rarity === "mythic");
+    assert.equal(purchaseCosmetic(state, rich, BOT_OWNER_BADGE_ID, 1).reason, "locked", "owner badge cannot be bought");
     assert.ok(COSMETICS.some(item => item.kind === "card"));
     assert.ok(COSMETICS.some(item => item.kind === "effect" && item.animated));
     const engagementCosmetics = COSMETICS.filter(item => item.unlock === "engagement");

@@ -9,9 +9,10 @@ import {
 import { isXpCrateReward, type XpCrateReward } from "./game/xpCrates";
 import { normalizeCheckpointProfile, type CheckpointProfile } from "./game/checkpointRating";
 import {
-    defaultCosmeticState, defaultProfilePreferences, getCosmetic, grantEngagementCosmetics, normalizeCosmeticState, normalizeProfilePreferences,
+    BOT_OWNER_BADGE_ID, defaultCosmeticState, defaultProfilePreferences, getCosmetic, grantEngagementCosmetics, normalizeCosmeticState, normalizeProfilePreferences,
     type CosmeticState, type ProfilePreferences
 } from "./game/cosmetics";
+import { BOT_OWNER_USER_ID } from "./bot/core/config";
 import {
     defaultPlayerIdentity, normalizePlayerIdentity, type PlayerIdentityState
 } from "./game/profileIdentity";
@@ -617,6 +618,14 @@ export function ensureUser(userId: string): UserState {
     if (!user.cosmetics || !validatedCosmetics.has(user.cosmetics)) {
         user.cosmetics = normalizeCosmeticState(user.cosmetics);
         validatedCosmetics.add(user.cosmetics);
+    }
+    if (userId === BOT_OWNER_USER_ID && !user.cosmetics.owned.includes(BOT_OWNER_BADGE_ID)) {
+        user.cosmetics.owned.push(BOT_OWNER_BADGE_ID);
+        user.cosmetics.badgeIds = [BOT_OWNER_BADGE_ID, ...user.cosmetics.badgeIds.filter(id => id !== BOT_OWNER_BADGE_ID)].slice(0, 3);
+        savePoints();
+    } else if (userId === BOT_OWNER_USER_ID && user.cosmetics.badgeIds[0] !== BOT_OWNER_BADGE_ID) {
+        user.cosmetics.badgeIds = [BOT_OWNER_BADGE_ID, ...user.cosmetics.badgeIds.filter(id => id !== BOT_OWNER_BADGE_ID)].slice(0, 3);
+        savePoints();
     }
     if (!user.identity || !validatedIdentity.has(user.identity)) {
         user.identity = normalizePlayerIdentity(user.identity);

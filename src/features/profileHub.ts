@@ -102,7 +102,8 @@ export function getThemeColor(state: CosmeticState): number {
 }
 
 export function formatShowcase(state: CosmeticState): string {
-    const badges = state.badgeIds.map(id => getCosmetic(id)).filter(Boolean).map(item => `${item!.emoji} ${item!.name}`);
+    const badges = state.badgeIds.map(id => getCosmetic(id)).filter(Boolean).map(item =>
+        `${item!.id === "badge_fnt_architect_crown" ? "✦ " : ""}${item!.emoji} ${item!.name}${item!.id === "badge_fnt_architect_crown" ? " ✦" : ""}`);
     return badges.length ? badges.join("  •  ") : "No badges showcased";
 }
 
