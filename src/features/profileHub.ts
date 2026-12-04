@@ -5,7 +5,7 @@ import {
 } from "discord.js";
 import {
     COSMETICS, ENGAGEMENT_COSMETIC_MILESTONES, getCosmetic, getCosmeticPrice, getNextEngagementCosmeticMilestone, MAX_SHOWCASE_BADGES,
-    type CosmeticKind, type CosmeticState, type ProfilePreferences
+    type CosmeticItem, type CosmeticKind, type CosmeticState, type ProfilePreferences
 } from "../game/cosmetics";
 import {
     MAX_PROFILE_BIO_LENGTH, type PlayerIdentityState
@@ -401,15 +401,24 @@ export function buildShopPayload(state: CosmeticState, fnTokens: number, kind: C
         rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
             .setCustomId(`${PROFILE_IDS.buy}:${kind}`).setPlaceholder("Buy a cosmetic")
             .addOptions(buyable.map(item => ({
-                label: `${item.name} — ${getCosmeticPrice(item, multiplier).toLocaleString()}`.slice(0, 100),
-                value: item.id, description: item.description.slice(0, 100), ...(item.emoji ? { emoji: item.emoji } : {})
+                label: `${item.emoji ? `${item.emoji} ` : ""}${item.name} — ${getCosmeticPrice(item, multiplier).toLocaleString()}`.slice(0, 100),
+                value: item.id, description: item.description.slice(0, 100)
             })))).toJSON());
     }
     if (owned.length) {
-        rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
-            .setCustomId(`${PROFILE_IDS.equip}:${kind}`)
-            .setPlaceholder(kind === "badge" ? "Add/remove a showcased badge" : kind === "title" ? "Equip or remove a title" : "Equip a theme")
-            .addOptions(owned.map(item => ({ label: item.name, value: item.id, ...(item.emoji ? { emoji: item.emoji } : {}) })))).toJSON());
+        const ownedPages: CosmeticItem[][] = [];
+        for (let index = 0; index < owned.length; index += 25) ownedPages.push(owned.slice(index, index + 25));
+        for (const [page, items] of ownedPages.slice(0, 2).entries()) {
+            rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
+                .setCustomId(`${PROFILE_IDS.equip}:${kind}:${page}`)
+                .setPlaceholder(kind === "badge"
+                    ? `Showcase badge page ${page + 1}/${ownedPages.length}`
+                    : kind === "title" ? "Equip or remove a title" : "Equip a theme")
+                .addOptions(items.map(item => ({
+                    label: `${item.emoji ? `${item.emoji} ` : ""}${item.name}`.slice(0, 100),
+                    value: item.id
+                })))).toJSON());
+        }
     }
     return { embeds: [embed.toJSON()], components: rows };
 }

@@ -53,6 +53,7 @@ type GuildModerationState = {
         checkpointCard?: string | null;
         lfg?: string | null;
         clanPanel?: string | null;
+        promotionPanel?: string | null;
     };
 };
 

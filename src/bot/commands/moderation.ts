@@ -6,6 +6,7 @@ import { sendModLog } from "../moderation/store";
 import { requireAdministrator } from "../core/guards";
 import { authorizeModerationAction, executeModerationQuotaAction } from "../moderation/quotas";
 import { type CommandHandlerMap, moderationCommandHandlers } from "./registry";
+import { recordFnCreditAction } from "../core/fnCredit";
 
 /** Moderation commands. */
 export const moderationSlashCommands: CommandHandlerMap = {
@@ -52,6 +53,7 @@ export const moderationSlashCommands: CommandHandlerMap = {
             { name: "Duration", value: "5m", inline: true },
             { name: "Reason", value: "Timeout by administrator action" }
         ]);
+        recordFnCreditAction(interaction.guildId!, target.id, interaction.user.id, "timeout", "Timeout by administrator action (5m)");
         return `${target.username} has been timed out for 5 minutes.`;
     },
     kick: async interaction => {
@@ -73,6 +75,9 @@ export const moderationSlashCommands: CommandHandlerMap = {
             { name: "Target", value: `<@${target.id}>`, inline: true },
             { name: "Reason", value: "Kick by administrator action" }
         ]);
+        if (result.ok || result.discordSucceeded) {
+            recordFnCreditAction(interaction.guildId!, target.id, interaction.user.id, "kick", "Kick by administrator action");
+        }
         return result.ok ? `${target.username} has been kicked.` : result.message!;
     },
     ban: async interaction => {
@@ -94,6 +99,9 @@ export const moderationSlashCommands: CommandHandlerMap = {
             { name: "Target", value: `<@${target.id}>`, inline: true },
             { name: "Reason", value: "Ban by administrator action" }
         ]);
+        if (result.ok || result.discordSucceeded) {
+            recordFnCreditAction(interaction.guildId!, target.id, interaction.user.id, "ban", "Ban by administrator action");
+        }
         return result.ok ? `${target.username} has been banned.` : result.message!;
     },
     unban: async interaction => {
@@ -118,6 +126,7 @@ export const moderationSlashCommands: CommandHandlerMap = {
             { name: "Target", value: `<@${userId}> (${userId})`, inline: true },
             { name: "Reason", value: reason }
         ]);
+        recordFnCreditAction(interaction.guildId!, userId, interaction.user.id, "unban", reason);
         return `User ${userId} has been unbanned.`;
     },
     setmodlog: async interaction => {
@@ -143,7 +152,12 @@ export const moderationSlashCommands: CommandHandlerMap = {
     warn: async interaction => {
         const adminError = requireAdministrator(interaction);
         if (adminError) return adminError;
-        return await moderationCommandHandlers.warn(interaction);
+        const result = await moderationCommandHandlers.warn(interaction);
+        const target = interaction.options.getUser("user", true);
+        if (result.startsWith("⚠️ Warned")) {
+            recordFnCreditAction(interaction.guildId!, target.id, interaction.user.id, "warning", interaction.options.getString("reason", true));
+        }
+        return result;
     },
     warnings: async interaction => {
         const adminError = requireAdministrator(interaction);
@@ -158,7 +172,12 @@ export const moderationSlashCommands: CommandHandlerMap = {
     tempban: async interaction => {
         const adminError = requireAdministrator(interaction);
         if (adminError) return adminError;
-        return await moderationCommandHandlers.tempban(interaction);
+        const result = await moderationCommandHandlers.tempban(interaction);
+        const target = interaction.options.getUser("user", true);
+        if (result.startsWith("⛔")) {
+            recordFnCreditAction(interaction.guildId!, target.id, interaction.user.id, "tempban", `Tempban ${interaction.options.getString("duration", true)}: ${interaction.options.getString("reason") || "No reason provided"}`);
+        }
+        return result;
     },
     purge: async interaction => {
         const adminError = requireAdministrator(interaction);

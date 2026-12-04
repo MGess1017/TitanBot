@@ -8,26 +8,27 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-031",
-    title: "FNTCORD — Patch 031: Clan Nexus",
-    intro: "The million-XP society is live with private access, unlimited clans and permanent XP-card insignias.",
+    id: "fnt-patch-032",
+    title: "FNTCORD — Patch 032: Promotion Command & FN Credit",
+    intro: "Owner-controlled promotion exams and private member-credit reviews now power consistent rank decisions.",
     sections: [
         {
-            name: "01 • Private Clan Nexus",
+            name: "01 • Five Private Promotion Exams",
             lines: [
-                "Members who reach 1,000,000 server XP automatically receive access to the private Clan Nexus channel.",
-                "The nexus supports clan creation, open or invite-only recruitment, an unlimited roster and paginated management."
+                "The owner-only Promotion channel launches 30-question factual PC/console exams directly to a candidate's DM.",
+                "Five rotating versions require 25/30 to qualify; every answer, score and owner decision is logged."
             ]
         },
         {
-            name: "02 • Leadership & Identity",
+            name: "02 • Review, Ranks & FN Credit",
             lines: [
-                "Leaders can appoint officers, invite/remove members, transfer leadership, customize identity/lore/policy and disband the clan.",
-                "Clan badges are rendered permanently on XP player cards; only leadership can hide or restore an individual member badge."
+                "Owner approval assigns one of Admiral, Shaman, Grunt or Initiate and privately notifies the candidate; denial records a private reason.",
+                "The owner-only /fncredit command shows conduct, reports, actions, activity and support performance as an advisory 1-5 star report.",
+                "Profile badge menus now paginate owned badges and avoid Discord-incompatible emoji metadata."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 031 • Clan Nexus"
+    footer: "FNTCORD • Patch 032 • Promotion Command & FN Credit"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

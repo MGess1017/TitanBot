@@ -64,6 +64,7 @@ import { startIgnGamesNews, stopIgnGamesNews } from "./bot/core/ignGamesNews";
 import { setupTarkovNews, stopTarkovNewsPollers } from "./bot/core/tarkovNews";
 import { ensureClanPanelForGuild, handleClanInteraction } from "./bot/panels/clans";
 import { syncClanChannelAccess } from "./bot/core/clans";
+import { ensurePromotionPanelForGuild, handlePromotionInteraction } from "./bot/panels/promotion";
 
 // Entry point: wires Discord events, timers, and startup. Feature code lives in src/bot/ (see README "Project layout").
 let shuttingDown = false;
@@ -128,6 +129,7 @@ client.once("clientReady", () => runAsyncWithBoundary("clientReady", async () =>
         if (guild) {
             runAsyncWithBoundary("tarkovNewsSetup", () => setupTarkovNews(guild));
             runAsyncWithBoundary("clanPanelInit", () => ensureClanPanelForGuild(guild));
+            runAsyncWithBoundary("promotionPanelInit", () => ensurePromotionPanelForGuild(guild));
             await ensureStaffEmbedSchedulerForGuild(guild);
             await guild.commands.set(slashCommands);
             console.log(`Registered slash commands for guild ${guild.id}`);
@@ -165,6 +167,7 @@ client.once("clientReady", () => runAsyncWithBoundary("clientReady", async () =>
         for (const guild of client.guilds.cache.values()) {
             runAsyncWithBoundary("tarkovNewsSetup", () => setupTarkovNews(guild));
             runAsyncWithBoundary("clanPanelInit", () => ensureClanPanelForGuild(guild));
+            runAsyncWithBoundary("promotionPanelInit", () => ensurePromotionPanelForGuild(guild));
             await ensureStaffEmbedSchedulerForGuild(guild);
             await guild.commands.set(slashCommands).catch(() => undefined);
             purgeLegacyImportedTicketRecords(guild.id);
@@ -365,6 +368,7 @@ process.on("beforeExit", () => {
 
 client.on("interactionCreate", interaction => runAsyncWithBoundary("interactionCreate", async () => {
     if (shuttingDown) return;
+    if (await handlePromotionInteraction(interaction)) return;
     if (await handleClanInteraction(interaction)) return;
     if (await handleOwnerInteraction(interaction)) return;
     if (await handleStoreInteraction(interaction)) return;

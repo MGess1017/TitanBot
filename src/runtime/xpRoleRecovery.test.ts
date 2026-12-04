@@ -69,6 +69,8 @@ async function verifyThresholdRoleApplication(botSource: string): Promise<void> 
         runAsyncWithBoundary: (_context: string, task: () => Promise<unknown>) => { void task().catch(() => undefined); },
         notifyXpThresholdUnlock: async () => undefined,
         scheduleXpLeaderboardUpdate: () => undefined,
+        CLAN_XP_REQUIREMENT: 1_000_000,
+        syncClanAccessForMember: async () => undefined,
         isFeatureEnabled: () => true,
         accrueVoiceXp,
         getCurrentVoiceXpMultiplier: () => 1,

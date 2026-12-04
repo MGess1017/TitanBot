@@ -267,7 +267,7 @@ export async function handleProfileInteraction(interaction: Interaction): Promis
     }
 
     const kindFrom = (customId: string, prefix: string): CosmeticKind | null => {
-        const kind = customId.slice(prefix.length + 1);
+        const kind = customId.slice(prefix.length + 1).split(":")[0];
         return kind === "theme" || kind === "title" || kind === "badge"
             || kind === "background" || kind === "border" || kind === "nameplate"
             || kind === "emoji" || kind === "effect" || kind === "decoration" || kind === "card"

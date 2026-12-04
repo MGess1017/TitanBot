@@ -1,0 +1,433 @@
+import {
+    ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Guild, MessageFlags,
+    ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+    type Interaction, type TextChannel
+} from "discord.js";
+import { client } from "../core/client";
+import {
+    BOT_OWNER_USER_ID, PROMOTION_CATEGORY_ID, PROMOTION_DATA_FILE
+} from "../core/config";
+import { PromotionStore, PROMOTION_RANKS, type PromotionAttempt } from "../../features/promotions";
+import { getPromotionVersion } from "../../features/promotionQuestions";
+import { appendAuditEvent } from "../core/audit";
+import { messageHasTitle } from "../ui/componentsV2";
+import { getGuildPanelMessageId, setGuildPanelMessageId } from "../moderation/store";
+
+export const PROMOTION_PREFIX = "promotion:";
+const PROMOTION_PANEL_TITLE = "FNTCORD | PROMOTION COMMAND";
+const QUESTIONS_PER_PAGE = 4;
+const RANK_COLORS = { Owner: 0xf59e0b, Admiral: 0x3b82f6, Shaman: 0xa855f7, Grunt: 0x22c55e, Initiate: 0x64748b } as const;
+
+let promotionStore: PromotionStore | undefined;
+export function getPromotionStore(): PromotionStore {
+    return promotionStore ??= new PromotionStore(PROMOTION_DATA_FILE);
+}
+
+export async function ensurePromotionPanelForGuild(guild: Guild): Promise<void> {
+    const category = await guild.channels.fetch(PROMOTION_CATEGORY_ID);
+    if (!category || category.type !== ChannelType.GuildCategory) {
+        throw new Error(`Promotion category ${PROMOTION_CATEGORY_ID} is missing or is not a category.`);
+    }
+    const botMember = guild.members.me || await guild.members.fetchMe();
+    let channel = guild.channels.cache.find(candidate =>
+        candidate.type === ChannelType.GuildText && candidate.name === "promotion"
+    );
+    if (!channel) {
+        channel = await guild.channels.create({
+            name: "promotion",
+            type: ChannelType.GuildText,
+            parent: category.id,
+            topic: "Owner-only promotion testing and approval command.",
+            reason: "Create the owner-only promotion command panel."
+        });
+    }
+    if (channel.type !== ChannelType.GuildText || channel.parentId !== category.id) {
+        throw new Error("The Promotion channel is unavailable under its configured category.");
+    }
+    await channel.permissionOverwrites.edit(guild.roles.everyone.id, { ViewChannel: false });
+    await channel.permissionOverwrites.edit(botMember.id, {
+        ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true, ManageMessages: true
+    });
+    await channel.permissionOverwrites.edit(BOT_OWNER_USER_ID, {
+        ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true
+    });
+    for (const overwrite of category.permissionOverwrites.cache.values()) {
+        if (overwrite.type === 0 && overwrite.allow.has(PermissionFlagsBits.ViewChannel)) {
+            await channel.permissionOverwrites.edit(overwrite.id, { ViewChannel: false });
+        }
+    }
+    for (const overwrite of channel.permissionOverwrites.cache.values()) {
+        if (overwrite.type === 0 && overwrite.id !== guild.roles.everyone.id
+            && overwrite.allow.has(PermissionFlagsBits.ViewChannel)) {
+            await channel.permissionOverwrites.edit(overwrite.id, { ViewChannel: false });
+        }
+    }
+    await ensurePromotionRoles(guild);
+    await upsertPromotionPanel(channel);
+}
+
+async function ensurePromotionRoles(guild: Guild): Promise<void> {
+    for (const name of [...PROMOTION_RANKS]) {
+        let role = guild.roles.cache.find(candidate => candidate.name === name);
+        if (!role) {
+            role = await guild.roles.create({
+                name, color: RANK_COLORS[name], hoist: name === "Owner" || name === "Admiral",
+                mentionable: false,
+                permissions: [],
+                reason: "Create a standardized FNT promotion rank."
+            });
+        }
+    }
+    const ownerRole = guild.roles.cache.find(candidate => candidate.name === "Owner");
+    const owner = await guild.members.fetch(BOT_OWNER_USER_ID).catch(() => null);
+    if (ownerRole && owner && !owner.roles.cache.has(ownerRole.id)) {
+        await owner.roles.add(ownerRole, "Assign the configured FNT Owner rank.");
+    }
+}
+
+function launcherPayload(guildId: string) {
+    const pending = getPromotionStore().list(guildId).filter(attempt => attempt.status === "pending").length;
+    return {
+        embeds: [new EmbedBuilder()
+            .setColor(0xf59e0b)
+            .setTitle(PROMOTION_PANEL_TITLE)
+            .setDescription([
+                "## FNT Promotion Command",
+                "Launch a private 30-question factual gaming examination, then approve or deny qualified candidates.",
+                "",
+                "**Passing:** 25/30\n**Versions:** 5 rotating versions\n**Review:** Owner approval required\n**Ranks:** Owner • Admiral • Shaman • Grunt • Initiate",
+                "",
+                `-# Pending decisions: **${pending}** • Candidate panels are delivered privately by DM.`
+            ].join("\n"))
+            .setFooter({ text: "OWNER ONLY • ALL ATTEMPTS, SCORES AND DECISIONS ARE LOGGED" })],
+        components: [
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}launch`).setLabel("Launch Candidate Test").setStyle(ButtonStyle.Primary),
+                new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}results`).setLabel("Review Results").setStyle(ButtonStyle.Success),
+                new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}history`).setLabel("Recent Test History").setStyle(ButtonStyle.Secondary)
+            )
+        ],
+        allowedMentions: { parse: [] as const }
+    };
+}
+
+async function upsertPromotionPanel(channel: TextChannel): Promise<void> {
+    const recent = await channel.messages.fetch({ limit: 100 });
+    const storedId = getGuildPanelMessageId(channel.guild.id, "promotionPanel");
+    const stored = storedId ? recent.find(message => message.id === storedId) : null;
+    const existing = stored || recent.find(message =>
+        message.author.id === channel.guild.client.user.id && messageHasTitle(message, PROMOTION_PANEL_TITLE));
+    const message = existing ? await existing.edit(launcherPayload(channel.guild.id)) : await channel.send(launcherPayload(channel.guild.id));
+    setGuildPanelMessageId(channel.guild.id, "promotionPanel", message.id);
+}
+
+function candidateInvite(attempt: PromotionAttempt) {
+    return {
+        embeds: [new EmbedBuilder()
+            .setColor(0xf59e0b)
+            .setTitle("FNT Promotion Examination")
+            .setDescription([
+                `You have been selected for ${getPromotionVersion(attempt.versionId).label}.`,
+                "",
+                "**30 multiple-choice questions**\nA score of **25/30** qualifies you for owner review. Passing does not automatically promote you.",
+                "",
+                "This panel is private to you. Your answers, score and final decision are logged."
+            ].join("\n"))
+            .setFooter({ text: `Version ${attempt.versionId}/5 • Attempt ${attempt.id.slice(0, 8)}` })],
+        components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}begin:${attempt.id}`).setLabel("Begin Private Test").setStyle(ButtonStyle.Success)
+        )],
+        allowedMentions: { parse: [] as const }
+    };
+}
+
+function candidatePage(attempt: PromotionAttempt) {
+    const version = getPromotionVersion(attempt.versionId);
+    const start = attempt.page * QUESTIONS_PER_PAGE;
+    const indices = Array.from({ length: QUESTIONS_PER_PAGE }, (_, offset) => start + offset)
+        .filter(index => index < version.questions.length);
+    const rows: Array<ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>> = indices.map(index => {
+        const question = version.questions[index];
+        return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+            new StringSelectMenuBuilder()
+                .setCustomId(`${PROMOTION_PREFIX}answer:${attempt.id}:${index}`)
+                .setPlaceholder(`${index + 1}. ${question.prompt}`.slice(0, 150))
+                .addOptions(question.options.map((option, optionIndex) => ({
+                    label: option.slice(0, 100),
+                    value: String(optionIndex),
+                    default: attempt.answers[index] === optionIndex
+                })))
+        );
+    });
+    const complete = attempt.answers.every(answer => answer !== null);
+    rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}page:${attempt.id}:${attempt.page - 1}`)
+            .setLabel("Previous").setStyle(ButtonStyle.Secondary).setDisabled(attempt.page === 0),
+        new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}page:${attempt.id}:${attempt.page + 1}`)
+            .setLabel("Next").setStyle(ButtonStyle.Secondary).setDisabled((attempt.page + 1) * QUESTIONS_PER_PAGE >= version.questions.length),
+        new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}submit:${attempt.id}`)
+            .setLabel("Submit 30 Answers").setStyle(ButtonStyle.Success).setDisabled(!complete)
+    ));
+    const answered = attempt.answers.filter(answer => answer !== null).length;
+    return {
+        embeds: [new EmbedBuilder()
+            .setColor(0xf59e0b)
+            .setTitle(`Promotion Test • ${version.label}`)
+            .setDescription([
+                `**Questions ${start + 1}-${Math.min(start + QUESTIONS_PER_PAGE, 30)} of 30**`,
+                `Answered: **${answered}/30**`,
+                "-# Select one factual answer for every question."
+            ].join("\n"))
+            .setFooter({ text: "PRIVATE CANDIDATE PANEL • 25/30 qualifies for review" })],
+        components: rows,
+        allowedMentions: { parse: [] as const }
+    };
+}
+
+function ownerResults(attempts: PromotionAttempt[], all: boolean) {
+    const selected = attempts.filter(attempt => all ? attempt.status !== "active" : attempt.status === "pending").slice(0, 25);
+    const embed = new EmbedBuilder()
+        .setColor(all ? 0x64748b : 0xf59e0b)
+        .setTitle(all ? "Promotion Test History" : "Promotion Review Queue")
+        .setDescription(selected.length
+            ? selected.map(attempt => [
+                `<@${attempt.candidateId}> • **${attempt.status.toUpperCase()}**`,
+                `Score: **${attempt.score ?? "-"} / 30** • Version **${attempt.versionId}** • <t:${Math.floor((attempt.completedAt || attempt.createdAt) / 1000)}:R>`,
+                attempt.reviewReason ? `Note: ${attempt.reviewReason}` : ""
+            ].filter(Boolean).join("\n")).join("\n\n").slice(0, 4000)
+            : all ? "No completed tests yet." : "No candidates are awaiting promotion review.");
+    if (!selected.length) return { embeds: [embed], components: [], allowedMentions: { parse: [] as const } };
+    const menu = new StringSelectMenuBuilder()
+        .setCustomId(all ? `${PROMOTION_PREFIX}history_select` : `${PROMOTION_PREFIX}review`)
+        .setPlaceholder(all ? "Inspect a completed test" : "Select a qualified candidate")
+        .addOptions(selected.map(attempt => ({
+            label: `${attempt.candidateId} • ${attempt.status}`.slice(0, 100),
+            description: `Score ${attempt.score ?? "-"} / 30 • Version ${attempt.versionId}`.slice(0, 100),
+            value: attempt.id
+        })));
+    return {
+        embeds: [embed],
+        components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+        allowedMentions: { parse: [] as const }
+    };
+}
+
+function reviewPayload(attempt: PromotionAttempt) {
+    const lines = attempt.answers.map((answer, index) => `${index + 1}. ${answer === null ? "Unanswered" : `Choice ${answer + 1}`}`).join(" ");
+    return {
+        embeds: [new EmbedBuilder()
+            .setColor(attempt.qualified ? 0x22c55e : 0xef4444)
+            .setTitle(`Promotion Candidate • ${attempt.candidateId}`)
+            .setDescription([
+                `<@${attempt.candidateId}> completed **Version ${attempt.versionId}** with **${attempt.score}/30**.`,
+                attempt.qualified ? "The candidate qualifies for owner approval." : "The candidate did not reach the 25/30 threshold.",
+                `Status: **${attempt.status.toUpperCase()}**`
+            ].join("\n"))
+            .addFields({ name: "Recorded Answers", value: lines.slice(0, 1024), inline: false })
+            .setFooter({ text: `Attempt ${attempt.id} • Started ${new Date(attempt.createdAt).toISOString()}` })],
+        components: attempt.status === "pending" ? [
+            new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                new StringSelectMenuBuilder().setCustomId(`${PROMOTION_PREFIX}approve_rank:${attempt.id}`)
+                    .setPlaceholder("Approve and assign a promotion rank")
+                    .addOptions(PROMOTION_RANKS.filter(rank => rank !== "Owner").map(rank => ({ label: rank, value: rank })))
+            ),
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}deny:${attempt.id}`).setLabel("Deny Promotion").setStyle(ButtonStyle.Danger)
+            )
+        ] : [],
+        allowedMentions: { parse: [] as const }
+    };
+}
+
+async function notifyOwnerCandidateResult(guild: Guild, attempt: PromotionAttempt): Promise<void> {
+    const owner = await guild.client.users.fetch(BOT_OWNER_USER_ID);
+    await owner.send({
+        embeds: [new EmbedBuilder().setColor(attempt.qualified ? 0x22c55e : 0xef4444)
+            .setTitle(attempt.qualified ? "Promotion Test Awaiting Review" : "Promotion Test Completed")
+            .setDescription(`<@${attempt.candidateId}> scored **${attempt.score}/30** on Version ${attempt.versionId}.\n${attempt.qualified ? "Open the Promotion panel to approve or deny." : "No owner review is required."}`)]
+    }).catch(error => console.warn("[promotion] Could not notify owner of test result:", error));
+}
+
+function requireOwner(interaction: Interaction): void {
+    if (interaction.user.id !== BOT_OWNER_USER_ID) throw new Error("Only the configured server Owner can use Promotion Command.");
+}
+
+export async function handlePromotionInteraction(interaction: Interaction): Promise<boolean> {
+    if (!(interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit())) return false;
+    if (!interaction.customId.startsWith(PROMOTION_PREFIX)) return false;
+    const parts = interaction.customId.split(":");
+    const action = parts[1];
+    try {
+        const store = getPromotionStore();
+        if (["launch", "results", "history"].includes(action)) {
+            requireOwner(interaction);
+            if (!interaction.guild || interaction.channel?.type !== ChannelType.GuildText
+                || interaction.channel.name !== "promotion" || interaction.channel.parentId !== PROMOTION_CATEGORY_ID) {
+                throw new Error("Use Promotion Command in its designated channel.");
+            }
+            if (action === "launch" && interaction.isButton()) {
+                await interaction.showModal(new ModalBuilder().setCustomId(`${PROMOTION_PREFIX}launch_submit`).setTitle("Launch promotion test")
+                    .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
+                        new TextInputBuilder().setCustomId("candidate_id").setLabel("Candidate Discord ID")
+                            .setPlaceholder("17-21 digit user ID").setStyle(TextInputStyle.Short).setRequired(true)
+                            .setMinLength(17).setMaxLength(21)
+                    )));
+                return true;
+            }
+            if ((action === "results" || action === "history") && interaction.isButton()) {
+                await interaction.reply({ ...ownerResults(store.list(interaction.guild.id), action === "history"), flags: MessageFlags.Ephemeral });
+                return true;
+            }
+        }
+
+        if (action === "launch_submit" && interaction.isModalSubmit()) {
+            requireOwner(interaction);
+            if (!interaction.guild) throw new Error("Promotion Command is server-only.");
+            const candidateId = interaction.fields.getTextInputValue("candidate_id").trim();
+            if (!/^\d{17,21}$/.test(candidateId)) throw new Error("Enter a valid Discord user ID.");
+            const member = await interaction.guild.members.fetch(candidateId).catch(() => null);
+            if (!member) throw new Error("That user is not currently in this server.");
+            const attempt = store.start(interaction.guild.id, candidateId, interaction.user.id);
+            try {
+                await member.send(candidateInvite(attempt));
+            } catch (error) {
+                store.cancel(attempt.id);
+                throw new Error("The candidate's DMs are closed. Enable DMs and launch the test again.");
+            }
+            appendAuditEvent("promotion_test_launched", { attemptId: attempt.id, guildId: attempt.guildId, candidateId, requestedById: interaction.user.id, versionId: attempt.versionId });
+            await interaction.reply({ content: `Private Version ${attempt.versionId} test sent to <@${candidateId}>.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+            return true;
+        }
+
+        if (["begin", "answer", "page", "submit"].includes(action)) {
+            const attemptId = parts[2];
+            let attempt = store.get(attemptId);
+            if (!attempt || attempt.candidateId !== interaction.user.id || attempt.status !== "active") {
+                throw new Error("This private test is no longer active.");
+            }
+            if (action === "begin" && interaction.isButton()) {
+                await interaction.update(candidatePage(attempt));
+                return true;
+            }
+            if (action === "answer" && interaction.isStringSelectMenu()) {
+                attempt = store.answer(attemptId, interaction.user.id, Number(parts[3]), Number(interaction.values[0]));
+                await interaction.update(candidatePage(attempt));
+                return true;
+            }
+            if (action === "page" && interaction.isButton()) {
+                attempt = store.setPage(attemptId, interaction.user.id, Number(parts[3]));
+                await interaction.update(candidatePage(attempt));
+                return true;
+            }
+            if (action === "submit" && interaction.isButton()) {
+                attempt = store.submit(attemptId, interaction.user.id);
+                appendAuditEvent("promotion_test_completed", {
+                    attemptId: attempt.id, guildId: attempt.guildId, candidateId: attempt.candidateId,
+                    versionId: attempt.versionId, score: attempt.score, qualified: attempt.qualified, answers: attempt.answers
+                });
+                await interaction.update({
+                    embeds: [new EmbedBuilder()
+                        .setColor(attempt.qualified ? 0x22c55e : 0xef4444)
+                        .setTitle(attempt.qualified ? "Promotion Qualified" : "Promotion Test Not Passed")
+                        .setDescription(attempt.qualified
+                            ? `You scored **${attempt.score}/30**. Your result is now awaiting the Owner's approval.`
+                            : `You scored **${attempt.score}/30**. The requirement is 25/30. A different factual version may be available on your next launch.`)
+                        .setFooter({ text: "Score and complete answer set recorded by TitanBot" })],
+                    components: []
+                });
+                const guild = client.guilds.cache.get(attempt.guildId) || await client.guilds.fetch(attempt.guildId);
+                await notifyOwnerCandidateResult(guild, attempt);
+                return true;
+            }
+        }
+
+        if (action === "review" || action === "history_select") {
+            requireOwner(interaction);
+            if (!interaction.isStringSelectMenu() || !interaction.guild) throw new Error("Open the Promotion review again.");
+            const attempt = store.get(interaction.values[0]);
+            if (!attempt || attempt.guildId !== interaction.guild.id) throw new Error("That test result is unavailable.");
+            await interaction.reply({ ...reviewPayload(attempt), flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        if (action === "deny" && interaction.isButton()) {
+            requireOwner(interaction);
+            const attempt = store.get(parts[2]);
+            if (!attempt) throw new Error("That test result is unavailable.");
+            await interaction.showModal(new ModalBuilder().setCustomId(`${PROMOTION_PREFIX}deny_submit:${attempt.id}`).setTitle("Deny promotion")
+                .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
+                    new TextInputBuilder().setCustomId("reason").setLabel("Private decision reason")
+                        .setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(500)
+                )));
+            return true;
+        }
+        if (action === "approve_rank" && interaction.isStringSelectMenu()) {
+            requireOwner(interaction);
+            if (!interaction.guild) throw new Error("This decision must be made in the server.");
+            const rank = interaction.values[0] as Exclude<typeof PROMOTION_RANKS[number], "Owner">;
+            await applyPromotionRank(interaction.guild, parts[2], rank);
+            const decided = store.decide(parts[2], interaction.user.id, true, rank, `Approved as ${rank}.`);
+            await notifyPromotionDecision(interaction.guild, decided);
+            await interaction.update({ embeds: [promotionDecisionEmbed(decided)], components: [] });
+            return true;
+        }
+        if (action === "deny_submit" && interaction.isModalSubmit()) {
+            requireOwner(interaction);
+            if (!interaction.guild) throw new Error("This decision must be made in the server.");
+            const decided = store.decide(parts[2], interaction.user.id, false, null, interaction.fields.getTextInputValue("reason"));
+            await notifyPromotionDecision(interaction.guild, decided);
+            await interaction.reply({ embeds: [promotionDecisionEmbed(decided)], flags: MessageFlags.Ephemeral });
+            return true;
+        }
+    } catch (error) {
+        const content = `⚠️ ${error instanceof Error ? error.message : "The promotion action failed."}`;
+        if (interaction.replied || interaction.deferred) {
+            await interaction.followUp({ content, flags: interaction.guild ? MessageFlags.Ephemeral : undefined }).catch(() => undefined);
+        } else if (interaction.isMessageComponent()) {
+            await interaction.reply({ content, flags: interaction.guild ? MessageFlags.Ephemeral : undefined }).catch(() => undefined);
+        } else {
+            await interaction.reply({ content, flags: MessageFlags.Ephemeral }).catch(() => undefined);
+        }
+        return true;
+    }
+    return false;
+}
+
+async function applyPromotionRank(guild: Guild, attemptId: string, rank: Exclude<typeof PROMOTION_RANKS[number], "Owner">): Promise<void> {
+    const attempt = getPromotionStore().get(attemptId);
+    if (!attempt || attempt.status !== "pending") throw new Error("That promotion is not awaiting approval.");
+    const candidate = await guild.members.fetch(attempt.candidateId).catch(() => null);
+    if (!candidate) throw new Error("The candidate is no longer in the server. No promotion decision was recorded.");
+    const targetRole = guild.roles.cache.find(role => role.name === rank);
+    if (!targetRole) throw new Error(`The ${rank} role is unavailable.`);
+    if (!candidate.roles.cache.has(targetRole.id)) {
+        await candidate.roles.add(targetRole, `Promotion approved by ${BOT_OWNER_USER_ID}`);
+    }
+    for (const name of PROMOTION_RANKS.filter(name => name !== "Owner" && name !== rank)) {
+        const role = guild.roles.cache.find(candidateRole => candidateRole.name === name);
+        if (role && candidate.roles.cache.has(role.id)) await candidate.roles.remove(role, "Replace previous FNT promotion rank.");
+    }
+}
+
+async function notifyPromotionDecision(guild: Guild, attempt: PromotionAttempt): Promise<void> {
+    const candidate = await guild.members.fetch(attempt.candidateId).catch(() => null);
+    if (candidate) {
+        await candidate.send({ embeds: [promotionDecisionEmbed(attempt)] }).catch(error =>
+            console.warn(`[promotion] Could not DM candidate ${attempt.candidateId} their decision:`, error));
+    }
+    appendAuditEvent(attempt.status === "approved" ? "promotion_approved" : "promotion_denied", {
+        attemptId: attempt.id, guildId: guild.id, candidateId: attempt.candidateId,
+        reviewerId: attempt.reviewedById, rank: attempt.rank, score: attempt.score,
+        versionId: attempt.versionId, reason: attempt.reviewReason
+    });
+}
+
+function promotionDecisionEmbed(attempt: PromotionAttempt): EmbedBuilder {
+    return new EmbedBuilder()
+        .setColor(attempt.status === "approved" ? 0x22c55e : 0xef4444)
+        .setTitle(attempt.status === "approved" ? "FNT Promotion Approved" : "FNT Promotion Not Approved")
+        .setDescription(attempt.status === "approved"
+            ? `Congratulations. Your **${attempt.score}/30** result was approved and your rank is now **${attempt.rank}**.`
+            : `Your **${attempt.score}/30** result did not result in promotion.\nReason: ${attempt.reviewReason || "Owner review decision."}`)
+        .setFooter({ text: `Test Version ${attempt.versionId} • Owner decision logged` })
+        .setTimestamp();
+}

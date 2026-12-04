@@ -112,4 +112,4 @@ export const CASINO_GAME_ORDER: CasinoGameKey[] = [
     "hilo",
     "keno"
 ];
-export const PRIVATE_SLASH_COMMANDS = new Set(["reportintake", "reportprofile", "reportresolve", "reportanalytics", "staff", "resolveticket", "ticket", "ticketintake"]);
+export const PRIVATE_SLASH_COMMANDS = new Set(["reportintake", "reportprofile", "reportresolve", "reportanalytics", "staff", "resolveticket", "ticket", "ticketintake", "fncredit"]);
