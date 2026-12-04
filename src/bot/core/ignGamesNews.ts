@@ -3,6 +3,7 @@ import { IGN_GAMES_NEWS_CHANNEL_ID, IGN_GAMES_NEWS_CURSOR_FILE } from "./config"
 import { getHttpsText } from "./https";
 import {
     buildIgnGamesNewsContent, buildIgnGamesNewsEmbed, IGN_GAMES_FEED_POLL_INTERVAL_MS, IGN_GAMES_FEED_URL,
+    parseArticleImageUrl,
     IgnGamesFeedCursorStore, parseIgnGamesFeed, publishNewIgnItems
 } from "../../features/ignGamesFeed";
 import { runAsyncWithBoundary } from "./metrics";
@@ -31,6 +32,16 @@ async function pollIgnGamesNews(): Promise<void> {
         const xml = await getFeedXml();
         const items = parseIgnGamesFeed(xml);
         await publishNewIgnItems(items, cursorStore, async item => {
+            if (!item.imageUrl) {
+                const articleHtml = await getHttpsText(new URL(item.link), {
+                    headers: { "User-Agent": "TitanBot-IGN-Games-News/1.0", Accept: "text/html" },
+                    maxBytes: 1024 * 1024
+                }).catch(error => {
+                    console.warn(`[ignGamesNews] Could not load article artwork for ${item.link}:`, error);
+                    return "";
+                });
+                if (articleHtml) item.imageUrl = parseArticleImageUrl(articleHtml, item.link);
+            }
             await channel.send({
                 content: buildIgnGamesNewsContent(),
                 embeds: [buildIgnGamesNewsEmbed(item)],

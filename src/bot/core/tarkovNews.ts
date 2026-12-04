@@ -5,7 +5,7 @@ import {
 import { getHttpsText } from "./https";
 import { runAsyncWithBoundary } from "./metrics";
 import {
-    buildTarkovChannelIntro, buildTarkovNewsEmbed, parseNikitaTweets, parseTarkovWikiNews,
+    buildTarkovChannelIntro, buildTarkovNewsEmbed, parseNikitaTweets, parseTarkovArticleImage, parseTarkovWikiNews,
     publishTarkovStream, TarkovNewsCursorStore, TarkovNewsKind
 } from "../../features/tarkovNews";
 
@@ -90,6 +90,16 @@ async function pollWiki(guildId: string, channels: TarkovNewsChannels): Promise<
             items.filter(item => item.kind === kind),
             cursorStore,
             async item => {
+                if (!item.imageUrl) {
+                    const articleHtml = await getHttpsText(new URL(item.url), {
+                        headers: REQUEST_HEADERS,
+                        maxBytes: 1024 * 1024
+                    }).catch(error => {
+                        console.warn(`[tarkovNews] Could not load article artwork for ${item.url}:`, error);
+                        return "";
+                    });
+                    if (articleHtml) item.imageUrl = parseTarkovArticleImage(articleHtml, item.url);
+                }
                 await channel.send({
                     content: buildTarkovChannelIntro(kind),
                     embeds: [buildTarkovNewsEmbed(item)],

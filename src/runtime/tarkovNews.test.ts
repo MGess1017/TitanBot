@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
     buildTarkovChannelIntro, buildTarkovNewsEmbed, getUnseenTarkovItems,
-    parseNikitaTweets, parseTarkovWikiNews, publishTarkovStream,
+    parseNikitaTweets, parseTarkovArticleImage, parseTarkovWikiNews, publishTarkovStream,
     type TarkovNewsCursor, type TarkovNewsItem
 } from "../features/tarkovNews";
 
@@ -30,6 +30,10 @@ async function runTarkovNewsTests(): Promise<void> {
     assert.equal(wikiItems[0].creator, "Battlestate Games");
     assert.equal(wikiItems[1].kind, "news");
     assert.equal(wikiItems[1].title, "Tarkov City Drops!");
+    assert.equal(
+        parseTarkovArticleImage('<meta name="twitter:image" content="https://cdn.example/tarkov.jpg">', "https://example/article"),
+        "https://cdn.example/tarkov.jpg"
+    );
 
     const tweetItems = parseNikitaTweets({
         data: [{

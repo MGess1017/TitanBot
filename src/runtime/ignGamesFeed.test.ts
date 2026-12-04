@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-    buildIgnGamesNewsContent, buildIgnGamesNewsEmbed, getUnseenIgnItems, parseIgnGamesFeed, publishNewIgnItems,
+    buildIgnGamesNewsContent, buildIgnGamesNewsEmbed,     getUnseenIgnItems, parseArticleImageUrl, parseIgnGamesFeed, publishNewIgnItems,
     type IgnGamesFeedCursor, type IgnGamesFeedItem
 } from "../features/ignGamesFeed";
 
@@ -32,6 +32,10 @@ async function runIgnGamesFeedTests(): Promise<void> {
     assert.equal(embed.image?.url, "https://assets.ign.com/article.jpg");
     assert.match(embed.description || "", /THE HEADLINE/);
     assert.match(buildIgnGamesNewsContent(), /IGN \/\/ DROP ZONE/);
+    assert.equal(
+        parseArticleImageUrl('<meta property="og:image" content="/images/story.jpg">', "https://www.ign.com/articles/story"),
+        "https://www.ign.com/images/story.jpg"
+    );
     assert.deepEqual(getUnseenIgnItems(parsed, { id: "article-1", publishedAt: parsed[1].publishedAt }), [parsed[0]]);
     assert.deepEqual(getUnseenIgnItems(parsed, { id: "article-2", publishedAt: parsed[0].publishedAt }), []);
 

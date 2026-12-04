@@ -58,6 +58,25 @@ function getSafeHttpsUrl(value: unknown): string | undefined {
     }
 }
 
+export function parseTarkovArticleImage(html: string, baseUrl: string): string | undefined {
+    const candidates = ["og:image:secure_url", "og:image", "twitter:image:src", "twitter:image"];
+    const metaTags = [...html.matchAll(/<meta\b[^>]*>/gi)].map(([tag]) => tag);
+    for (const property of candidates) {
+        for (const tag of metaTags) {
+            const name = tag.match(/\b(?:property|name)\s*=\s*(["'])(.*?)\1/i)?.[2] || "";
+            if (name.toLowerCase() !== property) continue;
+            const content = tag.match(/\bcontent\s*=\s*(["'])(.*?)\1/i)?.[2] || "";
+            if (!content) continue;
+            try {
+                return getSafeHttpsUrl(new URL(decodeHtml(content), baseUrl).toString());
+            } catch {
+                return undefined;
+            }
+        }
+    }
+    return undefined;
+}
+
 export function parseTarkovWikiNews(html: string): TarkovNewsItem[] {
     return [...html.matchAll(/<li\b[^>]*\bid="n-(\d+)"[^>]*>([\s\S]*?)<\/li\s*>/gi)]
         .map(([, articleId, articleHtml]): TarkovNewsItem | null => {

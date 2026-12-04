@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-029",
-    title: "FNTCORD — Patch 029: Tarkov Intel Channels",
-    intro: "Three dedicated channels now organize Tarkov announcements, patch reports and studio-director updates.",
+    id: "fnt-patch-030",
+    title: "FNTCORD — Patch 030: Source Artwork",
+    intro: "News dispatches now use actual artwork from IGN, linked Tarkov articles and X media.",
     sections: [
         {
-            name: "01 • Organized Tarkov Intel",
+            name: "01 • Original Source Media",
             lines: [
-                "Startup creates or reuses #tarkov-news, #tarkov-patches and #nikita-updates under the configured category.",
-                "Official TarkovWiki announcement cards are separated into news and patch channels; the first poll posts only one current story per stream."
+                "IGN posts prefer feed and article artwork, with page Open Graph images used when the RSS entry has no image.",
+                "Tarkov news and patch reports resolve the actual linked article image before posting."
             ]
         },
         {
-            name: "02 • Custom Field Reports",
+            name: "02 • Native X Attachments",
             lines: [
-                "Each channel has its own field-report design and randomized embed accent color; posts include a direct source link and no member pings.",
-                "Nikita's public X timeline uses the official X API v2 and requires X_API_BEARER_TOKEN in the deployment environment."
+                "Nikita updates display X-provided photos or video previews alongside the original post link.",
+                "Source artwork retains the existing source-specific layout, randomized accents and no-ping delivery."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 029 • Tarkov Intel Channels"
+    footer: "FNTCORD • Patch 030 • Source Artwork"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

@@ -65,6 +65,33 @@ function getSafeImageUrl(value: string): string | undefined {
     }
 }
 
+export function parseArticleImageUrl(html: string, baseUrl: string): string | undefined {
+    const metaTags = [...html.matchAll(/<meta\b[^>]*>/gi)].map(([tag]) => tag);
+    const candidates = ["og:image:secure_url", "og:image", "twitter:image:src", "twitter:image"];
+    for (const property of candidates) {
+        for (const tag of metaTags) {
+            const name = getAttributeValue(tag, "property") || getAttributeValue(tag, "name");
+            if (name.toLowerCase() !== property) continue;
+            const raw = getAttributeValue(tag, "content");
+            if (!raw) continue;
+            try {
+                const resolved = new URL(decodeXml(raw), baseUrl);
+                return getSafeImageUrl(resolved.toString());
+            } catch {
+                return undefined;
+            }
+        }
+    }
+    const imageTag = html.match(/<img\b[^>]*>/i)?.[0] || "";
+    const source = getAttributeValue(imageTag, "src") || getAttributeValue(imageTag, "data-src");
+    if (!source) return undefined;
+    try {
+        return getSafeImageUrl(new URL(decodeXml(source), baseUrl).toString());
+    } catch {
+        return undefined;
+    }
+}
+
 export function parseIgnGamesFeed(xml: string): IgnGamesFeedItem[] {
     return [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item\s*>/gi)]
         .map(([, itemXml]): IgnGamesFeedItem | null => {
