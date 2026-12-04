@@ -16,10 +16,11 @@ import { isUnknownInteractionError } from "../core/guards";
 import { HELP_IDS, ONBOARDING_IDS } from "../ui/ids";
 import { buildGettingStartedEmbed, buildHelpPayload, helpDropdown } from "../ui/help";
 import { embedFromPayload } from "../ui/embeds";
-import { resolveSelfRoleForGuild } from "../panels/community";
+import { handleRoleStudioInteraction, resolveSelfRoleForGuild } from "../panels/community";
 
 /** Help menu, achievement titles, self roles, and temporary voice rooms. */
 export async function handleCommunityInteraction(interaction: Interaction): Promise<boolean> {
+    if (await handleRoleStudioInteraction(interaction)) return true;
     if (interaction.isButton() && interaction.customId === ONBOARDING_IDS.start) {
         await interaction.reply({
             embeds: [buildGettingStartedEmbed()],

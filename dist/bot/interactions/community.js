@@ -16,6 +16,8 @@ const embeds_1 = require("../ui/embeds");
 const community_1 = require("../panels/community");
 /** Help menu, achievement titles, self roles, and temporary voice rooms. */
 async function handleCommunityInteraction(interaction) {
+    if (await (0, community_1.handleRoleStudioInteraction)(interaction))
+        return true;
     if (interaction.isButton() && interaction.customId === ids_1.ONBOARDING_IDS.start) {
         await interaction.reply({
             embeds: [(0, help_1.buildGettingStartedEmbed)()],

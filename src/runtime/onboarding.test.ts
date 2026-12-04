@@ -74,6 +74,7 @@ const context = vm.createContext({
     PERMANENT_TICKET_PANEL_CHANNEL_ID: "1506119505720377434",
     STAFF_IDS: { home: "staff:home" },
     ticketStore: tickets,
+    handleRoleStudioInteraction: async () => false,
     normalizeTicketStatus, hydrateTicketIntakeFields, getTicketSlaPolicy, getTicketSlaState,
     sanitizeEmbedBuilder: (embed: EmbedBuilder) => embed,
     canManageTicketActions: (member: { staff?: boolean }) => member.staff === true,

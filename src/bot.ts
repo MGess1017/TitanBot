@@ -1,12 +1,12 @@
 import "dotenv/config";
-import { AuditLogEvent, ChannelType, EmbedBuilder, PermissionFlagsBits } from "discord.js";
+import { ActionRowBuilder, AuditLogEvent, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, PermissionFlagsBits } from "discord.js";
 import { buildStartupSummary } from "./runtime/health";
 import { isVoiceXpEligible } from "./runtime/voiceXp";
 import { flushJsonWrites } from "./runtime/jsonPersistence";
 import {
     COMMAND_IDEMPOTENCY_WINDOW_MS, DAILY_HEALTH_REPORT_MS, DISCORD_GUILD_ID, ENABLE_STARTUP_AUTOPANELS,
     ENABLE_STARTUP_DEPLOYMENT_SUMMARY, HEALTH_WATCHDOG_INTERVAL_MS, IN_MEMORY_STATE_PRUNE_INTERVAL_MS,
-    JOIN_WELCOME_CHANNEL_ID, PREFIX, VOICE_XP_TICK_MS, WEEKLY_BALANCE_REPORT_MS
+    JOIN_WELCOME_CHANNEL_ID, PREFIX, ROLE_SELECTOR_CHANNEL_ID, VOICE_XP_TICK_MS, WEEKLY_BALANCE_REPORT_MS
 } from "./bot/core/config";
 import { ensureCheckpointCardPanel, handleCheckpointInteraction } from "./bot/panels/playerCards";
 import { ensureInquiryPanelForGuild, handleInquiryInteraction } from "./bot/panels/inquiry";
@@ -225,12 +225,20 @@ client.on("guildMemberAdd", member => runAsyncWithBoundary("guildMemberAdd", asy
             { name: "Member", value: `${member.user.username}${member.user.bot ? " • Bot" : " • Player"}`, inline: true },
             { name: "Joined", value: `<t:${Math.floor(joinedAt / 1000)}:F>`, inline: true },
             { name: "Account Created", value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true },
-            { name: "Player ID", value: `\`${member.id}\``, inline: false }
+            { name: "Player ID", value: `\`${member.id}\``, inline: false },
+            { name: "Complete Your Identity", value: `Choose your country flag, update pings, region, playstyle and creative identity in <#${ROLE_SELECTOR_CHANNEL_ID}>.`, inline: false }
         ), "FNT Player Tracking", "New member joined");
 
     const sent = await channel.send({
         content: `<@${member.id}>`,
         embeds: [embed],
+        components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+                .setLabel("Choose Your Roles")
+                .setEmoji("🌐")
+                .setStyle(ButtonStyle.Link)
+                .setURL(`https://discord.com/channels/${member.guild.id}/${ROLE_SELECTOR_CHANNEL_ID}`)
+        )],
         allowedMentions: { parse: [], users: [member.id] }
     }).catch(error => {
         console.warn(`[welcome] Could not post join message for ${member.id}:`, error);

@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-025",
-    title: "FNTCORD — Patch 025: The Architect's Crown",
-    intro: "The TitanBot architect now carries a one-of-one mythic identity badge created exclusively for the server owner.",
+    id: "fnt-patch-026",
+    title: "FNTCORD — Patch 026: Identity & Signal Studio",
+    intro: "Members can now build a complete cosmetic identity with country flags, regional roles, updates and community pings.",
     sections: [
         {
-            name: "01 • One-of-One Identity",
+            name: "01 • World Identity",
             lines: [
-                "FNT Architect's Crown uses an exclusive black, violet and gold identity reserved for Discord user 402639384756879360.",
-                "The mythic badge is automatically granted and prioritized first in the owner's profile showcase."
+                "The Role Studio includes 197 country flag roles, paginated across Africa, the Americas, Asia, Europe and Oceania.",
+                "Country roles are created only when selected, preserving Discord role capacity while supporting every world identity."
             ]
         },
         {
-            name: "02 • Permanently Exclusive",
+            name: "02 • Signal & Community Profiles",
             lines: [
-                "The crown cannot be purchased, achieved, traded or granted through any normal cosmetic reward path.",
-                "No other account receives the badge or its owner-only unlock metadata."
+                "Twenty-five curated signal, playstyle, creator and region roles cover updates, announcements, events, raids, LFG, giveaways and more.",
+                "Every role toggles on or off independently, and new members receive a direct button to the studio."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 025 • The Architect's Crown"
+    footer: "FNTCORD • Patch 026 • Identity & Signal Studio"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

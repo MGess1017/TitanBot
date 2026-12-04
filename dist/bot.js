@@ -8,6 +8,8 @@ const jsonPersistence_1 = require("./runtime/jsonPersistence");
 const config_1 = require("./bot/core/config");
 const playerCards_1 = require("./bot/panels/playerCards");
 const inquiry_1 = require("./bot/panels/inquiry");
+const moderatorHub_1 = require("./bot/panels/moderatorHub");
+const lfg_1 = require("./bot/panels/lfg");
 const embedBuilder_1 = require("./bot/panels/embedBuilder");
 const owner_1 = require("./bot/panels/owner");
 const store_1 = require("./bot/panels/store");
@@ -52,6 +54,7 @@ async function shutdown(reason, exitCode) {
         return;
     shuttingDown = true;
     (0, embedBuilder_1.stopStaffEmbedScheduler)();
+    (0, lfg_1.stopLfgSchedulers)();
     const deadline = setTimeout(() => {
         console.error("[shutdown] Persistence flush timed out; pending saves may not be durable.");
         (0, ops_1.releaseInstanceLock)();
@@ -110,6 +113,7 @@ client_1.client.once("clientReady", () => (0, metrics_1.runAsyncWithBoundary)("c
             await (0, roles_1.retryXpRoleDeadLetters)();
             (0, records_1.purgeLegacyImportedTicketRecords)(guild.id);
             await (0, channels_1.ensureArchiveCategory)(guild);
+            await (0, lfg_1.ensureLfgSchedulerForGuild)(guild);
             if (config_1.ENABLE_STARTUP_AUTOPANELS) {
                 (0, metrics_1.runAsyncWithBoundary)("ownerPanelInit", () => (0, owner_1.ensureOwnerPanelForGuild)(guild));
                 (0, metrics_1.runAsyncWithBoundary)("storePanelsInit", () => (0, store_1.ensureStorePanelsForGuild)(guild));
@@ -121,6 +125,7 @@ client_1.client.once("clientReady", () => (0, metrics_1.runAsyncWithBoundary)("c
                 await (0, welcome_1.ensureWelcomePanelForGuild)(guild);
                 await (0, community_1.upsertSelfRoleSelectorForGuild)(guild);
                 await (0, inquiry_1.ensureInquiryPanelForGuild)(guild);
+                await (0, lfg_1.ensureLfgPanelForGuild)(guild);
                 await (0, embedBuilder_1.ensureStaffEmbedPanelForGuild)(guild);
             }
             await (0, community_1.ensureTemporaryVoicePanelForGuild)(guild);
@@ -140,6 +145,7 @@ client_1.client.once("clientReady", () => (0, metrics_1.runAsyncWithBoundary)("c
             await guild.commands.set(registry_1.slashCommands).catch(() => undefined);
             (0, records_1.purgeLegacyImportedTicketRecords)(guild.id);
             await (0, channels_1.ensureArchiveCategory)(guild);
+            await (0, lfg_1.ensureLfgSchedulerForGuild)(guild);
             if (config_1.ENABLE_STARTUP_AUTOPANELS) {
                 (0, metrics_1.runAsyncWithBoundary)("ownerPanelInit", () => (0, owner_1.ensureOwnerPanelForGuild)(guild));
                 (0, metrics_1.runAsyncWithBoundary)("storePanelsInit", () => (0, store_1.ensureStorePanelsForGuild)(guild));
@@ -151,6 +157,7 @@ client_1.client.once("clientReady", () => (0, metrics_1.runAsyncWithBoundary)("c
                 await (0, welcome_1.ensureWelcomePanelForGuild)(guild);
                 await (0, community_1.upsertSelfRoleSelectorForGuild)(guild);
                 await (0, inquiry_1.ensureInquiryPanelForGuild)(guild);
+                await (0, lfg_1.ensureLfgPanelForGuild)(guild);
                 await (0, embedBuilder_1.ensureStaffEmbedPanelForGuild)(guild);
             }
             await (0, community_1.ensureTemporaryVoicePanelForGuild)(guild);
@@ -196,10 +203,15 @@ client_1.client.on("guildMemberAdd", member => (0, metrics_1.runAsyncWithBoundar
         .setTitle("Welcome to FNT")
         .setDescription(`Welcome, <@${member.id}>!`)
         .setThumbnail(member.user.displayAvatarURL({ extension: "png", size: 256 }))
-        .addFields({ name: "Member", value: `${member.user.username}${member.user.bot ? " • Bot" : " • Player"}`, inline: true }, { name: "Joined", value: `<t:${Math.floor(joinedAt / 1000)}:F>`, inline: true }, { name: "Account Created", value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true }, { name: "Player ID", value: `\`${member.id}\``, inline: false }), "FNT Player Tracking", "New member joined");
+        .addFields({ name: "Member", value: `${member.user.username}${member.user.bot ? " • Bot" : " • Player"}`, inline: true }, { name: "Joined", value: `<t:${Math.floor(joinedAt / 1000)}:F>`, inline: true }, { name: "Account Created", value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true }, { name: "Player ID", value: `\`${member.id}\``, inline: false }, { name: "Complete Your Identity", value: `Choose your country flag, update pings, region, playstyle and creative identity in <#${config_1.ROLE_SELECTOR_CHANNEL_ID}>.`, inline: false }), "FNT Player Tracking", "New member joined");
     const sent = await channel.send({
         content: `<@${member.id}>`,
         embeds: [embed],
+        components: [new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder()
+                .setLabel("Choose Your Roles")
+                .setEmoji("🌐")
+                .setStyle(discord_js_1.ButtonStyle.Link)
+                .setURL(`https://discord.com/channels/${member.guild.id}/${config_1.ROLE_SELECTOR_CHANNEL_ID}`))],
         allowedMentions: { parse: [], users: [member.id] }
     }).catch(error => {
         console.warn(`[welcome] Could not post join message for ${member.id}:`, error);
@@ -304,7 +316,11 @@ client_1.client.on("interactionCreate", interaction => (0, metrics_1.runAsyncWit
         return;
     if (await (0, embedBuilder_1.handleStaffEmbedInteraction)(interaction))
         return;
+    if (await (0, moderatorHub_1.handleModeratorHubInteraction)(interaction))
+        return;
     if (await (0, inquiry_1.handleInquiryInteraction)(interaction))
+        return;
+    if (await (0, lfg_1.handleLfgInteraction)(interaction))
         return;
     if (await (0, profile_1.handleProfileInteraction)(interaction))
         return;

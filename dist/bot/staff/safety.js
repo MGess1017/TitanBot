@@ -15,6 +15,7 @@ const inquiry_1 = require("../panels/inquiry");
 const embedBuilder_1 = require("../panels/embedBuilder");
 const owner_1 = require("../panels/owner");
 const store_1 = require("../panels/store");
+const community_1 = require("../panels/community");
 const client_1 = require("../core/client");
 const xpPanels_1 = require("../panels/xpPanels");
 const settings_1 = require("../core/settings");
@@ -129,6 +130,7 @@ async function runStaffHealthCheck(reason) {
                 { id: settings.channels.modAlerts, label: "Staff alerts", files: false },
                 { id: settings.channels.xpPanels, label: "XP panels", files: true },
                 { id: config_1.PLAYER_COUNT_CHANNEL_ID, label: "Player inquiry", files: true },
+                { id: config_1.ROLE_SELECTOR_CHANNEL_ID, label: "Role Studio", files: false },
                 { id: config_1.STAFF_EMBED_CHANNEL_ID, label: "Staff embed builder", files: false },
                 { id: config_1.OWNER_PANEL_CHANNEL_ID, label: "Owner Control", files: false },
                 { id: config_1.STORE_CHANNEL_ID, label: "Store", files: false },
@@ -162,7 +164,8 @@ async function runStaffHealthCheck(reason) {
                 { key: "staffEmbed", channelId: config_1.STAFF_EMBED_CHANNEL_ID, label: "Staff embed builder", repair: () => (0, embedBuilder_1.ensureStaffEmbedPanelForGuild)(guild), enabled: true },
                 { key: "owner", channelId: config_1.OWNER_PANEL_CHANNEL_ID, label: "Owner Control", repair: () => (0, owner_1.ensureOwnerPanelForGuild)(guild), enabled: true },
                 { key: "store", channelId: config_1.STORE_CHANNEL_ID, label: "Store", repair: () => (0, store_1.ensureStorePanelsForGuild)(guild), enabled: true },
-                { key: "storeAdmin", channelId: config_1.STORE_ADMIN_CHANNEL_ID, label: "Store management", repair: () => (0, store_1.ensureStorePanelsForGuild)(guild), enabled: true }
+                { key: "storeAdmin", channelId: config_1.STORE_ADMIN_CHANNEL_ID, label: "Store management", repair: () => (0, store_1.ensureStorePanelsForGuild)(guild), enabled: true },
+                { key: "roleSelector", channelId: config_1.ROLE_SELECTOR_CHANNEL_ID, label: "Role Studio", repair: () => (0, community_1.upsertSelfRoleSelectorForGuild)(guild), enabled: true }
             ];
             for (const panel of panels) {
                 if (!panel.enabled)
