@@ -5,6 +5,7 @@ export type PromotionQuestion = {
     answerIndex: number;
 };
 export type PromotionVersion = { id: number; label: string; questions: PromotionQuestion[] };
+type ManualQuestion = [prompt: string, correct: string, close: string, wrongOne: string, wrongTwo: string];
 
 type GameFact = {
     title: string;
@@ -78,7 +79,87 @@ function optionsFor(field: FactField, gameIndex: number): { options: string[]; a
     return { options: values, answerIndex };
 }
 
-export const PROMOTION_VERSIONS: readonly PromotionVersion[] = FIELDS.map((field, versionIndex) => ({
+function manualVersion(id: number, label: string, questions: readonly ManualQuestion[]): PromotionVersion {
+    if (questions.length !== 30) throw new Error(`${label} must contain exactly 30 questions.`);
+    return {
+        id,
+        label: `Version ${id} • ${label}`,
+        questions: questions.map(([prompt, correct, close, wrongOne, wrongTwo], index) => {
+            const options = [correct, close, wrongOne, wrongTwo];
+            const answerIndex = index % 4;
+            options.splice(answerIndex, 0, options.shift()!);
+            return { id: `v${id}-q${index + 1}`, prompt, options, answerIndex };
+        })
+    };
+}
+
+const MATH_QUESTIONS: readonly ManualQuestion[] = [
+    ["What is 15% of 200?", "30", "20", "15", "300"],
+    ["What is the area of a rectangle 8 units long and 5 units wide?", "40 square units", "26 square units", "13 square units", "80 square units"],
+    ["Solve 3x + 7 = 28.", "x = 7", "x = 5", "x = 21", "x = 35"],
+    ["What is 7 squared?", "49", "42", "14", "343"],
+    ["What is the sum of the interior angles of a triangle in Euclidean geometry?", "180 degrees", "360 degrees", "90 degrees", "270 degrees"],
+    ["Which fraction is equivalent to 0.75?", "3/4", "2/3", "3/5", "7/10"],
+    ["What is 144 divided by 12?", "12", "11", "144", "24"],
+    ["A right triangle has legs of 3 and 4 units. What is its hypotenuse?", "5 units", "6 units", "7 units", "12 units"],
+    ["What is the least common multiple of 6 and 8?", "24", "12", "48", "2"],
+    ["What is the greatest common factor of 28 and 42?", "14", "7", "21", "2"],
+    ["What is 2 cubed?", "8", "6", "4", "16"],
+    ["What is the mean of 4, 6, 8, and 10?", "7", "6", "8", "28"],
+    ["What is the median of 2, 5, 8, 11, and 14?", "8", "5", "11", "7"],
+    ["A fair six-sided die is rolled. What is the probability of rolling an even number?", "1/2", "1/3", "1/6", "2/3"],
+    ["Convert 0.2 to a fraction in simplest form.", "1/5", "2/5", "1/2", "20/1"],
+    ["What is the circumference of a circle with radius 4 using C = 2πr?", "8π", "4π", "16π", "2π"],
+    ["How many degrees are in a full turn?", "360 degrees", "180 degrees", "90 degrees", "720 degrees"],
+    ["Solve 5x - 10 = 15.", "x = 5", "x = 3", "x = 25", "x = 1"],
+    ["What is the square root of 81?", "9", "8", "27", "18"],
+    ["What is 3/8 written as a decimal?", "0.375", "0.38", "0.125", "0.875"],
+    ["How many centimeters are in 2.5 meters?", "250 cm", "25 cm", "200 cm", "2,500 cm"],
+    ["What is 18 minus negative 7?", "25", "11", "-25", "9"],
+    ["What is the slope of the line y = 4x - 3?", "4", "-3", "3", "1/4"],
+    ["What is 60 divided by 0.5?", "120", "30", "12", "300"],
+    ["If an item costs $80 and is discounted by 25%, what is the sale price?", "$60", "$55", "$20", "$65"],
+    ["A triangle has a base of 10 and a height of 6. What is its area?", "30 square units", "60 square units", "16 square units", "32 square units"],
+    ["Which number is prime?", "29", "27", "39", "49"],
+    ["What is the value of 2^5?", "32", "10", "25", "64"],
+    ["What is the probability of drawing a red card from a standard 52-card deck?", "1/2", "13/52", "1/4", "1/13"],
+    ["If a car travels 150 miles in 3 hours, what is its average speed?", "50 mph", "45 mph", "60 mph", "450 mph"]
+];
+
+const HISTORY_QUESTIONS: readonly ManualQuestion[] = [
+    ["In what year was the Magna Carta sealed by King John of England?", "1215", "1217", "1066", "1492"],
+    ["Which civilization built Machu Picchu?", "The Inca", "The Maya", "The Roman", "The Phoenician"],
+    ["Who was the first U.S. president?", "George Washington", "Thomas Jefferson", "Abraham Lincoln", "John Adams"],
+    ["The Renaissance began in which present-day country?", "Italy", "France", "England", "Spain"],
+    ["In what year did the Berlin Wall fall?", "1989", "1991", "1975", "1985"],
+    ["Which empire was ruled from Constantinople after 330 CE?", "The Byzantine Empire", "The Ottoman Empire", "The Mongol Empire", "The Aztec Empire"],
+    ["Who wrote the Declaration of Independence's principal draft?", "Thomas Jefferson", "James Madison", "Benjamin Franklin", "George Mason"],
+    ["Which battle ended Napoleon's rule as emperor in 1815?", "Waterloo", "Trafalgar", "Austerlitz", "Leipzig"],
+    ["The Rosetta Stone helped scholars decipher which writing systems?", "Egyptian hieroglyphs and demotic", "Mayan glyphs and Aztec script", "Linear B and cuneiform", "Sanskrit and Aramaic"],
+    ["Which event began in 1775 and led to U.S. independence?", "The American Revolutionary War", "The War of 1812", "The Mexican-American War", "The American Civil War"],
+    ["Who was the first emperor of a unified China?", "Qin Shi Huang", "Kublai Khan", "Emperor Wu of Han", "Sun Yat-sen"],
+    ["The Industrial Revolution began first in which country?", "Great Britain", "Germany", "United States", "Japan"],
+    ["In what year did World War I begin?", "1914", "1917", "1939", "1905"],
+    ["Who led the Haitian Revolution and helped establish independent Haiti?", "Toussaint Louverture", "Simón Bolívar", "Jean-Jacques Dessalines alone", "Napoleon Bonaparte"],
+    ["Which ancient city was destroyed by Mount Vesuvius in 79 CE?", "Pompeii", "Carthage", "Troy", "Sparta"],
+    ["The Treaty of Versailles formally ended which conflict?", "World War I", "World War II", "The Crimean War", "The Franco-Prussian War"],
+    ["Who became South Africa's first Black president in 1994?", "Nelson Mandela", "Desmond Tutu", "Thabo Mbeki", "F. W. de Klerk"],
+    ["Which civilization developed along the Indus River?", "The Indus Valley Civilization", "The Akkadian Empire", "The Olmec Civilization", "The Minoan Civilization"],
+    ["In what year did the Soviet Union launch Sputnik 1?", "1957", "1961", "1949", "1969"],
+    ["Which document limited the English monarch and influenced constitutional government in 1215?", "Magna Carta", "Bill of Rights 1689", "Petition of Right", "Domesday Book"],
+    ["Who commanded the Allied invasion of Normandy on D-Day?", "Dwight D. Eisenhower", "Douglas MacArthur", "George Patton", "Omar Bradley alone"],
+    ["Which empire conquered Constantinople in 1453?", "The Ottoman Empire", "The Mongol Empire", "The Byzantine Empire", "The Holy Roman Empire"],
+    ["The Meiji Restoration began in which year?", "1868", "1853", "1912", "1945"],
+    ["Who was the first woman to win a Nobel Prize?", "Marie Curie", "Rosalind Franklin", "Ada Lovelace", "Florence Nightingale"],
+    ["The Silk Road primarily connected China with which wider region?", "The Mediterranean world", "Australia", "Sub-Saharan Africa only", "Northern Scandinavia only"],
+    ["Which war ended with the Treaty of Paris in 1783?", "The American Revolutionary War", "The Seven Years' War", "The War of 1812", "The Napoleonic Wars"],
+    ["Who issued the Emancipation Proclamation in 1863?", "Abraham Lincoln", "Andrew Johnson", "Ulysses S. Grant", "Frederick Douglass"],
+    ["Which ancient Greek city-state is associated with direct democracy in the fifth century BCE?", "Athens", "Sparta", "Corinth", "Thebes"],
+    ["What event caused the United States to enter World War II?", "Japan's attack on Pearl Harbor", "The invasion of Poland", "The fall of France", "The Battle of Britain"],
+    ["In what year did humans first land on the Moon?", "1969", "1967", "1972", "1959"]
+];
+
+const GAME_VERSIONS: readonly PromotionVersion[] = FIELDS.map((field, versionIndex) => ({
     id: versionIndex + 1,
     label: `Version ${versionIndex + 1} • ${VERSION_LABELS[versionIndex]}`,
     questions: GAMES.map((game, gameIndex) => {
@@ -91,6 +172,12 @@ export const PROMOTION_VERSIONS: readonly PromotionVersion[] = FIELDS.map((field
         };
     })
 }));
+
+export const PROMOTION_VERSIONS: readonly PromotionVersion[] = [
+    ...GAME_VERSIONS,
+    manualVersion(6, "Math Fundamentals", MATH_QUESTIONS),
+    manualVersion(7, "World History", HISTORY_QUESTIONS)
+];
 
 export function getPromotionVersion(versionId: number): PromotionVersion {
     const version = PROMOTION_VERSIONS.find(item => item.id === versionId);

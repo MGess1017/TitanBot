@@ -8,7 +8,7 @@ import {
     BOT_OWNER_USER_ID, PROMOTION_CATEGORY_ID, PROMOTION_DATA_FILE
 } from "../core/config";
 import { PromotionStore, PROMOTION_RANKS, type PromotionAttempt } from "../../features/promotions";
-import { getPromotionVersion } from "../../features/promotionQuestions";
+import { getPromotionVersion, PROMOTION_VERSIONS } from "../../features/promotionQuestions";
 import { appendAuditEvent } from "../core/audit";
 import { getGuildPanelMessageId, setGuildPanelMessageId } from "../moderation/store";
 import { privateReplyPayload, upsertManagedPanel } from "../ui/panels";
@@ -96,7 +96,7 @@ function launcherPayload(guildId: string) {
                 "## FNT Promotion Command",
                 "Launch a private 30-question factual gaming examination, then approve or deny qualified candidates.",
                 "",
-                "**Passing:** 25/30\n**Versions:** 5 rotating versions\n**Review:** Owner approval required\n**Ranks:** Owner • Admiral • Shaman • Grunt • Initiate",
+                "**Passing:** 25/30\n**Versions:** 7 rotating versions\n**Rare outcome:** 1% Golden Ticket\n**Review:** Owner approval required\n**Ranks:** Owner • Admiral • Shaman • Grunt • Initiate",
                 "",
                 `-# Pending decisions: **${pending}** • Candidate panels are delivered privately by DM.`
             ].join("\n"))
@@ -121,6 +121,23 @@ async function upsertPromotionPanel(channel: TextChannel): Promise<void> {
 }
 
 function candidateInvite(attempt: PromotionAttempt) {
+    if (attempt.goldenTicket) {
+        return {
+            embeds: [new EmbedBuilder()
+                .setColor(0xf5c542)
+                .setTitle("🎟️ GOLDEN TICKET AWARDED")
+                .setDescription([
+                    "**You beat the 1-in-100 draw.**",
+                    "",
+                    "Your examination requirement is bypassed. This ticket places you directly into the Owner's promotion review queue.",
+                    "",
+                    "The Owner may promote you at their discretion. The ticket does not automatically grant a rank, promise a timeframe, or guarantee approval."
+                ].join("\n"))
+                .setFooter({ text: `Golden Ticket • Attempt ${attempt.id.slice(0, 8)}` })],
+            components: [],
+            allowedMentions: { parse: [] as const }
+        };
+    }
     return {
         embeds: [new EmbedBuilder()
             .setColor(0xf59e0b)
@@ -132,7 +149,7 @@ function candidateInvite(attempt: PromotionAttempt) {
                 "",
                 "This panel is private to you. Your answers, score and final decision are logged."
             ].join("\n"))
-            .setFooter({ text: `Version ${attempt.versionId}/5 • Attempt ${attempt.id.slice(0, 8)}` })],
+            .setFooter({ text: `Version ${attempt.versionId}/${PROMOTION_VERSIONS.length} • Attempt ${attempt.id.slice(0, 8)}` })],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(`${PROMOTION_PREFIX}begin:${attempt.id}`).setLabel("Begin Private Test").setStyle(ButtonStyle.Success)
         )],
@@ -194,7 +211,9 @@ function ownerResults(attempts: PromotionAttempt[], all: boolean) {
         .setDescription(selected.length
             ? selected.map(attempt => [
                 `<@${attempt.candidateId}> • **${attempt.status.toUpperCase()}**`,
-                `Score: **${attempt.score ?? "-"} / 30** • Version **${attempt.versionId}** • <t:${Math.floor((attempt.completedAt || attempt.createdAt) / 1000)}:R>`,
+                attempt.goldenTicket
+                    ? `Outcome: **🎟️ GOLDEN TICKET** • <t:${Math.floor((attempt.completedAt || attempt.createdAt) / 1000)}:R>`
+                    : `Score: **${attempt.score ?? "-"} / 30** • Version **${attempt.versionId}** • <t:${Math.floor((attempt.completedAt || attempt.createdAt) / 1000)}:R>`,
                 attempt.reviewReason ? `Note: ${attempt.reviewReason}` : "",
                 attempt.inviteDeliveryFailed ? "⚠️ Candidate DM delivery failed; relaunch is available." : "",
                 attempt.decisionDeliveryFailed ? "⚠️ Decision DM delivery failed; resend is available." : ""
@@ -206,7 +225,9 @@ function ownerResults(attempts: PromotionAttempt[], all: boolean) {
         .setPlaceholder(all ? "Inspect a completed test" : "Select a qualified candidate")
         .addOptions(selected.map(attempt => ({
             label: `${attempt.candidateId} • ${attempt.status}`.slice(0, 100),
-            description: `Score ${attempt.score ?? "-"} / 30 • Version ${attempt.versionId}`.slice(0, 100),
+            description: (attempt.goldenTicket
+                ? "Golden Ticket • Owner discretion"
+                : `Score ${attempt.score ?? "-"} / 30 • Version ${attempt.versionId}`).slice(0, 100),
             value: attempt.id
         })));
     return {
@@ -217,17 +238,26 @@ function ownerResults(attempts: PromotionAttempt[], all: boolean) {
 }
 
 function reviewPayload(attempt: PromotionAttempt) {
-    const lines = attempt.answers.map((answer, index) => `${index + 1}. ${answer === null ? "Unanswered" : `Choice ${answer + 1}`}`).join(" ");
+    const lines = attempt.goldenTicket
+        ? "No questions required — Golden Ticket bypass."
+        : attempt.answers.map((answer, index) => `${index + 1}. ${answer === null ? "Unanswered" : `Choice ${answer + 1}`}`).join(" ");
+    const description = attempt.goldenTicket
+        ? [
+            `<@${attempt.candidateId}> received a **Golden Ticket** from the 1-in-100 launch draw.`,
+            "The 25/30 examination requirement is bypassed, but promotion remains entirely at Owner discretion.",
+            `Status: **${attempt.status.toUpperCase()}**`
+        ]
+        : [
+            `<@${attempt.candidateId}> completed **Version ${attempt.versionId}** with **${attempt.score}/30**.`,
+            attempt.qualified ? "The candidate qualifies for owner approval." : "The candidate did not reach the 25/30 threshold.",
+            `Status: **${attempt.status.toUpperCase()}**`
+        ];
     return {
         embeds: [new EmbedBuilder()
-            .setColor(attempt.qualified ? 0x22c55e : 0xef4444)
-            .setTitle(`Promotion Candidate • ${attempt.candidateId}`)
-            .setDescription([
-                `<@${attempt.candidateId}> completed **Version ${attempt.versionId}** with **${attempt.score}/30**.`,
-                attempt.qualified ? "The candidate qualifies for owner approval." : "The candidate did not reach the 25/30 threshold.",
-                `Status: **${attempt.status.toUpperCase()}**`
-            ].join("\n"))
-            .addFields({ name: "Recorded Answers", value: lines.slice(0, 1024), inline: false })
+            .setColor(attempt.goldenTicket ? 0xf5c542 : attempt.qualified ? 0x22c55e : 0xef4444)
+            .setTitle(attempt.goldenTicket ? `🎟️ Golden Ticket Holder • ${attempt.candidateId}` : `Promotion Candidate • ${attempt.candidateId}`)
+            .setDescription(description.join("\n"))
+            .addFields({ name: attempt.goldenTicket ? "Test Requirement" : "Recorded Answers", value: lines.slice(0, 1024), inline: false })
             .setFooter({ text: `Attempt ${attempt.id} • Started ${new Date(attempt.createdAt).toISOString()}` })],
         components: attempt.status === "pending" ? [
             new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -256,9 +286,11 @@ function reviewPayload(attempt: PromotionAttempt) {
 async function notifyOwnerCandidateResult(guild: Guild, attempt: PromotionAttempt): Promise<void> {
     const owner = await guild.client.users.fetch(BOT_OWNER_USER_ID);
     await owner.send({
-        embeds: [new EmbedBuilder().setColor(attempt.qualified ? 0x22c55e : 0xef4444)
-            .setTitle(attempt.qualified ? "Promotion Test Awaiting Review" : "Promotion Test Completed")
-            .setDescription(`<@${attempt.candidateId}> scored **${attempt.score}/30** on Version ${attempt.versionId}.\n${attempt.qualified ? "Open the Promotion panel to approve or deny." : "No owner review is required."}`)]
+        embeds: [new EmbedBuilder().setColor(attempt.goldenTicket ? 0xf5c542 : attempt.qualified ? 0x22c55e : 0xef4444)
+            .setTitle(attempt.goldenTicket ? "🎟️ Golden Ticket Holder Awaiting Review" : attempt.qualified ? "Promotion Test Awaiting Review" : "Promotion Test Completed")
+            .setDescription(attempt.goldenTicket
+                ? `<@${attempt.candidateId}> won the **1-in-100 Golden Ticket** and bypassed the exam.\nOpen the Promotion panel to approve or deny promotion at your discretion.`
+                : `<@${attempt.candidateId}> scored **${attempt.score}/30** on Version ${attempt.versionId}.\n${attempt.qualified ? "Open the Promotion panel to approve or deny." : "No owner review is required."}`)]
     }).catch(error => console.warn("[promotion] Could not notify owner of test result:", error));
 }
 
@@ -311,12 +343,18 @@ export async function handlePromotionInteraction(interaction: Interaction): Prom
                 store.markInviteDelivery(attempt.id, true);
                 throw new Error("The candidate's DMs are closed. Enable DMs and launch the test again.");
             }
-            appendAuditEvent(activeAttempt ? "promotion_test_relaunched" : "promotion_test_launched", {
+            appendAuditEvent(activeAttempt
+                ? "promotion_test_relaunched"
+                : attempt.goldenTicket ? "promotion_golden_ticket_awarded" : "promotion_test_launched", {
                 attemptId: attempt.id, guildId: attempt.guildId, candidateId,
-                requestedById: interaction.user.id, versionId: attempt.versionId
+                requestedById: interaction.user.id, versionId: attempt.versionId,
+                goldenTicket: attempt.goldenTicket
             });
+            if (attempt.goldenTicket) await notifyOwnerCandidateResult(interaction.guild, attempt);
             await interaction.reply({
-                content: `Private Version ${attempt.versionId} test ${activeAttempt ? "re-sent" : "sent"} to <@${candidateId}>.`,
+                content: attempt.goldenTicket
+                    ? `🎟️ <@${candidateId}> received a **Golden Ticket**. The Owner has been notified for discretionary review.`
+                    : `Private Version ${attempt.versionId} test ${activeAttempt ? "re-sent" : "sent"} to <@${candidateId}>.`,
                 flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }
             });
             return true;
@@ -430,7 +468,8 @@ export async function handlePromotionInteraction(interaction: Interaction): Prom
             requireOwner(interaction);
             if (!interaction.guild) throw new Error("This action must be used in the server.");
             const attempt = store.get(parts[2]);
-            if (!attempt || attempt.status !== "active" || attempt.inviteDeliveryFailed !== true) {
+            if (!attempt || !(attempt.status === "active" || (attempt.goldenTicket && attempt.status === "pending"))
+                || attempt.inviteDeliveryFailed !== true) {
                 throw new Error("There is no failed candidate delivery to recover.");
             }
             const member = await interaction.guild.members.fetch(attempt.candidateId).catch(() => null);
@@ -490,7 +529,9 @@ function approvalConfirmation(attempt: PromotionAttempt, rank: Exclude<typeof PR
             .setTitle("Confirm Promotion")
             .setDescription([
                 `Candidate: <@${attempt.candidateId}>`,
-                `Test result: **${attempt.score}/30** • Version ${attempt.versionId}`,
+                attempt.goldenTicket
+                    ? "Entry: **🎟️ Golden Ticket bypass**"
+                    : `Test result: **${attempt.score}/30** • Version ${attempt.versionId}`,
                 `Assign rank: **${rank}**`,
                 "",
                 "Confirming will replace the candidate's other FNT promotion roles and send a private outcome DM."
@@ -536,8 +577,14 @@ function promotionDecisionEmbed(attempt: PromotionAttempt): EmbedBuilder {
         .setColor(attempt.status === "approved" ? 0x22c55e : 0xef4444)
         .setTitle(attempt.status === "approved" ? "FNT Promotion Approved" : "FNT Promotion Not Approved")
         .setDescription(attempt.status === "approved"
-            ? `Congratulations. Your **${attempt.score}/30** result was approved and your rank is now **${attempt.rank}**.`
-            : `Your **${attempt.score}/30** result did not result in promotion.\nReason: ${attempt.reviewReason || "Owner review decision."}`)
-        .setFooter({ text: `Test Version ${attempt.versionId} • Owner decision logged` })
+            ? attempt.goldenTicket
+                ? `Congratulations. Your **Golden Ticket promotion** was approved at Owner discretion and your rank is now **${attempt.rank}**.`
+                : `Congratulations. Your **${attempt.score}/30** result was approved and your rank is now **${attempt.rank}**.`
+            : attempt.goldenTicket
+                ? `Your **Golden Ticket** was reviewed but did not result in promotion.\nReason: ${attempt.reviewReason || "Owner review decision."}`
+                : `Your **${attempt.score}/30** result did not result in promotion.\nReason: ${attempt.reviewReason || "Owner review decision."}`)
+        .setFooter({ text: attempt.goldenTicket
+            ? "Golden Ticket • Owner discretion • Decision logged"
+            : `Test Version ${attempt.versionId} • Owner decision logged` })
         .setTimestamp();
 }

@@ -8,26 +8,28 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-034",
-    title: "FNTCORD — Patch 034: Reliability & Operations Refactor",
-    intro: "Shared panel recovery, external API resilience, and dependency telemetry make the bot easier to operate and diagnose.",
+    id: "fnt-patch-036",
+    title: "FNTCORD — Patch 036: Golden Ticket Promotion Draw",
+    intro: "Seven factual promotion versions are live, with a rare 1-in-100 path that can bypass the exam.",
     sections: [
         {
-            name: "01 • External API Recovery",
+            name: "01 • Math, History & Golden Tickets",
             lines: [
-                "IGN, Tarkov, X, and Jagex lookups now use per-host rate limits, bounded retries, timeouts, and backoff.",
-                "Dependency request volume, failure rate, latency, retries and last errors are persisted into health telemetry and alert on degradation."
+                "Version 6 covers arithmetic, algebra, geometry, probability, percentages, fractions and number theory.",
+                "Version 7 covers factual world history from ancient civilizations through the twentieth century.",
+                "Every new launch has a 1% chance to award a Golden Ticket and skip all 30 questions."
             ]
         },
         {
-            name: "02 • Unified Panel & Test Infrastructure",
+            name: "02 • Owner Discretion Preserved",
             lines: [
-                "Managed panels now share one in-place update and deleted-message recovery path for consistent behavior.",
-                "Repeated async failures trigger throttled ops alerts, while new end-to-end checks cover message recovery, private payloads and observability."
+                "Each question includes one correct answer, one similar incorrect choice and two clearly wrong choices.",
+                "The promotion bank now has seven randomized versions and 210 unique factual questions.",
+                "A Golden Ticket only enters the review queue; it never grants a rank or guarantees promotion automatically."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 034 • Reliability & Operations Refactor"
+    footer: "FNTCORD • Patch 036 • Golden Ticket Promotion Draw"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

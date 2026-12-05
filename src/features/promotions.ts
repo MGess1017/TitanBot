@@ -3,6 +3,7 @@ import { queueJsonWrite, readJsonSnapshot } from "../runtime/jsonPersistence";
 import { PROMOTION_VERSIONS, scorePromotionAnswers } from "./promotionQuestions";
 
 export const PROMOTION_PASS_SCORE = 25;
+export const PROMOTION_GOLDEN_TICKET_ODDS = 100;
 export const PROMOTION_RANKS = ["Owner", "Admiral", "Shaman", "Grunt", "Initiate"] as const;
 export type PromotionRank = typeof PROMOTION_RANKS[number];
 export type PromotionAttemptStatus = "active" | "failed" | "pending" | "approved" | "denied";
@@ -27,6 +28,7 @@ export type PromotionAttempt = {
     reviewedAt: number | null;
     inviteDeliveryFailed: boolean;
     decisionDeliveryFailed: boolean;
+    goldenTicket: boolean;
 };
 type PromotionSnapshot = { schemaVersion: 1; attempts: PromotionAttempt[] };
 
@@ -76,7 +78,8 @@ function parseAttempt(raw: unknown): PromotionAttempt | null {
         completedAt: Number(raw.completedAt) || null,
         reviewedAt: Number(raw.reviewedAt) || null,
         inviteDeliveryFailed: raw.inviteDeliveryFailed === true,
-        decisionDeliveryFailed: raw.decisionDeliveryFailed === true
+        decisionDeliveryFailed: raw.decisionDeliveryFailed === true,
+        goldenTicket: raw.goldenTicket === true
     };
 }
 
@@ -96,7 +99,13 @@ export class PromotionStore {
         queueJsonWrite(this.filePath, this.snapshot);
     }
 
-    start(guildId: string, candidateId: string, requestedById: string, now = Date.now()): PromotionAttempt {
+    start(
+        guildId: string,
+        candidateId: string,
+        requestedById: string,
+        now = Date.now(),
+        random: (maximum: number) => number = randomInt
+    ): PromotionAttempt {
         const existing = this.snapshot.attempts.find(attempt =>
             attempt.guildId === guildId && attempt.candidateId === candidateId
             && (attempt.status === "active" || attempt.status === "pending" || attempt.status === "approved"));
@@ -107,18 +116,24 @@ export class PromotionStore {
         }
         const attemptedVersions = new Set(this.snapshot.attempts
             .filter(attempt => attempt.guildId === guildId && attempt.candidateId === candidateId)
+            .filter(attempt => !attempt.goldenTicket)
             .map(attempt => attempt.versionId));
-        const availableVersion = PROMOTION_VERSIONS.find(version => !attemptedVersions.has(version.id));
-        if (!availableVersion) throw new Error("That candidate has completed all five promotion test versions.");
+        const goldenTicket = random(PROMOTION_GOLDEN_TICKET_ODDS) === 0;
+        const availableVersion = goldenTicket
+            ? null
+            : PROMOTION_VERSIONS.find(version => !attemptedVersions.has(version.id));
+        if (!goldenTicket && !availableVersion) throw new Error("That candidate has completed all seven promotion test versions.");
         const attempt: PromotionAttempt = {
             id: randomUUID(), guildId, candidateId, requestedById,
-            versionId: availableVersion.id,
+            versionId: availableVersion?.id || 0,
             questionOrder: shuffle(Array.from({ length: 30 }, (_, index) => index)),
             optionOrders: Array.from({ length: 30 }, () => shuffle([0, 1, 2, 3])),
             answers: Array.from({ length: 30 }, () => null),
-            page: 0, status: "active", score: null, qualified: false, rank: null,
-            reviewReason: "", reviewedById: null, createdAt: now, completedAt: null, reviewedAt: null,
-            inviteDeliveryFailed: false, decisionDeliveryFailed: false
+            page: 0, status: goldenTicket ? "pending" : "active", score: goldenTicket ? 30 : null,
+            qualified: goldenTicket, rank: null,
+            reviewReason: goldenTicket ? "Golden Ticket awarded; Owner discretion required." : "",
+            reviewedById: null, createdAt: now, completedAt: goldenTicket ? now : null, reviewedAt: null,
+            inviteDeliveryFailed: false, decisionDeliveryFailed: false, goldenTicket
         };
         this.snapshot.attempts.push(attempt);
         this.save();
@@ -132,7 +147,7 @@ export class PromotionStore {
 
     markInviteDelivery(id: string, failed: boolean): void {
         const attempt = this.snapshot.attempts.find(item => item.id === id);
-        if (!attempt || attempt.status !== "active") return;
+        if (!attempt || (attempt.status !== "active" && !(attempt.goldenTicket && attempt.status === "pending"))) return;
         attempt.inviteDeliveryFailed = failed;
         this.save();
     }
