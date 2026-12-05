@@ -17,7 +17,10 @@ function getFeedXml(): Promise<string> {
         headers: {
             "User-Agent": "TitanBot-IGN-Games-News/1.0",
             Accept: "application/rss+xml, application/xml, text/xml"
-        }
+        },
+        dependency: "ign-games-feed",
+        rateLimitMs: 1_000,
+        maxRetries: 3
     });
 }
 
@@ -35,7 +38,10 @@ async function pollIgnGamesNews(): Promise<void> {
             if (!item.imageUrl) {
                 const articleHtml = await getHttpsText(new URL(item.link), {
                     headers: { "User-Agent": "TitanBot-IGN-Games-News/1.0", Accept: "text/html" },
-                    maxBytes: 1024 * 1024
+                    maxBytes: 1024 * 1024,
+                    dependency: "ign-article-art",
+                    rateLimitMs: 500,
+                    maxRetries: 2
                 }).catch(error => {
                     console.warn(`[ignGamesNews] Could not load article artwork for ${item.link}:`, error);
                     return "";

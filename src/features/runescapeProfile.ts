@@ -1,4 +1,5 @@
 import { EmbedBuilder, escapeMarkdown } from "discord.js";
+import { getHttpsText } from "../bot/core/https";
 
 export const DEFAULT_RS3_PLAYER = "GzaWizz";
 type Quest = { title: string; status: "COMPLETED" | "STARTED" | "NOT_STARTED" };
@@ -56,6 +57,7 @@ export async function fetchRs3Profile(name: string, request: typeof fetch = fetc
             if (isRecord(data) && (data.error === "PROFILE_PRIVATE" || data.error === 2)) {
                 return { stats: null, statsNotice: "RuneMetrics stats are private." };
             }
+
             if (!isRecord(data) || !isCount(data.combatlevel) || !isCount(data.totalskill) || !isCount(data.totalxp)) {
                 throw new Error("RuneMetrics profile stats are unavailable.");
             }
@@ -76,6 +78,37 @@ export async function fetchRs3Profile(name: string, request: typeof fetch = fetc
     }
     const profile = parseRs3QuestProfile(await response.json());
     return { ...profile, ...await metrics, fetchedAt: Date.now() };
+}
+
+export async function fetchRs3ProfileResilient(name: string): Promise<Rs3Profile> {
+    const player = normalizeRs3Name(name);
+    const questUrl = new URL(`https://secure.runescape.com/m=adventurers-log/api/v1/playerData/${encodeURIComponent(player)}?includeQuests=true`);
+    const metricsUrl = new URL(`https://apps.runescape.com/runemetrics/profile/profile?user=${encodeURIComponent(player)}&activities=0`);
+    const metrics = getHttpsText(metricsUrl, {
+        dependency: "jagex-runemetrics", timeoutMs: 6_000, maxBytes: 512_000,
+        rateLimitMs: 500, maxRetries: 2
+    }).then(text => JSON.parse(text) as unknown).catch(error => {
+        console.warn("[rs3] Resilient RuneMetrics lookup failed:", error);
+        return null;
+    });
+    const profileRaw: unknown = JSON.parse(await getHttpsText(questUrl, {
+        dependency: "jagex-adventurers-log", timeoutMs: 10_000, maxBytes: 1024 * 1024,
+        rateLimitMs: 500, maxRetries: 2
+    }));
+    const profile = parseRs3QuestProfile(profileRaw);
+    const metricsRaw = await metrics;
+    if (isRecord(metricsRaw) && (metricsRaw.error === "PROFILE_PRIVATE" || metricsRaw.error === 2)) {
+        return { ...profile, stats: null, statsNotice: "RuneMetrics stats are private.", fetchedAt: Date.now() };
+    }
+    const stats = isRecord(metricsRaw) && isCount(metricsRaw.combatlevel)
+        && isCount(metricsRaw.totalskill) && isCount(metricsRaw.totalxp)
+        ? { combat: metricsRaw.combatlevel, totalLevel: metricsRaw.totalskill, totalXp: metricsRaw.totalxp }
+        : null;
+    return {
+        ...profile, stats,
+        statsNotice: stats ? null : "RuneMetrics stats are currently unavailable.",
+        fetchedAt: Date.now()
+    };
 }
 
 export function buildRs3ProfileEmbed(profile: Rs3Profile): EmbedBuilder {

@@ -80,7 +80,9 @@ function getStreamId(guildId: string, kind: TarkovNewsKind): string {
 }
 
 async function pollWiki(guildId: string, channels: TarkovNewsChannels): Promise<void> {
-    const html = await getHttpsText(new URL(TARKOV_NEWS_URL), { headers: REQUEST_HEADERS });
+    const html = await getHttpsText(new URL(TARKOV_NEWS_URL), {
+        headers: REQUEST_HEADERS, dependency: "tarkovwiki-news", rateLimitMs: 1_000, maxRetries: 3
+    });
     const items = parseTarkovWikiNews(html);
     if (items.length === 0) throw new Error("TarkovWiki news page contained no parseable announcements.");
     for (const kind of ["news", "patch"] as const) {
@@ -93,7 +95,10 @@ async function pollWiki(guildId: string, channels: TarkovNewsChannels): Promise<
                 if (!item.imageUrl) {
                     const articleHtml = await getHttpsText(new URL(item.url), {
                         headers: REQUEST_HEADERS,
-                        maxBytes: 1024 * 1024
+                        maxBytes: 1024 * 1024,
+                        dependency: "steam-tarkov-article",
+                        rateLimitMs: 500,
+                        maxRetries: 2
                     }).catch(error => {
                         console.warn(`[tarkovNews] Could not load article artwork for ${item.url}:`, error);
                         return "";
@@ -115,7 +120,8 @@ async function resolveNikitaUserId(): Promise<string> {
     const url = new URL(`https://api.x.com/2/users/by/username/${NIKITA_USERNAME}`);
     url.searchParams.set("user.fields", "profile_image_url");
     const result: unknown = JSON.parse(await getHttpsText(url, {
-        headers: { ...REQUEST_HEADERS, Authorization: `Bearer ${X_API_BEARER_TOKEN}` }
+        headers: { ...REQUEST_HEADERS, Authorization: `Bearer ${X_API_BEARER_TOKEN}` },
+        dependency: "x-user-lookup", rateLimitMs: 1_000, maxRetries: 2
     }));
     if (!result || typeof result !== "object" || !("data" in result)) {
         throw new Error("X did not return a user record for @nikgeneburn.");
@@ -143,7 +149,8 @@ async function pollNikita(guildId: string, channel: TextChannel): Promise<void> 
     url.searchParams.set("user.fields", "profile_image_url");
     url.searchParams.set("media.fields", "url,preview_image_url,type");
     const payload: unknown = JSON.parse(await getHttpsText(url, {
-        headers: { ...REQUEST_HEADERS, Authorization: `Bearer ${X_API_BEARER_TOKEN}` }
+        headers: { ...REQUEST_HEADERS, Authorization: `Bearer ${X_API_BEARER_TOKEN}` },
+        dependency: "x-nikita-timeline", rateLimitMs: 2_000, maxRetries: 2
     }));
     const items = parseNikitaTweets(payload);
     await publishTarkovStream(

@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-033",
-    title: "FNTCORD — Patch 033: Promotion Safeguards & Clan Operations",
-    intro: "Promotion reviews are tamper-resistant, and clans now operate with private HQs, rankings and seasonal progression.",
+    id: "fnt-patch-034",
+    title: "FNTCORD — Patch 034: Reliability & Operations Refactor",
+    intro: "Shared panel recovery, external API resilience, and dependency telemetry make the bot easier to operate and diagnose.",
     sections: [
         {
-            name: "01 • Protected Promotion Workflow",
+            name: "01 • External API Recovery",
             lines: [
-                "Each test now randomizes both question and answer-option order; retries reuse the active attempt instead of creating duplicates.",
-                "Owner approval requires a fresh confirmation and role hierarchy check, while stale decisions and failed DMs remain recoverable and logged."
+                "IGN, Tarkov, X, and Jagex lookups now use per-host rate limits, bounded retries, timeouts, and backoff.",
+                "Dependency request volume, failure rate, latency, retries and last errors are persisted into health telemetry and alert on degradation."
             ]
         },
         {
-            name: "02 • Clan HQ & Seasonal Competition",
+            name: "02 • Unified Panel & Test Infrastructure",
             lines: [
-                "Clans gain private announcement and voice channels, total-XP leaderboard ranking, senior officers, bans and recruitment applications.",
-                "Quarterly XP achievements track 100K, 1M and 10M activity milestones, with baselines persisted per member."
+                "Managed panels now share one in-place update and deleted-message recovery path for consistent behavior.",
+                "Repeated async failures trigger throttled ops alerts, while new end-to-end checks cover message recovery, private payloads and observability."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 033 • Promotion Safeguards & Clan Operations"
+    footer: "FNTCORD • Patch 034 • Reliability & Operations Refactor"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

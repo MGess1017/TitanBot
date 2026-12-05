@@ -4,7 +4,7 @@ import {
     buildHubSection, buildHubSettings, withHubNavigation, INQUIRY_IDS, INQUIRY_TITLE, INQUIRY_LEGACY_TITLE, INQUIRY_PREVIOUS_TITLE,
     inquiryControls, type InquiryPayload
 } from "../../features/inquiryPanel";
-import { buildRs3ProfileEmbed, fetchRs3Profile, normalizeRs3Name } from "../../features/runescapeProfile";
+import { buildRs3ProfileEmbed, fetchRs3ProfileResilient, normalizeRs3Name } from "../../features/runescapeProfile";
 import { normalizeHubPreferences } from "../../game/hubPreferences";
 import { ensureUser, savePoints } from "../../utils";
 import { buildInventoryPayload } from "../../game/payloads";
@@ -188,7 +188,7 @@ export async function handleInquiryInteraction(interaction: Interaction): Promis
         } else if (target === "rs3" || target.startsWith("rs3player:")) {
             const name = target.startsWith("rs3player:") ? target.slice("rs3player:".length) : preferences.rs3Name;
             if (!name) throw new Error("Save a preferred player in Customize or use RuneScape Search.");
-            payload = { embed: buildRs3ProfileEmbed(await fetchRs3Profile(name)).toJSON(), components: [
+            payload = { embed: buildRs3ProfileEmbed(await fetchRs3ProfileResilient(name)).toJSON(), components: [
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
                     new ButtonBuilder().setCustomId(INQUIRY_IDS.rs3).setLabel("Search Another Player").setStyle(ButtonStyle.Secondary),
                     new ButtonBuilder().setCustomId(INQUIRY_IDS.saveName).setLabel("Save Preferred Player").setStyle(ButtonStyle.Secondary)

@@ -10,8 +10,8 @@ import {
 import { PromotionStore, PROMOTION_RANKS, type PromotionAttempt } from "../../features/promotions";
 import { getPromotionVersion } from "../../features/promotionQuestions";
 import { appendAuditEvent } from "../core/audit";
-import { messageHasTitle } from "../ui/componentsV2";
 import { getGuildPanelMessageId, setGuildPanelMessageId } from "../moderation/store";
+import { privateReplyPayload, upsertManagedPanel } from "../ui/panels";
 
 export const PROMOTION_PREFIX = "promotion:";
 const PROMOTION_PANEL_TITLE = "FNTCORD | PROMOTION COMMAND";
@@ -113,12 +113,10 @@ function launcherPayload(guildId: string) {
 }
 
 async function upsertPromotionPanel(channel: TextChannel): Promise<void> {
-    const recent = await channel.messages.fetch({ limit: 100 });
     const storedId = getGuildPanelMessageId(channel.guild.id, "promotionPanel");
-    const stored = storedId ? recent.find(message => message.id === storedId) : null;
-    const existing = stored || recent.find(message =>
-        message.author.id === channel.guild.client.user.id && messageHasTitle(message, PROMOTION_PANEL_TITLE));
-    const message = existing ? await existing.edit(launcherPayload(channel.guild.id)) : await channel.send(launcherPayload(channel.guild.id));
+    const message = await upsertManagedPanel(
+        channel, PROMOTION_PANEL_TITLE, storedId, launcherPayload(channel.guild.id)
+    );
     setGuildPanelMessageId(channel.guild.id, "promotionPanel", message.id);
 }
 
@@ -456,12 +454,13 @@ export async function handlePromotionInteraction(interaction: Interaction): Prom
         }
     } catch (error) {
         const content = `⚠️ ${error instanceof Error ? error.message : "The promotion action failed."}`;
+        const privatePayload = privateReplyPayload({ content });
         if (interaction.replied || interaction.deferred) {
-            await interaction.followUp({ content, flags: interaction.guild ? MessageFlags.Ephemeral : undefined }).catch(() => undefined);
+            await interaction.followUp({ ...privatePayload, flags: interaction.guild ? MessageFlags.Ephemeral : undefined }).catch(() => undefined);
         } else if (interaction.isMessageComponent()) {
-            await interaction.reply({ content, flags: interaction.guild ? MessageFlags.Ephemeral : undefined }).catch(() => undefined);
+            await interaction.reply({ ...privatePayload, flags: interaction.guild ? MessageFlags.Ephemeral : undefined }).catch(() => undefined);
         } else {
-            await interaction.reply({ content, flags: MessageFlags.Ephemeral }).catch(() => undefined);
+            await interaction.reply({ ...privatePayload, flags: MessageFlags.Ephemeral }).catch(() => undefined);
         }
         return true;
     }

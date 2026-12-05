@@ -11,14 +11,15 @@ import {
 import { CLAN_XP_REQUIREMENT, type Clan, type ClanCustomization } from "../../features/clans";
 import { BOT_OWNER_USER_ID, CLAN_CHANNEL_ID } from "../core/config";
 import {
-    ensureClanChannelAccess, ensureClanInfrastructure, evaluateClanAchievements, getClanLeaderboard, getClanStore,
+    clanPanelMessageId, ensureClanChannelAccess, ensureClanInfrastructure, evaluateClanAchievements, getClanLeaderboard, getClanStore,
     rememberClanPanelMessage, removeClanInfrastructure, syncAllClanInfrastructure, syncClanChannelAccess
 } from "../core/clans";
 import { appendAuditEvent } from "../core/audit";
 import { ensureUser } from "../../utils";
 import { rejectIfRateLimited } from "../../runtime/rateLimit";
 import { COMMAND_RATE_LIMIT_WINDOW_MS } from "../core/config";
-import { messageHasTitle } from "../ui/componentsV2";
+import { upsertManagedPanel } from "../ui/panels";
+import { privateReplyPayload } from "../ui/panels";
 
 type ManagementSession = { id: string; userId: string; clanId: string; selectedUserId: string | null; page: number; expiresAt: number };
 const sessions = new Map<string, ManagementSession>();
@@ -52,9 +53,7 @@ function getSession(id: string, userId: string, clanId?: string): ManagementSess
 export async function ensureClanPanelForGuild(guild: Guild): Promise<void> {
     const channel = await ensureClanChannelAccess(guild);
     const payload = buildClanLauncher();
-    const recent = await channel.messages.fetch({ limit: 100 });
-    const existing = recent.find(message => message.author.id === guild.client.user.id && messageHasTitle(message, CLAN_PANEL_TITLE));
-    const sent = existing ? await existing.edit(payload) : await channel.send(payload);
+    const sent = await upsertManagedPanel(channel, CLAN_PANEL_TITLE, clanPanelMessageId(guild.id), payload);
     rememberClanPanelMessage(guild.id, sent.id);
     await syncClanChannelAccess(guild, channel);
     await syncAllClanInfrastructure(guild);
@@ -369,8 +368,12 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
         }
     } catch (error) {
         const message = error instanceof Error ? error.message : "The clan action failed.";
-        if (interaction.replied || interaction.deferred) await interaction.followUp({ content: `⚠️ ${message}`, flags: MessageFlags.Ephemeral });
-        else await interaction.reply({ content: `⚠️ ${message}`, flags: MessageFlags.Ephemeral });
+        if (interaction.replied || interaction.deferred) await interaction.followUp({
+            ...privateReplyPayload({ content: `⚠️ ${message}` }), flags: MessageFlags.Ephemeral
+        });
+        else await interaction.reply({
+            ...privateReplyPayload({ content: `⚠️ ${message}` }), flags: MessageFlags.Ephemeral
+        });
         return true;
     }
     return false;

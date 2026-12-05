@@ -7,7 +7,7 @@ import {
 import { ITEM_DEFS } from "../../game/catalog";
 import { handleCoreCommand } from "../../commands/coreCommands";
 import { buildStatusLines } from "../../runtime/health";
-import { buildRs3ProfileEmbed, DEFAULT_RS3_PLAYER, fetchRs3Profile } from "../../features/runescapeProfile";
+import { buildRs3ProfileEmbed, DEFAULT_RS3_PLAYER, fetchRs3ProfileResilient } from "../../features/runescapeProfile";
 import { MAX_XP_ROLE_THRESHOLD } from "../core/config";
 import { client } from "../core/client";
 import { runAsyncWithBoundary } from "../core/metrics";
@@ -71,7 +71,7 @@ export const generalCommands: CommandHandlerMap = {
     },
     rs3: async interaction => {
         const playerName = interaction.options.getString("player")?.trim() || DEFAULT_RS3_PLAYER;
-        return JSON.stringify({ embed: buildRs3ProfileEmbed(await fetchRs3Profile(playerName)).toJSON() });
+        return JSON.stringify({ embed: buildRs3ProfileEmbed(await fetchRs3ProfileResilient(playerName)).toJSON() });
     },
     help: async interaction => {
         return JSON.stringify(await buildHelpPayload("general", interaction.guild));

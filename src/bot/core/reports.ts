@@ -9,7 +9,7 @@ import {
     POINTS_DATA_FILE, TICKET_DATA_FILE, TRADE_DATA_FILE, XP_ROLE_METRICS_FILE
 } from "./config";
 import { client } from "./client";
-import { formatMetricDuration, runtimeMetrics } from "./metrics";
+import { formatMetricDuration, runtimeExternalSummary, runtimeMetrics } from "./metrics";
 import { formatDuration, postOpsAlert, statLabel, statSummary } from "./ops";
 import { type BalanceSlice, balanceTelemetry, saveBalanceTelemetry } from "./telemetry";
 import { appendAuditEvent } from "./audit";
@@ -95,6 +95,11 @@ export function buildHealthEmbed(): EmbedBuilder {
                     `Average downtime: ${formatMetricDuration(avgDowntimeMs)}`,
                     `Total downtime tracked: ${formatMetricDuration(availability.trackedDowntimeMs)}`
                 ].join("\n"),
+                inline: false
+            },
+            {
+                name: "External APIs",
+                value: runtimeExternalSummary(),
                 inline: false
             }
         )

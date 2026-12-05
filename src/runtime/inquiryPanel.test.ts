@@ -204,6 +204,7 @@ async function verifyPrivateInteractions(): Promise<void> {
         rejectIfRateLimited: () => null,
         buildRs3ProfileEmbed,
         fetchRs3Profile: async () => ({ ...parseRs3QuestProfile(questData), stats: null, statsNotice: null, fetchedAt: Date.now() }),
+        fetchRs3ProfileResilient: async () => ({ ...parseRs3QuestProfile(questData), stats: null, statsNotice: null, fetchedAt: Date.now() }),
         buildXpProfilePayload: (user: { id: string }) => JSON.stringify(withHubNavigation({
             embed: { title: `XP ${user.id}`, description: String(savedXp) }, progressionCard: "xp"
         }, "xp")),
