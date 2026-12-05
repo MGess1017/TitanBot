@@ -2,7 +2,7 @@ import {
     ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder
 } from "discord.js";
 import {
-    PET_SPECIES_BY_ID, getPetBattleStats, getPetLevel, getPetRarityAccent,
+    PET_SPECIES_BY_ID, getPetAbility, getPetBattleStats, getPetLevel, getPetRarityAccent,
     getPetStage, getPetValuation, type OwnedPet, type PetEgg
 } from "../game/pets";
 
@@ -10,6 +10,7 @@ export const PET_PANEL_PREFIX = "pet:";
 
 export function buildPetWorkspace(_userId: string, pets: OwnedPet[], eggs: PetEgg[], selected: OwnedPet | null) {
     const selectedSpecies = selected ? PET_SPECIES_BY_ID.get(selected.speciesId) : null;
+    const selectedStats = selected ? getPetBattleStats(selected) : null;
     const embed = new EmbedBuilder()
         .setColor(selectedSpecies ? Number.parseInt(getPetRarityAccent(selectedSpecies.rarity).slice(1), 16) : 0x8b5cf6)
         .setTitle(selected ? `🐾 ${selected.name}` : "🐾 FNT Pet Sanctuary")
@@ -19,6 +20,12 @@ export function buildPetWorkspace(_userId: string, pets: OwnedPet[], eggs: PetEg
         .addFields(
             { name: "Sanctuary", value: `Pets: **${pets.length.toLocaleString()}**\nUnhatched eggs: **${eggs.length}**`, inline: true },
             { name: "Selected Card", value: selected ? `${getPetStage(selected).toUpperCase()} • Level ${getPetLevel(selected)}\nPower ${getPetBattleStats(selected).power}` : "No pet selected", inline: true },
+            { name: "Combat Stats", value: selectedStats
+                ? `⚔️ Attack **${selectedStats.attack}** • ⚡ Stamina **${selectedStats.stamina}**\n🏃 Speed **${selectedStats.speed}** • ❤️ Health **${selectedStats.health}**\n🛡️ Armor **${selectedStats.armor}**`
+                : "Select a pet", inline: false },
+            { name: "Special Ability", value: selected
+                ? `**${getPetAbility(selected.abilityId).name}** — ${getPetAbility(selected.abilityId).description}\nTraits: ${selected.traits.join(", ") || "None"}`
+                : "No ability", inline: false },
             { name: "Market", value: selected ? `Estimated value: **${getPetValuation(selected).toLocaleString()} FN Token$**` : "Hatch or raise a pet to view its valuation.", inline: false }
         )
         .setFooter({ text: "Egg survival 92% • Babies can become adults and elders • Epic+ cards animate" });
@@ -42,11 +49,13 @@ export function buildPetWorkspace(_userId: string, pets: OwnedPet[], eggs: PetEg
     components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}eggs`).setLabel(`Hatch Eggs (${eggs.length})`).setEmoji("🥚").setStyle(ButtonStyle.Primary).setDisabled(!eggs.length),
         new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}breed`).setLabel("Breed").setEmoji("💞").setStyle(ButtonStyle.Success).setDisabled(pets.length < 2),
+        new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}battle`).setLabel("Battle Player").setEmoji("⚔️").setStyle(ButtonStyle.Primary).setDisabled(!selected),
         new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}sell:${selected?.id || "none"}`).setLabel("Sell Selected").setEmoji("💰").setStyle(ButtonStyle.Danger).setDisabled(!selected)
     ));
     if (selected) {
         components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}rename:${selected.id}`).setLabel("Rename").setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}history`).setLabel("Battle History").setStyle(ButtonStyle.Secondary),
             new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}refresh:${selected.id}`).setLabel("Refresh Card").setEmoji("🔄").setStyle(ButtonStyle.Secondary)
         ));
     }

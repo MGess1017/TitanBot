@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-037",
-    title: "FNTCORD — Patch 037: FNT Pet Sanctuary",
-    intro: "Fantasy companions, miniature raid bosses, breeding and animated battle cards are now available.",
+    id: "fnt-patch-038",
+    title: "FNTCORD — Patch 038: Pet Genetics & PvP",
+    intro: "Dynamic crossbreeding and private pet duels now turn companions into unique combat builds.",
     sections: [
         {
-            name: "01 • 53 Collectible Pets",
+            name: "01 • Comprehensive Genetics",
             lines: [
-                "32 original fantasy pets and 21 tiny raid-boss companions span six rarity tiers with original/local artwork.",
-                "Engagement XP can discover random eggs; 92% hatch successfully and survivors passively gain pet XP from chat and voice."
+                "Bred eggs inherit and mutate Attack, Stamina, Speed, Health, Enhanced Armor, element, traits, ability, crest and markings.",
+                "Each offspring stores parent lineage and generation; owner chat and voice activity adds a capped combat bond bonus."
             ]
         },
         {
-            name: "02 • Raise, Breed & Trade",
+            name: "02 • Pet Battles",
             lines: [
-                "Pets progress from baby to juvenile, adult and elder; age, rarity, level, generation and power produce escalating market values.",
-                "Mature pets can breed generational eggs and juvenile-or-older pets can be sold. Epic+ selected cards render as animated GIFs."
+                "Challenge another member's selected pet by private DM; battles resolve with initiative, stamina, armor, elemental advantages and one-use abilities.",
+                "Stale, duplicate and self challenges are blocked; cooldowns and persistent winner history prevent repeat abuse."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 037 • FNT Pet Sanctuary"
+    footer: "FNTCORD • Patch 038 • Pet Genetics & PvP"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

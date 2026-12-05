@@ -11,9 +11,9 @@ export function getPetStore(): PetStore {
     return store ??= new PetStore(path.resolve(BOT_SRC_DIR, "..", "src", "data", "pets.json"));
 }
 
-export function onPetEngagementXp(guildId: string, userId: string, xpDelta: number): void {
+export function onPetEngagementXp(guildId: string, userId: string, xpDelta: number, voiceMinutesDelta = 0): void {
     const petStore = getPetStore();
-    petStore.awardPassiveXp(userId, xpDelta);
+    petStore.awardPassiveXp(userId, xpDelta, voiceMinutesDelta);
     const egg = petStore.maybeDropEgg(userId, xpDelta);
     if (!egg) return;
     appendAuditEvent("pet_egg_found", { guildId, userId, eggId: egg.id, speciesId: egg.speciesId });

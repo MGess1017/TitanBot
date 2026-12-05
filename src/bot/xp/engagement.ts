@@ -56,7 +56,7 @@ export function awardEngagementXp(
     }
     const previousXp = user.xp;
     const totalXp = addXP(userId, xpDelta);
-    if (qualifyForCosmetics) onPetEngagementXp(guild?.id || "unknown", userId, xpDelta);
+    if (qualifyForCosmetics) onPetEngagementXp(guild?.id || "unknown", userId, xpDelta, voiceMinutesDelta);
     if (guild && previousXp < CLAN_XP_REQUIREMENT && totalXp >= CLAN_XP_REQUIREMENT) {
         runAsyncWithBoundary("clanChannelUnlock", () => syncClanAccessForMember(guild, userId));
     }

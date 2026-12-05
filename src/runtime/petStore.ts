@@ -2,16 +2,18 @@ import { randomUUID } from "node:crypto";
 import { queueJsonWrite, readJsonSnapshot } from "./jsonPersistence";
 import {
     PET_EGG_DROP_CHANCE, PET_EGG_HATCH_SURVIVAL, PET_SPECIES_BY_ID, canBreedPet,
-    createOwnedPet, defaultPetSnapshot, getPetStage, getPetValuation, normalizePetSnapshot,
-    rollPetSpecies, type OwnedPet, type PetEgg, type PetSnapshot
+    breedPetGenetics, createBredPet, createOwnedPet, defaultPetSnapshot, getPetStage, getPetValuation, normalizePetSnapshot,
+    rollPetSpecies, simulatePetBattle, type OwnedPet, type PetBattle, type PetEgg, type PetSnapshot
 } from "../game/pets";
+export const PET_BATTLE_COOLDOWN_MS = 60 * 60 * 1000;
+export const PET_BATTLE_EXPIRY_MS = 15 * 60 * 1000;
 
 export class PetStore {
     private snapshot: PetSnapshot;
 
     constructor(private readonly filePath: string) {
         this.snapshot = readJsonSnapshot(filePath, raw => {
-            if (!raw || typeof raw !== "object" || (raw as { schemaVersion?: unknown }).schemaVersion !== 1) return null;
+            if (!raw || typeof raw !== "object" || ![1, 2].includes(Number((raw as { schemaVersion?: unknown }).schemaVersion))) return null;
             return normalizePetSnapshot(raw);
         }, defaultPetSnapshot());
     }
@@ -67,7 +69,9 @@ export class PetStore {
         if (survived) {
             const species = PET_SPECIES_BY_ID.get(egg.speciesId);
             if (!species) throw new Error("That egg contains an unknown species.");
-            pet = createOwnedPet(userId, species, now, egg.generation || 0);
+            pet = egg.genetics
+                ? createBredPet(userId, species, egg.genetics, egg.parentIds?.[0] || "", egg.parentIds?.[1] || "", egg.generation || 0, now)
+                : createOwnedPet(userId, species, now, egg.generation || 0);
             this.snapshot.pets.push(pet);
             this.snapshot.selectedPetIds[userId] ||= pet.id;
         }
@@ -75,7 +79,7 @@ export class PetStore {
         return { pet: pet ? structuredClone(pet) : null, speciesId: egg.speciesId, survived };
     }
 
-    awardPassiveXp(userId: string, amount: number): OwnedPet[] {
+    awardPassiveXp(userId: string, amount: number, voiceMinutesDelta = 0): OwnedPet[] {
         const baseGain = Math.max(0, amount / 20);
         if (!baseGain) return [];
         const pets = this.snapshot.pets.filter(pet => pet.userId === userId);
@@ -83,6 +87,8 @@ export class PetStore {
             const stage = getPetStage(pet);
             const factor = stage === "baby" ? 1 : stage === "juvenile" ? 0.7 : 0.25;
             pet.xp += Math.max(0, Math.floor(baseGain * factor));
+            if (voiceMinutesDelta > 0) pet.training.voiceXp += amount;
+            else pet.training.chatXp += amount;
         }
         if (pets.length) this.save();
         return pets.map(pet => structuredClone(pet));
@@ -112,11 +118,14 @@ export class PetStore {
         if (!canBreedPet(first, now) || !canBreedPet(second, now)) throw new Error("Breeding pets must be at least 3 days old and rested for 2 days.");
         if (this.eggs(userId).length >= 20) throw new Error("Your egg inventory is full.");
         const species = random() < 0.5 ? PET_SPECIES_BY_ID.get(first.speciesId)! : PET_SPECIES_BY_ID.get(second.speciesId)!;
+        const genetics = breedPetGenetics(first, second, random);
         first.bredAt = now;
         second.bredAt = now;
         const egg = {
             id: randomUUID(), userId, speciesId: species.id, discoveredAt: now,
-            generation: Math.max(first.generation, second.generation) + 1
+            generation: Math.max(first.generation, second.generation) + 1,
+            parentIds: [first.id, second.id],
+            genetics
         };
         this.snapshot.eggs.push(egg);
         this.save();
@@ -131,5 +140,102 @@ export class PetStore {
         pet.name = clean;
         this.save();
         return structuredClone(pet);
+    }
+
+    listBattles(userId: string): PetBattle[] {
+        this.expireBattles();
+        return this.snapshot.battles.filter(battle =>
+            battle.challengerId === userId || battle.defenderId === userId)
+            .sort((a, b) => b.createdAt - a.createdAt).map(battle => structuredClone(battle));
+    }
+
+    challenge(
+        guildId: string,
+        challengerId: string,
+        challengerPetId: string,
+        defenderId: string,
+        now = Date.now()
+    ): PetBattle {
+        if (challengerId === defenderId) throw new Error("A pet cannot challenge itself.");
+        this.expireBattles(now);
+        const pet = this.snapshot.pets.find(item => item.id === challengerPetId && item.userId === challengerId);
+        if (!pet) throw new Error("Choose one of your own pets.");
+        if (getPetStage(pet, now) === "baby") throw new Error("Baby pets cannot enter battles. Raise them to juvenile first.");
+        if (pet.battleCooldownUntil > now) throw new Error(`That pet can battle again <t:${Math.floor(pet.battleCooldownUntil / 1000)}:R>.`);
+        const defenderPet = this.selected(defenderId);
+        if (!defenderPet) throw new Error("That player has no selected pet.");
+        if (getPetStage(defenderPet, now) === "baby") throw new Error("That player's selected pet is still a baby.");
+        if (this.snapshot.battles.some(battle => battle.status === "pending"
+            && ((battle.challengerId === challengerId && battle.defenderId === defenderId)
+                || (battle.challengerId === defenderId && battle.defenderId === challengerId)))) {
+            throw new Error("A battle challenge already exists between these players.");
+        }
+        const battle: PetBattle = {
+            id: randomUUID(), guildId, challengerId, defenderId, challengerPetId,
+            defenderPetId: defenderPet.id, status: "pending", createdAt: now,
+            expiresAt: now + PET_BATTLE_EXPIRY_MS, completedAt: null,
+            winnerUserId: null, winnerPetId: null, log: [],
+            rewardXp: { winner: 500, loser: 150 }
+        };
+        this.snapshot.battles.push(battle);
+        this.save();
+        return structuredClone(battle);
+    }
+
+    declineBattle(battleId: string, defenderId: string, now = Date.now()): PetBattle {
+        const battle = this.snapshot.battles.find(item => item.id === battleId);
+        if (!battle || battle.defenderId !== defenderId || battle.status !== "pending" || battle.expiresAt <= now) {
+            throw new Error("That battle challenge is no longer available.");
+        }
+        battle.status = "declined";
+        battle.completedAt = now;
+        this.save();
+        return structuredClone(battle);
+    }
+
+    acceptBattle(battleId: string, defenderId: string, random: () => number = Math.random, now = Date.now()): PetBattle {
+        const battle = this.snapshot.battles.find(item => item.id === battleId);
+        if (!battle || battle.defenderId !== defenderId || battle.status !== "pending" || battle.expiresAt <= now) {
+            throw new Error("That battle challenge is stale or already resolved.");
+        }
+        const challenger = this.snapshot.pets.find(pet => pet.id === battle.challengerPetId && pet.userId === battle.challengerId);
+        const defender = this.snapshot.pets.find(pet => pet.id === battle.defenderPetId && pet.userId === defenderId);
+        if (!challenger || !defender) throw new Error("One of the challenged pets is no longer available.");
+        if (challenger.battleCooldownUntil > now || defender.battleCooldownUntil > now) {
+            throw new Error("One of the pets is still cooling down.");
+        }
+        if (getPetStage(challenger, now) === "baby" || getPetStage(defender, now) === "baby") {
+            throw new Error("Baby pets cannot battle.");
+        }
+        const result = simulatePetBattle(challenger, defender, random, now);
+        challenger.battleCooldownUntil = now + PET_BATTLE_COOLDOWN_MS;
+        defender.battleCooldownUntil = now + PET_BATTLE_COOLDOWN_MS;
+        challenger.training.battles++;
+        defender.training.battles++;
+        const winner = result.winner === challenger ? challenger : defender;
+        const loser = result.winner === challenger ? defender : challenger;
+        winner.training.wins++;
+        winner.xp += battle.rewardXp.winner;
+        loser.xp += battle.rewardXp.loser;
+        battle.status = "completed";
+        battle.completedAt = now;
+        battle.winnerUserId = winner.userId;
+        battle.winnerPetId = winner.id;
+        battle.log = result.log;
+        this.save();
+        return structuredClone(battle);
+    }
+
+    expireBattles(now = Date.now()): number {
+        let expired = 0;
+        for (const battle of this.snapshot.battles) {
+            if (battle.status === "pending" && battle.expiresAt <= now) {
+                battle.status = "expired";
+                battle.completedAt = now;
+                expired++;
+            }
+        }
+        if (expired) this.save();
+        return expired;
     }
 }

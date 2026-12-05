@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export const PET_SCHEMA_VERSION = 1;
+export const PET_SCHEMA_VERSION = 2;
 export const PET_STAGE_MS = 24 * 60 * 60 * 1000;
 export const PET_BREED_AGE_MS = 3 * PET_STAGE_MS;
 export const PET_ELDER_AGE_MS = 7 * PET_STAGE_MS;
@@ -11,6 +11,41 @@ export const PET_RARITIES = ["common", "uncommon", "rare", "epic", "legendary", 
 export type PetRarity = typeof PET_RARITIES[number];
 export type PetStage = "egg" | "baby" | "juvenile" | "adult" | "elder";
 export type PetElement = "Ember" | "Nature" | "Frost" | "Storm" | "Arcane" | "Void" | "Light" | "Water";
+export type PetCombatStats = {
+    attack: number;
+    stamina: number;
+    speed: number;
+    health: number;
+    armor: number;
+};
+export type PetTraining = {
+    chatXp: number;
+    voiceXp: number;
+    battles: number;
+    wins: number;
+};
+export type PetPhenotype = {
+    bodyTint: string;
+    auraTint: string;
+    markings: string;
+    crest: string;
+};
+export type PetGenetics = {
+    parentSpeciesIds: string[];
+    element: PetElement;
+    stats: PetCombatStats;
+    abilityId: string;
+    traits: string[];
+    phenotype: PetPhenotype;
+};
+export type PetAbility = {
+    id: string;
+    name: string;
+    element: PetElement;
+    description: string;
+    trigger: "burst" | "heal" | "guard" | "haste" | "drain";
+    power: number;
+};
 export type PetSpecies = {
     id: string;
     name: string;
@@ -31,6 +66,8 @@ export type PetEgg = {
     speciesId: string;
     discoveredAt: number;
     generation: number;
+    genetics?: PetGenetics;
+    parentIds?: string[];
 };
 export type OwnedPet = {
     id: string;
@@ -41,13 +78,21 @@ export type OwnedPet = {
     xp: number;
     bredAt: number;
     generation: number;
-    stats: { attack: number; defense: number; vitality: number };
+    stats: PetCombatStats;
+    element: PetElement;
+    abilityId: string;
+    traits: string[];
+    phenotype: PetPhenotype;
+    lineage: { parentOneId: string | null; parentTwoId: string | null; speciesIds: string[] };
+    training: PetTraining;
+    battleCooldownUntil: number;
 };
 export type PetSnapshot = {
     schemaVersion: typeof PET_SCHEMA_VERSION;
     selectedPetIds: Record<string, string>;
     eggs: PetEgg[];
     pets: OwnedPet[];
+    battles: PetBattle[];
 };
 
 const RARITY_VALUE: Record<PetRarity, number> = {
@@ -60,6 +105,50 @@ const RARITY_ACCENT: Record<PetRarity, string> = {
     common: "#94a3b8", uncommon: "#34d399", rare: "#38bdf8",
     epic: "#a855f7", legendary: "#f59e0b", mythic: "#f43f5e"
 };
+export const PET_ABILITIES: readonly PetAbility[] = [
+    { id: "solar_flare", name: "Solar Flare", element: "Ember", description: "A blazing burst that ignores part of armor.", trigger: "burst", power: 1.55 },
+    { id: "briar_shell", name: "Briar Shell", element: "Nature", description: "Raises armor and returns a thorn pulse.", trigger: "guard", power: 1.4 },
+    { id: "glacier_lock", name: "Glacier Lock", element: "Frost", description: "Slows the opponent and hardens armor.", trigger: "guard", power: 1.35 },
+    { id: "chain_lightning", name: "Chain Lightning", element: "Storm", description: "A fast strike with exceptional critical potential.", trigger: "haste", power: 1.48 },
+    { id: "rune_surge", name: "Rune Surge", element: "Arcane", description: "Converts stamina into a powerful arcane hit.", trigger: "burst", power: 1.6 },
+    { id: "void_siphon", name: "Void Siphon", element: "Void", description: "Deals damage and steals health from the target.", trigger: "drain", power: 1.3 },
+    { id: "radiant_mend", name: "Radiant Mend", element: "Light", description: "Restores health and grants a radiant shield.", trigger: "heal", power: 1.42 },
+    { id: "tidal_barrier", name: "Tidal Barrier", element: "Water", description: "Restores stamina and greatly boosts armor.", trigger: "guard", power: 1.38 }
+];
+export const PET_TRAITS = [
+    "Quickstrike", "Ironhide", "Endless Spark", "Nightstalker", "Heartwood",
+    "Frostblood", "Stormborn", "Runebound", "Lucky Star", "Voidmarked",
+    "Sunkeeper", "Waveheart", "Alpha Bond", "Duelist", "Guardian"
+] as const;
+export const PET_MARKINGS = ["Stripes", "Runes", "Speckles", "Halo Rings", "Flame Veins", "Crystal Scales", "Star Freckles"] as const;
+export const PET_CRESTS = ["Crown", "Horns", "Feather Crest", "Spines", "Halo", "Fins", "Crystal Horn"] as const;
+
+export type PetBattleStatus = "pending" | "completed" | "declined" | "expired";
+export type PetBattle = {
+    id: string;
+    guildId: string;
+    challengerId: string;
+    defenderId: string;
+    challengerPetId: string;
+    defenderPetId: string | null;
+    status: PetBattleStatus;
+    createdAt: number;
+    expiresAt: number;
+    completedAt: number | null;
+    winnerUserId: string | null;
+    winnerPetId: string | null;
+    log: string[];
+    rewardXp: { winner: number; loser: number };
+};
+
+export function abilityForElement(element: PetElement): PetAbility {
+    const matching = PET_ABILITIES.filter(ability => ability.element === element);
+    return matching[0] || PET_ABILITIES[0];
+}
+
+export function getPetAbility(id: string): PetAbility {
+    return PET_ABILITIES.find(ability => ability.id === id) || PET_ABILITIES[0];
+}
 const FANTASY: Array<[string, 1 | 2, number, PetRarity, PetElement, number, number, number]> = [
     ["Emberfox Kit", 1, 0, "uncommon", "Ember", 54, 38, 48],
     ["Lunamoth", 1, 1, "rare", "Light", 48, 52, 45],
@@ -181,17 +270,34 @@ export function getPetLevel(pet: OwnedPet): number {
     return 1 + Math.floor(Math.sqrt(pet.xp / 250));
 }
 
-export function getPetBattleStats(pet: OwnedPet, now = Date.now()): { attack: number; defense: number; vitality: number; power: number } {
+export function getPetBattleStats(pet: OwnedPet, now = Date.now()): PetCombatStats & { power: number } {
     const species = PET_SPECIES_BY_ID.get(pet.speciesId);
     if (!species) throw new Error(`Unknown pet species ${pet.speciesId}.`);
     const level = getPetLevel(pet);
     const stageScale = { baby: 0.45, juvenile: 0.72, adult: 1, elder: 1.18, egg: 0 }[getPetStage(pet, now)];
     const generationBonus = Math.min(0.35, pet.generation * 0.025);
-    const scale = stageScale * (1 + Math.min(0.8, (level - 1) * 0.025) + generationBonus);
-    const attack = Math.round(pet.stats.attack * scale);
-    const defense = Math.round(pet.stats.defense * scale);
-    const vitality = Math.round(pet.stats.vitality * scale);
-    return { attack, defense, vitality, power: attack + defense + Math.round(vitality * 1.25) };
+    const training = pet.training || { chatXp: 0, voiceXp: 0, battles: 0, wins: 0 };
+    const activityBond = Math.min(0.6, Math.log10(1 + training.chatXp + training.voiceXp * 2) / 8);
+    const traitScale = getTraitBonus(pet.traits || []);
+    const scale = stageScale * (1 + Math.min(0.8, (level - 1) * 0.025) + generationBonus + activityBond);
+    const attack = Math.round(pet.stats.attack * scale * traitScale.attack);
+    const stamina = Math.round((pet.stats.stamina + 15) * scale * traitScale.stamina);
+    const speed = Math.round((pet.stats.speed + 15) * scale * traitScale.speed);
+    const health = Math.round((pet.stats.health + 40) * scale * traitScale.health);
+    const armor = Math.round(pet.stats.armor * scale * traitScale.armor);
+    return { attack, stamina, speed, health, armor, power: attack + speed + Math.round(health * 0.8 + armor * 0.65 + stamina * 0.35) };
+}
+
+function getTraitBonus(traits: string[]): PetCombatStats {
+    const bonus: PetCombatStats = { attack: 1, stamina: 1, speed: 1, health: 1, armor: 1 };
+    if (traits.includes("Quickstrike")) bonus.speed += 0.08;
+    if (traits.includes("Ironhide")) bonus.armor += 0.12;
+    if (traits.includes("Endless Spark")) bonus.stamina += 0.14;
+    if (traits.includes("Heartwood")) bonus.health += 0.1;
+    if (traits.includes("Duelist")) bonus.attack += 0.08;
+    if (traits.includes("Guardian")) bonus.armor += 0.08;
+    if (traits.includes("Waveheart")) bonus.health += 0.06;
+    return bonus;
 }
 
 export function getPetValuation(pet: OwnedPet, now = Date.now()): number {
@@ -210,7 +316,7 @@ export function canBreedPet(pet: OwnedPet, now = Date.now()): boolean {
 }
 
 export function defaultPetSnapshot(): PetSnapshot {
-    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds: {}, eggs: [], pets: [] };
+    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds: {}, eggs: [], pets: [], battles: [] };
 }
 
 export function normalizePetSnapshot(raw: unknown): PetSnapshot {
@@ -220,33 +326,306 @@ export function normalizePetSnapshot(raw: unknown): PetSnapshot {
         ? Object.fromEntries(Object.entries(value.selectedPetIds)
             .filter(([userId, petId]) => /^\d{17,21}$/.test(userId) && typeof petId === "string"))
         : {};
-    const eggs = Array.isArray(value.eggs) ? value.eggs.filter(isEgg).slice(-10_000) : [];
-    const pets = Array.isArray(value.pets) ? value.pets.filter(isOwnedPet).slice(-50_000) : [];
-    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds, eggs, pets };
+    const eggs = Array.isArray(value.eggs) ? value.eggs.map(normalizeEgg).filter((egg): egg is PetEgg => Boolean(egg)).slice(-10_000) : [];
+    const pets = Array.isArray(value.pets) ? value.pets.map(normalizeOwnedPet).filter((pet): pet is OwnedPet => Boolean(pet)).slice(-50_000) : [];
+    const battles = Array.isArray(value.battles) ? value.battles.filter(isBattle).slice(-2_000) : [];
+    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds, eggs, pets, battles };
 }
 
-function isEgg(value: unknown): value is PetEgg {
-    if (!value || typeof value !== "object") return false;
+function normalizeEgg(value: unknown): PetEgg | null {
+    if (!value || typeof value !== "object") return null;
     const egg = value as PetEgg;
-    return typeof egg.id === "string" && /^\d{17,21}$/.test(egg.userId)
-        && PET_SPECIES_BY_ID.has(egg.speciesId) && Number.isSafeInteger(egg.discoveredAt)
-        && Number.isFinite(egg.generation ?? 0);
+    if (!(typeof egg.id === "string" && /^\d{17,21}$/.test(egg.userId)
+        && PET_SPECIES_BY_ID.has(egg.speciesId) && Number.isSafeInteger(egg.discoveredAt))) return null;
+    return {
+        ...egg,
+        generation: Number.isFinite(egg.generation) ? Math.floor(egg.generation) : 0,
+        ...(egg.genetics ? { genetics: normalizeGenetics(egg.genetics) } : {}),
+        ...(Array.isArray(egg.parentIds) ? { parentIds: egg.parentIds.filter(id => typeof id === "string").slice(0, 2) } : {})
+    };
 }
 
-function isOwnedPet(value: unknown): value is OwnedPet {
-    if (!value || typeof value !== "object") return false;
-    const pet = value as OwnedPet;
-    return typeof pet.id === "string" && /^\d{17,21}$/.test(pet.userId)
-        && PET_SPECIES_BY_ID.has(pet.speciesId) && typeof pet.name === "string"
-        && Number.isSafeInteger(pet.hatchedAt) && Number.isFinite(pet.xp) && pet.xp >= 0
-        && Number.isFinite(pet.generation) && Boolean(pet.stats)
-        && ["attack", "defense", "vitality"].every(key => Number.isFinite(pet.stats[key as keyof OwnedPet["stats"]]));
+function normalizeOwnedPet(value: unknown): OwnedPet | null {
+    if (!value || typeof value !== "object") return null;
+    const raw = value as Partial<OwnedPet> & { stats?: Partial<PetCombatStats> & { defense?: number; vitality?: number } };
+    const species = typeof raw.speciesId === "string" ? PET_SPECIES_BY_ID.get(raw.speciesId) : undefined;
+    if (!species || typeof raw.id !== "string" || !/^\d{17,21}$/.test(String(raw.userId))
+        || !Number.isSafeInteger(raw.hatchedAt) || typeof raw.name !== "string") return null;
+    const defaults = createOwnedPet(String(raw.userId), species, raw.hatchedAt, Number(raw.generation) || 0);
+    const oldStats = (raw.stats || {}) as Partial<PetCombatStats> & { defense?: number; vitality?: number };
+    return {
+        ...defaults,
+        id: raw.id,
+        name: raw.name,
+        xp: Number.isFinite(raw.xp) ? Math.max(0, Number(raw.xp)) : 0,
+        bredAt: Number.isSafeInteger(raw.bredAt) ? Number(raw.bredAt) : 0,
+        stats: {
+            attack: Number.isFinite(oldStats.attack) ? Number(oldStats.attack) : defaults.stats.attack,
+            stamina: Number.isFinite(oldStats.stamina) ? Number(oldStats.stamina) : defaults.stats.stamina,
+            speed: Number.isFinite(oldStats.speed) ? Number(oldStats.speed) : defaults.stats.speed,
+            health: Number.isFinite(oldStats.health) ? Number(oldStats.health)
+                : Number.isFinite(oldStats.vitality) ? Math.round(Number(oldStats.vitality) * 2.4 + 80) : defaults.stats.health,
+            armor: Number.isFinite(oldStats.armor) ? Number(oldStats.armor)
+                : Number.isFinite(oldStats.defense) ? Number(oldStats.defense) : defaults.stats.armor
+        },
+        element: raw.element || species.element,
+        abilityId: typeof raw.abilityId === "string" && PET_ABILITIES.some(ability => ability.id === raw.abilityId)
+            ? raw.abilityId : defaults.abilityId,
+        traits: Array.isArray(raw.traits) ? raw.traits.filter((trait): trait is string => typeof trait === "string").slice(0, 6) : defaults.traits,
+        phenotype: raw.phenotype ? {
+            ...defaults.phenotype,
+            ...raw.phenotype
+        } : defaults.phenotype,
+        lineage: raw.lineage ? {
+            parentOneId: raw.lineage.parentOneId || null,
+            parentTwoId: raw.lineage.parentTwoId || null,
+            speciesIds: Array.isArray(raw.lineage.speciesIds) ? raw.lineage.speciesIds.filter(id => PET_SPECIES_BY_ID.has(id)).slice(0, 4) : [species.id]
+        } : defaults.lineage,
+        training: raw.training ? {
+            chatXp: Math.max(0, Number(raw.training.chatXp) || 0),
+            voiceXp: Math.max(0, Number(raw.training.voiceXp) || 0),
+            battles: Math.max(0, Math.floor(Number(raw.training.battles) || 0)),
+            wins: Math.max(0, Math.floor(Number(raw.training.wins) || 0))
+        } : defaults.training,
+        battleCooldownUntil: Number.isFinite(raw.battleCooldownUntil) ? Math.max(0, Number(raw.battleCooldownUntil)) : 0
+    };
+}
+
+function normalizeGenetics(value: PetGenetics): PetGenetics {
+    const element = value.element || "Arcane";
+    return {
+        parentSpeciesIds: Array.isArray(value.parentSpeciesIds) ? value.parentSpeciesIds.filter(id => PET_SPECIES_BY_ID.has(id)).slice(0, 2) : [],
+        element,
+        stats: {
+            attack: Math.max(1, Number(value.stats?.attack) || 1),
+            stamina: Math.max(1, Number(value.stats?.stamina) || 1),
+            speed: Math.max(1, Number(value.stats?.speed) || 1),
+            health: Math.max(1, Number(value.stats?.health) || 1),
+            armor: Math.max(1, Number(value.stats?.armor) || 1)
+        },
+        abilityId: PET_ABILITIES.some(ability => ability.id === value.abilityId) ? value.abilityId : abilityForElement(element).id,
+        traits: Array.isArray(value.traits) ? value.traits.filter((trait): trait is string => typeof trait === "string").slice(0, 6) : [],
+        phenotype: value.phenotype || createPhenotype(element)
+    };
 }
 
 export function createOwnedPet(userId: string, species: PetSpecies, now = Date.now(), generation = 0): OwnedPet {
+    const raw = legacyCombatStats(species);
     return {
         id: randomUUID(), userId, speciesId: species.id, name: species.name,
         hatchedAt: now, xp: 0, bredAt: 0, generation,
-        stats: { attack: species.baseAttack, defense: species.baseDefense, vitality: species.baseVitality }
+        stats: raw,
+        element: species.element,
+        abilityId: abilityForElement(species.element).id,
+        traits: [...new Set([
+            PET_TRAITS[species.baseAttack % PET_TRAITS.length],
+            PET_TRAITS[species.baseDefense % PET_TRAITS.length]
+        ])],
+        phenotype: createPhenotype(species.element),
+        lineage: { parentOneId: null, parentTwoId: null, speciesIds: [species.id] },
+        training: { chatXp: 0, voiceXp: 0, battles: 0, wins: 0 },
+        battleCooldownUntil: 0
     };
+}
+
+export function legacyCombatStats(species: PetSpecies): PetCombatStats {
+    return {
+        attack: species.baseAttack,
+        stamina: Math.round(45 + species.baseAttack * 0.35),
+        speed: Math.round(40 + (species.baseAttack + species.baseVitality) * 0.25),
+        health: Math.round(species.baseVitality * 2.4 + 80),
+        armor: Math.round(species.baseDefense * 0.9)
+    };
+}
+
+export function createPhenotype(element: PetElement): PetPhenotype {
+    const colors: Record<PetElement, string[]> = {
+        Ember: ["#f97316", "#ef4444"], Nature: ["#65a30d", "#22c55e"],
+        Frost: ["#7dd3fc", "#e0f2fe"], Storm: ["#60a5fa", "#facc15"],
+        Arcane: ["#a855f7", "#22d3ee"], Void: ["#7c3aed", "#111827"],
+        Light: ["#fde68a", "#fef3c7"], Water: ["#38bdf8", "#14b8a6"]
+    };
+    const palette = colors[element];
+    return {
+        bodyTint: palette[0], auraTint: palette[1],
+        markings: PET_MARKINGS[Math.floor(Math.random() * PET_MARKINGS.length)],
+        crest: PET_CRESTS[Math.floor(Math.random() * PET_CRESTS.length)]
+    };
+}
+
+export function breedPetGenetics(
+    first: OwnedPet,
+    second: OwnedPet,
+    random: () => number = Math.random
+): PetGenetics {
+    const firstSpecies = PET_SPECIES_BY_ID.get(first.speciesId);
+    const secondSpecies = PET_SPECIES_BY_ID.get(second.speciesId);
+    if (!firstSpecies || !secondSpecies) throw new Error("Breeding parents use an unknown species.");
+    const inheritedElement = random() < 0.5 ? first.element : second.element;
+    const firstAbility = getPetAbility(first.abilityId);
+    const secondAbility = getPetAbility(second.abilityId);
+    const inheritedAbility = random() < 0.5 ? firstAbility : secondAbility;
+    const keys: Array<keyof PetCombatStats> = ["attack", "stamina", "speed", "health", "armor"];
+    const stats = {} as PetCombatStats;
+    for (const key of keys) {
+        const average = (first.stats[key] + second.stats[key]) / 2;
+        const variance = 0.88 + random() * 0.24;
+        stats[key] = Math.round(Math.max(20, average * variance));
+    }
+    const traits = [...new Set([
+        first.traits[Math.floor(random() * first.traits.length)],
+        second.traits[Math.floor(random() * second.traits.length)]
+    ].filter((trait): trait is string => Boolean(trait)))];
+    if (random() < 0.2) {
+        traits.push(PET_TRAITS[Math.floor(random() * PET_TRAITS.length)]);
+    }
+    const phenotypes = random() < 0.5 ? first.phenotype : second.phenotype;
+    const accentColors = [first.phenotype.auraTint, second.phenotype.auraTint];
+    const ability = random() < 0.08
+        ? abilityForElement(inheritedElement)
+        : inheritedAbility;
+    if (random() < 0.06) stats.attack = Math.round(stats.attack * 1.12);
+    return {
+        parentSpeciesIds: [...new Set([first.speciesId, second.speciesId])],
+        element: inheritedElement,
+        stats,
+        abilityId: ability.id,
+        traits: [...new Set(traits)].slice(0, 5),
+        phenotype: {
+            bodyTint: phenotypes.bodyTint,
+            auraTint: accentColors[Math.floor(random() * accentColors.length)],
+            markings: random() < 0.5 ? first.phenotype.markings : second.phenotype.markings,
+            crest: random() < 0.5 ? first.phenotype.crest : second.phenotype.crest
+        }
+    };
+}
+
+export function createBredPet(
+    userId: string,
+    baseSpecies: PetSpecies,
+    genetics: PetGenetics,
+    firstParentId: string,
+    secondParentId: string,
+    generation: number,
+    now = Date.now()
+): OwnedPet {
+    const pet = createOwnedPet(userId, baseSpecies, now, generation);
+    const prefix = genetics.phenotype.markings.split(" ")[0];
+    pet.name = `${prefix} ${baseSpecies.name}`.slice(0, 24);
+    pet.element = genetics.element;
+    pet.stats = structuredClone(genetics.stats);
+    pet.abilityId = genetics.abilityId;
+    pet.traits = [...genetics.traits];
+    pet.phenotype = structuredClone(genetics.phenotype);
+    pet.lineage = {
+        parentOneId: firstParentId,
+        parentTwoId: secondParentId,
+        speciesIds: [...new Set(genetics.parentSpeciesIds)]
+    };
+    return pet;
+}
+
+export type PetBattleResult = {
+    winner: OwnedPet;
+    loser: OwnedPet;
+    winnerIsFirst: boolean;
+    rounds: number;
+    log: string[];
+};
+
+const PET_ELEMENT_ADVANTAGE: Partial<Record<PetElement, PetElement>> = {
+    Ember: "Nature", Nature: "Water", Water: "Ember",
+    Storm: "Water", Frost: "Storm", Arcane: "Void", Void: "Light", Light: "Arcane"
+};
+
+export function simulatePetBattle(
+    first: OwnedPet,
+    second: OwnedPet,
+    random: () => number = Math.random,
+    now = Date.now()
+): PetBattleResult {
+    const firstBase = getPetBattleStats(first, now);
+    const secondBase = getPetBattleStats(second, now);
+    const fighter = (pet: OwnedPet, base: PetCombatStats & { power: number }) => ({
+        pet,
+        hp: Math.max(100, base.health),
+        stamina: Math.max(30, Math.min(150, base.stamina)),
+        armor: base.armor,
+        speed: base.speed,
+        attack: base.attack,
+        abilityUsed: false,
+        temporaryArmor: 0
+    });
+    const a = fighter(first, firstBase);
+    const b = fighter(second, secondBase);
+    const log: string[] = [];
+    let attacker = a.speed + random() * 20 >= b.speed + random() * 20 ? a : b;
+    let defender = attacker === a ? b : a;
+    let rounds = 0;
+    for (; rounds < 24 && a.hp > 0 && b.hp > 0; rounds++) {
+        if (attacker.stamina < 12) attacker.stamina = Math.min(150, attacker.stamina + 18);
+        const ability = getPetAbility(attacker.pet.abilityId);
+        const attackingElement = attacker.pet.element;
+        const defendingElement = defender.pet.element;
+        const elementalMultiplier = PET_ELEMENT_ADVANTAGE[attackingElement] === defendingElement ? 1.18
+            : PET_ELEMENT_ADVANTAGE[defendingElement] === attackingElement ? 0.86 : 1;
+        let damageMultiplier = 0.86 + random() * 0.28;
+        const criticalChance = Math.min(0.32, attacker.speed / 500);
+        const critical = random() < criticalChance;
+        if (critical) damageMultiplier *= 1.5;
+
+        let usedAbilityThisTurn = false;
+        if (!attacker.abilityUsed && (rounds === 4 || attacker.hp < 80)) {
+            attacker.abilityUsed = true;
+            usedAbilityThisTurn = true;
+            if (ability.trigger === "heal") {
+                const healed = Math.round(35 * ability.power);
+                attacker.hp += healed;
+                attacker.temporaryArmor += Math.round(20 * ability.power);
+                log.push(`Turn ${rounds + 1}: ${attacker.pet.name} used ${ability.name} and restored ${healed} health.`);
+                [attacker, defender] = [defender, attacker];
+                continue;
+            }
+            if (ability.trigger === "guard") {
+                attacker.temporaryArmor += Math.round(45 * ability.power);
+                attacker.stamina = Math.min(150, attacker.stamina + 18);
+                log.push(`Turn ${rounds + 1}: ${attacker.pet.name} used ${ability.name}, reinforcing armor.`);
+            } else if (ability.trigger === "haste") {
+                attacker.speed += Math.round(30 * ability.power);
+                damageMultiplier *= 1.12;
+                log.push(`Turn ${rounds + 1}: ${attacker.pet.name} triggered ${ability.name}.`);
+            } else {
+                damageMultiplier *= ability.power;
+                log.push(`Turn ${rounds + 1}: ${attacker.pet.name} unleashed ${ability.name}.`);
+            }
+        }
+
+        const attack = attacker.attack * damageMultiplier * elementalMultiplier;
+        const mitigation = Math.min(0.72, (defender.armor + defender.temporaryArmor) / Math.max(1, defender.armor + 220));
+        let damage = Math.max(8, Math.round(attack * (1 - mitigation)));
+        if (ability.trigger === "drain" && usedAbilityThisTurn) {
+            const drain = Math.max(6, Math.round(damage * 0.25));
+            attacker.hp += drain;
+            log.push(`Turn ${rounds + 1}: ${attacker.pet.name} drained ${drain} health.`);
+        }
+        defender.hp = Math.max(0, defender.hp - damage);
+        attacker.stamina = Math.max(0, attacker.stamina - 12);
+        log.push(`Turn ${rounds + 1}: ${attacker.pet.name} dealt ${damage}${critical ? " critical" : ""} damage${elementalMultiplier > 1 ? " with an elemental advantage" : ""}. ${defender.pet.name} has ${defender.hp} health left.`);
+        if (defender.hp <= 0) break;
+        defender.temporaryArmor = Math.max(0, defender.temporaryArmor - 8);
+        [attacker, defender] = [defender, attacker];
+    }
+    const winnerIsFirst = a.hp > b.hp;
+    const winner = winnerIsFirst ? first : second;
+    const loser = winnerIsFirst ? second : first;
+    if (!log.some(line => line.includes("defeated"))) log.push(`${winner.name} wins the duel.`);
+    return { winner, loser, winnerIsFirst, rounds: rounds + 1, log: log.slice(-30) };
+}
+
+function isBattle(value: unknown): value is PetBattle {
+    if (!value || typeof value !== "object") return false;
+    const battle = value as PetBattle;
+    return typeof battle.id === "string" && /^\d{17,21}$/.test(battle.challengerId)
+        && /^\d{17,21}$/.test(battle.defenderId) && Array.isArray(battle.log)
+        && ["pending", "completed", "declined", "expired"].includes(battle.status);
 }

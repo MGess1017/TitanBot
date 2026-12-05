@@ -61,6 +61,23 @@ function breedPicker(pets: OwnedPet[], first: OwnedPet | null) {
     };
 }
 
+function battleChallengeModal(pet: OwnedPet): ModalBuilder {
+    return new ModalBuilder().setCustomId(`${PET_PANEL_PREFIX}battle_submit:${pet.id}`).setTitle(`Challenge with ${pet.name}`.slice(0, 45))
+        .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId("target_id").setLabel("Opponent Discord user ID")
+                .setStyle(TextInputStyle.Short).setRequired(true).setMinLength(17).setMaxLength(21)
+        ));
+}
+
+function petBattleResultEmbed(userPetName: string, opponentPetName: string, won: boolean, log: string[]): EmbedBuilder {
+    return new EmbedBuilder()
+        .setColor(won ? 0x22c55e : 0xef4444)
+        .setTitle(won ? "⚔️ Pet Battle Victory" : "🩹 Pet Battle Defeat")
+        .setDescription(`**${userPetName}** vs **${opponentPetName}**\n${won ? "Victory" : "Defeat"} recorded. Owner activity and inherited genetics determined the result.\n\n${log.slice(-8).join("\n")}`.slice(0, 4096))
+        .setFooter({ text: won ? "Winner +500 pet XP • loser +150 pet XP" : "Owner bond training continues through chat and voice" })
+        .setTimestamp();
+}
+
 export async function handlePetInteraction(interaction: Interaction): Promise<boolean> {
     if (!(interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit())) return false;
     if (!interaction.customId.startsWith(PET_PANEL_PREFIX)) return false;
@@ -114,6 +131,92 @@ export async function handlePetInteraction(interaction: Interaction): Promise<bo
         if (action === "breed" && interaction.isButton()) {
             breedingSelections.delete(userId);
             await interaction.update(breedPicker(store.list(userId), null));
+            return true;
+        }
+        if (action === "battle" && interaction.isButton()) {
+            const pet = store.selected(userId);
+            if (!pet) throw new Error("Select a pet before issuing a challenge.");
+            await interaction.showModal(battleChallengeModal(pet));
+            return true;
+        }
+        if (action === "battle_submit" && interaction.isModalSubmit()) {
+            if (!interaction.guild) throw new Error("Pet battles are available only inside a server.");
+            const challenger = store.get(id);
+            const targetId = interaction.fields.getTextInputValue("target_id").trim();
+            if (!challenger || challenger.userId !== userId) throw new Error("That challenger pet is unavailable.");
+            if (!/^\d{17,21}$/.test(targetId)) throw new Error("Enter a valid Discord user ID.");
+            const member = await interaction.guild.members.fetch(targetId).catch(() => null);
+            if (!member) throw new Error("That opponent is not currently in this server.");
+            const battle = store.challenge(interaction.guild.id, userId, challenger.id, targetId);
+            const opponent = store.get(battle.defenderPetId!);
+            await member.send({
+                embeds: [new EmbedBuilder()
+                    .setColor(0xef4444)
+                    .setTitle("⚔️ Pet Battle Challenge")
+                    .setDescription(`<@${userId}> challenges **${opponent?.name || "your selected pet"}** with **${challenger.name}**.\nAccept within 15 minutes.`)],
+                components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+                    new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}battle_accept:${battle.id}`).setLabel("Accept Battle").setStyle(ButtonStyle.Success),
+                    new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}battle_decline:${battle.id}`).setLabel("Decline").setStyle(ButtonStyle.Danger)
+                )],
+                allowedMentions: { parse: [] }
+            }).catch(async () => {
+                store.declineBattle(battle.id, targetId);
+                throw new Error("The opponent has DMs closed, so the challenge could not be delivered.");
+            });
+            appendAuditEvent("pet_battle_challenged", {
+                battleId: battle.id, guildId: battle.guildId, challengerId: userId,
+                defenderId: targetId, challengerPetId: challenger.id, defenderPetId: battle.defenderPetId
+            });
+            await interaction.reply({ content: `Battle challenge sent to <@${targetId}>. It expires in 15 minutes.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+            return true;
+        }
+        if ((action === "battle_accept" || action === "battle_decline") && interaction.isButton()) {
+            const battle = action === "battle_accept"
+                ? store.acceptBattle(id, userId)
+                : store.declineBattle(id, userId);
+            appendAuditEvent(action === "battle_accept" ? "pet_battle_completed" : "pet_battle_declined", {
+                battleId: battle.id, challengerId: battle.challengerId, defenderId: battle.defenderId,
+                winnerUserId: battle.winnerUserId, winnerPetId: battle.winnerPetId
+            });
+            if (action === "battle_decline") {
+                const challenger = await interaction.client.users.fetch(battle.challengerId).catch(() => null);
+                if (challenger) {
+                    await challenger.send({
+                        content: `<@${userId}> declined your pet battle challenge.`,
+                        allowedMentions: { parse: [] }
+                    }).catch(() => undefined);
+                }
+                await interaction.update({ content: "Challenge declined.", embeds: [], components: [] });
+                return true;
+            }
+            const defenderPet = store.get(battle.defenderPetId!)!;
+            const challengerPet = store.get(battle.challengerPetId)!;
+            const defenderWon = battle.winnerUserId === userId;
+            await interaction.update({
+                embeds: [petBattleResultEmbed(defenderPet.name, challengerPet.name, defenderWon, battle.log)],
+                components: []
+            });
+            const challenger = await interaction.client.users.fetch(battle.challengerId).catch(() => null);
+            if (challenger) {
+                await challenger.send({
+                    embeds: [petBattleResultEmbed(
+                        challengerPet.name, defenderPet.name, battle.winnerUserId === battle.challengerId, battle.log
+                    )],
+                    allowedMentions: { parse: [] }
+                }).catch(() => undefined);
+            }
+            return true;
+        }
+        if (action === "history" && interaction.isButton()) {
+            const history = store.listBattles(userId).slice(0, 12);
+            await interaction.reply({
+                embeds: [new EmbedBuilder().setColor(0x3b82f6).setTitle("⚔️ Pet Battle History")
+                    .setDescription(history.length ? history.map(battle =>
+                        `${battle.status === "completed" ? (battle.winnerUserId === userId ? "🏆 Victory" : "💔 Defeat") : battle.status.toUpperCase()} — <t:${Math.floor(battle.createdAt / 1000)}:R> — <@${battle.challengerId === userId ? battle.defenderId : battle.challengerId}>`).join("\n")
+                        : "No pet battles yet.")],
+                flags: MessageFlags.Ephemeral,
+                allowedMentions: { parse: [] }
+            });
             return true;
         }
         if (action === "breed_first" && interaction.isStringSelectMenu()) {

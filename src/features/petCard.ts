@@ -2,13 +2,13 @@ import path from "node:path";
 import { createCanvas, GlobalFonts, ImageData, loadImage, type Image } from "@napi-rs/canvas";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import {
-    PET_SPECIES_BY_ID, getPetAgeMs, getPetBattleStats, getPetLevel, getPetRarityAccent,
+    PET_SPECIES_BY_ID, getPetAbility, getPetAgeMs, getPetBattleStats, getPetLevel, getPetRarityAccent,
     getPetStage, getPetValuation, PET_STAGE_MS, type OwnedPet
 } from "../game/pets";
 
 const ASSETS = path.resolve(__dirname, "..", "..", "assets");
 const WIDTH = 760;
-const HEIGHT = 430;
+const HEIGHT = 500;
 const imageCache = new Map<string, Promise<Image>>();
 let fontsReady = false;
 
@@ -94,7 +94,7 @@ export async function renderPetCardFrames(pet: OwnedPet, now = Date.now(), frame
         ctx.fillRect(410, 34, 310, 5);
         ctx.font = '22px "Pet Semi"';
         ctx.fillStyle = accent;
-        ctx.fillText(`${species.rarity.toUpperCase()} • ${species.element.toUpperCase()}`, 410, 70);
+        ctx.fillText(`${species.rarity.toUpperCase()} • ${pet.element.toUpperCase()}`, 410, 70);
         ctx.font = 'bold 37px "Pet Bold"';
         ctx.fillStyle = "#f8fafc";
         ctx.fillText(pet.name.slice(0, 24), 410, 113, 310);
@@ -102,27 +102,41 @@ export async function renderPetCardFrames(pet: OwnedPet, now = Date.now(), frame
         ctx.fillStyle = "#aeb8c5";
         ctx.fillText(`${species.name} • ${stage.toUpperCase()}`, 410, 145, 310);
 
-        const stat = (label: string, value: number, y: number) => {
+        const stat = (label: string, value: number, y: number, maximum = 180) => {
             ctx.font = '18px "Pet Semi"';
             ctx.fillStyle = "#94a3b8";
             ctx.fillText(label.toUpperCase(), 410, y);
             ctx.fillStyle = accent;
             ctx.fillRect(410, y + 10, 200, 9);
             ctx.fillStyle = "#1f2937";
-            ctx.fillRect(410 + 200 * Math.min(1, value / 180), y + 10, 200 * (1 - Math.min(1, value / 180)), 9);
+            ctx.fillRect(410 + 200 * Math.min(1, value / maximum), y + 10, 200 * (1 - Math.min(1, value / maximum)), 9);
             ctx.font = 'bold 25px "Pet Bold"';
             ctx.fillStyle = "#ffffff";
             ctx.fillText(String(value), 625, y + 17);
         };
-        stat("Attack", stats.attack, 195);
-        stat("Defense", stats.defense, 250);
-        stat("Vitality", stats.vitality, 305);
+        stat("Attack", stats.attack, 185);
+        stat("Stamina", stats.stamina, 225);
+        stat("Speed", stats.speed, 265);
+        stat("Health", stats.health, 305, 600);
+        stat("Enhanced Armor", stats.armor, 345);
+
+        const ability = getPetAbility(pet.abilityId);
+        ctx.fillStyle = pet.phenotype.bodyTint;
+        ctx.fillRect(405, 385, 8, 42);
+        ctx.font = 'bold 17px "Pet Bold"';
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillText(`SPECIAL • ${ability.name}`, 425, 402, 295);
+        ctx.font = '15px "Pet Semi"';
+        ctx.fillStyle = "#b6c2d1";
+        ctx.fillText(ability.description, 425, 425, 295);
+        ctx.fillStyle = pet.phenotype.auraTint;
+        ctx.fillText(`${pet.phenotype.markings} • ${pet.phenotype.crest}`, 35, 470);
 
         ctx.font = '18px "Pet Semi"';
         ctx.fillStyle = "#aeb8c5";
-        ctx.fillText(`LEVEL ${getPetLevel(pet)} • POWER ${stats.power}`, 35, 402);
-        ctx.fillText(`${(getPetAgeMs(pet, now) / PET_STAGE_MS).toFixed(1)} DAYS • GEN ${pet.generation}`, 255, 402);
-        ctx.fillText(`${getPetValuation(pet, now).toLocaleString("en-US")} FN Token$`, 500, 402);
+        ctx.fillText(`LEVEL ${getPetLevel(pet)} • POWER ${stats.power}`, 270, 470);
+        ctx.fillText(`${(getPetAgeMs(pet, now) / PET_STAGE_MS).toFixed(1)}D • GEN ${pet.generation}`, 455, 470);
+        ctx.fillText(`${getPetValuation(pet, now).toLocaleString("en-US")} FN Token$`, 580, 470);
 
         ctx.save();
         ctx.strokeStyle = accent;

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
     PET_ELDER_AGE_MS, PET_SPECIES, PET_SPECIES_BY_ID, getPetBattleStats, getPetStage,
-    getPetValuation, PET_EGG_HATCH_SURVIVAL, rollPetSpecies
+    getPetValuation, PET_EGG_HATCH_SURVIVAL, createOwnedPet, rollPetSpecies
 } from "../game/pets";
 import { renderPetCard, renderPetCardFrames } from "../features/petCard";
 import { PetStore } from "./petStore";
@@ -21,13 +21,9 @@ async function runPetTests(): Promise<void> {
     assert.equal(deterministic.rarity, "common");
     const mythic = rollPetSpecies(() => 0.999);
     assert.equal(mythic.rarity, "mythic");
-    const mythicCard = await renderPetCard({
-        id: "animated-test", userId: "402639384756879360", speciesId: mythic.id,
-        name: mythic.name, hatchedAt: Date.now() - 8 * 86_400_000, xp: 100_000,
-        bredAt: 0, generation: 3, stats: {
-            attack: mythic.baseAttack, defense: mythic.baseDefense, vitality: mythic.baseVitality
-        }
-    });
+    const mythicCardPet = createOwnedPet("402639384756879360", mythic, Date.now() - 8 * 86_400_000, 3);
+    mythicCardPet.xp = 100_000;
+    const mythicCard = await renderPetCard(mythicCardPet);
     assert.ok(mythicCard.filename.endsWith(".gif"), "mythic pets must render as animated GIF cards");
     assert.equal(mythicCard.buffer.subarray(0, 3).toString(), "GIF", "animated card output must be a valid GIF stream");
 
@@ -49,14 +45,24 @@ async function runPetTests(): Promise<void> {
         assert.equal(getPetStage(hatched.pet!, 4_000), "baby");
 
         store.awardPassiveXp(userId, 20_000);
-        const grown = { ...hatched.pet!, hatchedAt: 0, xp: 250_000, stats: { attack: 100, defense: 80, vitality: 90 } };
+        store.awardPassiveXp(userId, 8_000, 10);
+        const grown = { ...hatched.pet!, hatchedAt: 0, xp: 250_000, stats: {
+            attack: 100, stamina: 90, speed: 80, health: 240, armor: 80
+        } };
         assert.equal(getPetStage(grown, PET_ELDER_AGE_MS + 1), "elder");
         const babyValue = getPetValuation({ ...grown, hatchedAt: Date.now() });
         const elderValue = getPetValuation({ ...grown, hatchedAt: Date.now() - PET_ELDER_AGE_MS - 1 });
         assert.ok(elderValue > babyValue, "age must increase valuation");
         assert.ok(getPetBattleStats(grown).power > 200, "battle stats must include age and pet XP");
-
         const first = hatched.pet!;
+        const trained = store.get(first.id)!;
+        assert.ok(trained.training.chatXp > 0 && trained.training.voiceXp > 0);
+        assert.deepEqual(
+            ["attack", "stamina", "speed", "health", "armor"].every(key =>
+                Number.isFinite(getPetBattleStats(trained)[key as "attack" | "stamina" | "speed" | "health" | "armor"])),
+            true
+        );
+
         const secondEgg = store.maybeDropEgg(userId, 100_000, () => 0, 5_000)!;
         const second = store.hatch(userId, secondEgg.id, () => 0, 6_000).pet!;
         assert.throws(() => store.breed(userId, first.id, second.id, () => 0, 7_000), /3 days/i);
@@ -64,6 +70,29 @@ async function runPetTests(): Promise<void> {
         second.hatchedAt = 0;
         const bredEgg = store.breed(userId, first.id, second.id, () => 0, 4 * 86_400_000);
         assert.equal(bredEgg.generation, 1);
+        assert.ok(bredEgg.genetics, "bred eggs must carry a full genetics blueprint");
+        assert.equal(bredEgg.parentIds?.length, 2);
+        assert.ok(bredEgg.genetics!.traits.length >= 1);
+        assert.ok(["attack", "stamina", "speed", "health", "armor"].every(key =>
+            Number.isFinite(bredEgg.genetics!.stats[key as keyof typeof bredEgg.genetics.stats])));
+        const bred = store.hatch(userId, bredEgg.id, () => 0, 4 * 86_400_000 + 1).pet!;
+        assert.deepEqual(bred.stats, bredEgg.genetics!.stats);
+        assert.equal(bred.lineage.parentOneId, first.id);
+        assert.equal(bred.lineage.parentTwoId, second.id);
+        assert.equal(bred.generation, 1);
+
+        const opponentId = "982100681471176735";
+        const opponentEgg = store.maybeDropEgg(opponentId, 100_000, () => 0, 3_000)!;
+        const opponent = store.hatch(opponentId, opponentEgg.id, () => 0, 4_000).pet!;
+        assert.throws(() => store.challenge("1491266115933048914", userId, first.id, userId), /itself/i);
+        const battleAt = Date.now();
+        const challenged = store.challenge("1491266115933048914", userId, first.id, opponentId, battleAt);
+        assert.equal(challenged.status, "pending");
+        const completed = store.acceptBattle(challenged.id, opponentId, () => 0.5, battleAt + 1_000);
+        assert.equal(completed.status, "completed");
+        assert.ok(completed.winnerUserId === userId || completed.winnerUserId === opponentId);
+        assert.ok(completed.log.length >= 1);
+        assert.throws(() => store.challenge("1491266115933048914", userId, first.id, opponentId, battleAt + 1_001), /battle again/i);
 
         const rendered = await renderPetCard(first);
         assert.ok(rendered.filename.endsWith(".gif") || rendered.filename.endsWith(".png"));
@@ -73,8 +102,9 @@ async function runPetTests(): Promise<void> {
 
         await flushJsonWrites();
         const restored = new PetStore(file);
-        assert.equal(restored.list(userId).length, 2);
-        assert.ok(restored.eggs(userId).length >= 1);
+        assert.equal(restored.list(userId).length, 3);
+        assert.equal(restored.eggs(userId).length, 0);
+        assert.equal(restored.listBattles(userId)[0]?.status, "completed");
         assert.equal(restored.get(first.id) !== null, true);
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });
