@@ -62,6 +62,8 @@ async function runPetTests(): Promise<void> {
                 Number.isFinite(getPetBattleStats(trained)[key as "attack" | "stamina" | "speed" | "health" | "armor"])),
             true
         );
+        const babySaleValue = getPetValuation({ ...trained, hatchedAt: Date.now() });
+        assert.ok(babySaleValue > 0, "babies must remain marketable");
 
         const secondEgg = store.maybeDropEgg(userId, 100_000, () => 0, 5_000)!;
         const second = store.hatch(userId, secondEgg.id, () => 0, 6_000).pet!;
@@ -106,6 +108,34 @@ async function runPetTests(): Promise<void> {
         assert.equal(restored.eggs(userId).length, 0);
         assert.equal(restored.listBattles(userId)[0]?.status, "completed");
         assert.equal(restored.get(first.id) !== null, true);
+
+        const tradeBuyerId = "1517355213940457516";
+        const sellable = restored.list(userId)[0];
+        const offer = store.offerTrade("1491266115933048914", userId, tradeBuyerId, sellable.id, 125_000_000, "Elite lineage");
+        const prepared = store.prepareTradeAcceptance(offer.id, tradeBuyerId, 125_000_000);
+        assert.equal(prepared.price, 125_000_000);
+        const completedTrade = store.completeTrade(prepared.id);
+        assert.equal(completedTrade.status, "completed");
+        assert.equal(store.get(sellable.id)?.userId, tradeBuyerId);
+
+        const maxLineage = {
+            ...mythicCardPet,
+            hatchedAt: Date.now() - 120 * 86_400_000,
+            xp: 1_000_000_000,
+            generation: 45,
+            mutationCount: 24,
+            mutationLabel: "Twelve-stack miracle lineage",
+            traits: ["Quickstrike", "Ironhide", "Endless Spark", "Heartwood", "Duelist"],
+            stats: {
+                attack: mythic.baseAttack * 10,
+                stamina: 1_000,
+                speed: 1_000,
+                health: 5_000,
+                armor: 900
+            }
+        };
+        const eliteValue = getPetValuation(maxLineage);
+        assert.ok(eliteValue >= 100_000_000, `elite breeding must reach hundreds of millions, received ${eliteValue}`);
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });
     }

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { addTokens } from "../../utils";
+import { addTokens, getTokens, removeTokens } from "../../utils";
 import { PetStore } from "../../runtime/petStore";
 import { BOT_SRC_DIR } from "./paths";
 import { appendAuditEvent } from "./audit";
@@ -32,4 +32,19 @@ export function sellPetForTokens(userId: string, petId: string): { value: number
         userId, petId, speciesId: sale.pet.speciesId, value: sale.value, petXp: sale.pet.xp
     });
     return { value: sale.value };
+}
+
+export function acceptPetTrade(offerId: string, buyerId: string): ReturnType<PetStore["completeTrade"]> {
+    const store = getPetStore();
+    const prepared = store.prepareTradeAcceptance(offerId, buyerId, getTokens(buyerId));
+    if (prepared.price > 0) {
+        removeTokens(buyerId, prepared.price);
+        addTokens(prepared.sellerId, prepared.price);
+    }
+    const completed = store.completeTrade(offerId);
+    appendAuditEvent("pet_trade_completed", {
+        tradeId: completed.id, petId: completed.petId, sellerId: completed.sellerId,
+        buyerId: completed.buyerId, price: completed.price
+    });
+    return completed;
 }

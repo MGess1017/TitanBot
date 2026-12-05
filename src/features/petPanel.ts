@@ -26,7 +26,9 @@ export function buildPetWorkspace(_userId: string, pets: OwnedPet[], eggs: PetEg
             { name: "Special Ability", value: selected
                 ? `**${getPetAbility(selected.abilityId).name}** — ${getPetAbility(selected.abilityId).description}\nTraits: ${selected.traits.join(", ") || "None"}`
                 : "No ability", inline: false },
-            { name: "Market", value: selected ? `Estimated value: **${getPetValuation(selected).toLocaleString()} FN Token$**` : "Hatch or raise a pet to view its valuation.", inline: false }
+            { name: "Market", value: selected
+                ? `Estimated value: **${getPetValuation(selected).toLocaleString()} FN Token$**\n${selected.mutationCount ? `Mutations: **${selected.mutationCount}** (${selected.mutationLabel || "Stacked lineage"})` : "No mutations yet"}`
+                : "Hatch or raise a pet to view its valuation.", inline: false }
         )
         .setFooter({ text: "Egg survival 92% • Babies can become adults and elders • Epic+ cards animate" });
     if (selected) embed.setImage(`attachment://pet-${selected.id}.${selectedSpecies && ["epic", "legendary", "mythic"].includes(selectedSpecies.rarity) ? "gif" : "png"}`);
@@ -50,6 +52,7 @@ export function buildPetWorkspace(_userId: string, pets: OwnedPet[], eggs: PetEg
         new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}eggs`).setLabel(`Hatch Eggs (${eggs.length})`).setEmoji("🥚").setStyle(ButtonStyle.Primary).setDisabled(!eggs.length),
         new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}breed`).setLabel("Breed").setEmoji("💞").setStyle(ButtonStyle.Success).setDisabled(pets.length < 2),
         new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}battle`).setLabel("Battle Player").setEmoji("⚔️").setStyle(ButtonStyle.Primary).setDisabled(!selected),
+        new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}trade:${selected?.id || "none"}`).setLabel("Trade Pet").setEmoji("🤝").setStyle(ButtonStyle.Secondary).setDisabled(!selected),
         new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}sell:${selected?.id || "none"}`).setLabel("Sell Selected").setEmoji("💰").setStyle(ButtonStyle.Danger).setDisabled(!selected)
     ));
     if (selected) {

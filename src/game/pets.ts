@@ -37,6 +37,8 @@ export type PetGenetics = {
     abilityId: string;
     traits: string[];
     phenotype: PetPhenotype;
+    mutationCount: number;
+    mutationLabel: string | null;
 };
 export type PetAbility = {
     id: string;
@@ -86,6 +88,8 @@ export type OwnedPet = {
     lineage: { parentOneId: string | null; parentTwoId: string | null; speciesIds: string[] };
     training: PetTraining;
     battleCooldownUntil: number;
+    mutationCount: number;
+    mutationLabel: string | null;
 };
 export type PetSnapshot = {
     schemaVersion: typeof PET_SCHEMA_VERSION;
@@ -93,6 +97,7 @@ export type PetSnapshot = {
     eggs: PetEgg[];
     pets: OwnedPet[];
     battles: PetBattle[];
+    trades: PetTradeOffer[];
 };
 
 const RARITY_VALUE: Record<PetRarity, number> = {
@@ -140,6 +145,22 @@ export type PetBattle = {
     log: string[];
     rewardXp: { winner: number; loser: number };
 };
+export type PetTradeStatus = "pending" | "completed" | "declined" | "cancelled" | "expired";
+export type PetTradeOffer = {
+    id: string;
+    guildId: string;
+    sellerId: string;
+    buyerId: string;
+    petId: string;
+    price: number;
+    status: PetTradeStatus;
+    createdAt: number;
+    expiresAt: number;
+    completedAt: number | null;
+    notes: string;
+};
+export const PET_TRADE_EXPIRY_MS = 30 * 60 * 1000;
+export const PET_VALUE_MAX = 1_000_000_000_000;
 
 export function abilityForElement(element: PetElement): PetAbility {
     const matching = PET_ABILITIES.filter(ability => ability.element === element);
@@ -306,9 +327,20 @@ export function getPetValuation(pet: OwnedPet, now = Date.now()): number {
     const stageFactor = { baby: 1, juvenile: 1.8, adult: 4.5, elder: 9, egg: 0 }[getPetStage(pet, now)];
     const power = getPetBattleStats(pet, now).power;
     const days = Math.max(0, getPetAgeMs(pet, now) / PET_STAGE_MS);
-    const agePremium = 1 + Math.min(8, Math.sqrt(days) / 2);
-    const levelPremium = 1 + Math.min(5, (getPetLevel(pet) - 1) * 0.04);
-    return Math.round((1_000 * RARITY_VALUE[species.rarity]) * stageFactor * agePremium * levelPremium * (1 + power / 1000) * (1 + pet.generation * 0.08));
+    const agePremium = 1 + Math.min(12, Math.sqrt(days) * 0.75);
+    const levelPremium = 1 + Math.min(12, (getPetLevel(pet) - 1) * 0.06);
+    const generationPremium = 1 + Math.min(20, Math.pow(Math.max(0, pet.generation), 1.18) * 0.055);
+    const mutationPremium = 1 + Math.min(35, Math.pow(Math.max(0, pet.mutationCount || 0), 1.35) * 0.18);
+    const traitPremium = 1 + Math.min(2.5, Math.max(0, (pet.traits?.length || 0) - 2) * 0.22);
+    const baseStats = legacyCombatStats(species);
+    const inheritedScore = (Object.keys(baseStats) as Array<keyof PetCombatStats>).reduce((sum, key) =>
+        sum + Math.max(0, pet.stats[key] / Math.max(1, baseStats[key]) - 1), 0);
+    const bloodlinePremium = 1 + Math.min(40, Math.pow(inheritedScore, 1.15) * 0.7);
+    const base = Math.max(5_000, 4_000 * RARITY_VALUE[species.rarity]) * stageFactor;
+    return Math.min(PET_VALUE_MAX, Math.round(
+        base * agePremium * levelPremium * generationPremium * mutationPremium * traitPremium
+        * bloodlinePremium * (1 + power / 500)
+    ));
 }
 
 export function canBreedPet(pet: OwnedPet, now = Date.now()): boolean {
@@ -316,7 +348,7 @@ export function canBreedPet(pet: OwnedPet, now = Date.now()): boolean {
 }
 
 export function defaultPetSnapshot(): PetSnapshot {
-    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds: {}, eggs: [], pets: [], battles: [] };
+    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds: {}, eggs: [], pets: [], battles: [], trades: [] };
 }
 
 export function normalizePetSnapshot(raw: unknown): PetSnapshot {
@@ -329,7 +361,8 @@ export function normalizePetSnapshot(raw: unknown): PetSnapshot {
     const eggs = Array.isArray(value.eggs) ? value.eggs.map(normalizeEgg).filter((egg): egg is PetEgg => Boolean(egg)).slice(-10_000) : [];
     const pets = Array.isArray(value.pets) ? value.pets.map(normalizeOwnedPet).filter((pet): pet is OwnedPet => Boolean(pet)).slice(-50_000) : [];
     const battles = Array.isArray(value.battles) ? value.battles.filter(isBattle).slice(-2_000) : [];
-    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds, eggs, pets, battles };
+    const trades = Array.isArray(value.trades) ? value.trades.filter(isPetTrade).slice(-2_000) : [];
+    return { schemaVersion: PET_SCHEMA_VERSION, selectedPetIds, eggs, pets, battles, trades };
 }
 
 function normalizeEgg(value: unknown): PetEgg | null {
@@ -387,7 +420,9 @@ function normalizeOwnedPet(value: unknown): OwnedPet | null {
             battles: Math.max(0, Math.floor(Number(raw.training.battles) || 0)),
             wins: Math.max(0, Math.floor(Number(raw.training.wins) || 0))
         } : defaults.training,
-        battleCooldownUntil: Number.isFinite(raw.battleCooldownUntil) ? Math.max(0, Number(raw.battleCooldownUntil)) : 0
+        battleCooldownUntil: Number.isFinite(raw.battleCooldownUntil) ? Math.max(0, Number(raw.battleCooldownUntil)) : 0,
+        mutationCount: Math.max(0, Math.floor(Number(raw.mutationCount) || 0)),
+        mutationLabel: typeof raw.mutationLabel === "string" ? raw.mutationLabel : null
     };
 }
 
@@ -405,7 +440,9 @@ function normalizeGenetics(value: PetGenetics): PetGenetics {
         },
         abilityId: PET_ABILITIES.some(ability => ability.id === value.abilityId) ? value.abilityId : abilityForElement(element).id,
         traits: Array.isArray(value.traits) ? value.traits.filter((trait): trait is string => typeof trait === "string").slice(0, 6) : [],
-        phenotype: value.phenotype || createPhenotype(element)
+        phenotype: value.phenotype || createPhenotype(element),
+        mutationCount: Math.max(0, Math.floor(Number(value.mutationCount) || 0)),
+        mutationLabel: typeof value.mutationLabel === "string" ? value.mutationLabel : null
     };
 }
 
@@ -424,7 +461,9 @@ export function createOwnedPet(userId: string, species: PetSpecies, now = Date.n
         phenotype: createPhenotype(species.element),
         lineage: { parentOneId: null, parentTwoId: null, speciesIds: [species.id] },
         training: { chatXp: 0, voiceXp: 0, battles: 0, wins: 0 },
-        battleCooldownUntil: 0
+        battleCooldownUntil: 0,
+        mutationCount: 0,
+        mutationLabel: null
     };
 }
 
@@ -484,7 +523,21 @@ export function breedPetGenetics(
     const ability = random() < 0.08
         ? abilityForElement(inheritedElement)
         : inheritedAbility;
-    if (random() < 0.06) stats.attack = Math.round(stats.attack * 1.12);
+    let mutationCount = Math.max(0, first.mutationCount || 0, second.mutationCount || 0);
+    let mutationLabel: string | null = null;
+    const mutationRoll = random();
+    if (mutationRoll < 0.16) {
+        const mutationKey = keys[Math.floor(random() * keys.length)];
+        stats[mutationKey] = Math.round(stats[mutationKey] * (1.1 + random() * 0.12));
+        mutationCount++;
+        mutationLabel = `${mutationKey} mutation +${mutationCount}`;
+        if (random() < 0.06) {
+            const secondMutation = keys[Math.floor(random() * keys.length)];
+            stats[secondMutation] = Math.round(stats[secondMutation] * 1.08);
+            mutationCount++;
+            mutationLabel = `twin mutation +${mutationCount}`;
+        }
+    }
     return {
         parentSpeciesIds: [...new Set([first.speciesId, second.speciesId])],
         element: inheritedElement,
@@ -496,7 +549,9 @@ export function breedPetGenetics(
             auraTint: accentColors[Math.floor(random() * accentColors.length)],
             markings: random() < 0.5 ? first.phenotype.markings : second.phenotype.markings,
             crest: random() < 0.5 ? first.phenotype.crest : second.phenotype.crest
-        }
+        },
+        mutationCount,
+        mutationLabel
     };
 }
 
@@ -522,6 +577,8 @@ export function createBredPet(
         parentTwoId: secondParentId,
         speciesIds: [...new Set(genetics.parentSpeciesIds)]
     };
+    pet.mutationCount = genetics.mutationCount;
+    pet.mutationLabel = genetics.mutationLabel;
     return pet;
 }
 
@@ -628,4 +685,13 @@ function isBattle(value: unknown): value is PetBattle {
     return typeof battle.id === "string" && /^\d{17,21}$/.test(battle.challengerId)
         && /^\d{17,21}$/.test(battle.defenderId) && Array.isArray(battle.log)
         && ["pending", "completed", "declined", "expired"].includes(battle.status);
+}
+
+function isPetTrade(value: unknown): value is PetTradeOffer {
+    if (!value || typeof value !== "object") return false;
+    const trade = value as PetTradeOffer;
+    return typeof trade.id === "string" && typeof trade.guildId === "string"
+        && /^\d{17,21}$/.test(trade.sellerId) && /^\d{17,21}$/.test(trade.buyerId)
+        && typeof trade.petId === "string" && Number.isSafeInteger(trade.price) && trade.price >= 0
+        && ["pending", "completed", "declined", "cancelled", "expired"].includes(trade.status);
 }

@@ -11,7 +11,7 @@ import {
     type OwnedPet
 } from "../../game/pets";
 import { renderPetCard } from "../../features/petCard";
-import { getPetStore, sellPetForTokens } from "../core/pets";
+import { acceptPetTrade, getPetStore, sellPetForTokens } from "../core/pets";
 import { appendAuditEvent } from "../core/audit";
 import { rejectIfRateLimited } from "../../runtime/rateLimit";
 import { COMMAND_RATE_LIMIT_WINDOW_MS } from "../core/config";
@@ -67,6 +67,24 @@ function battleChallengeModal(pet: OwnedPet): ModalBuilder {
             new TextInputBuilder().setCustomId("target_id").setLabel("Opponent Discord user ID")
                 .setStyle(TextInputStyle.Short).setRequired(true).setMinLength(17).setMaxLength(21)
         ));
+}
+
+function petTradeModal(pet: OwnedPet): ModalBuilder {
+    return new ModalBuilder().setCustomId(`${PET_PANEL_PREFIX}trade_submit:${pet.id}`).setTitle(`Trade ${pet.name}`.slice(0, 45))
+        .addComponents(
+            new ActionRowBuilder<TextInputBuilder>().addComponents(
+                new TextInputBuilder().setCustomId("buyer_id").setLabel("Buyer Discord user ID")
+                    .setStyle(TextInputStyle.Short).setRequired(true).setMinLength(17).setMaxLength(21)
+            ),
+            new ActionRowBuilder<TextInputBuilder>().addComponents(
+                new TextInputBuilder().setCustomId("price").setLabel("Asking price in FN Token$ (0 = gift)")
+                    .setStyle(TextInputStyle.Short).setRequired(true).setMinLength(1).setMaxLength(13)
+            ),
+            new ActionRowBuilder<TextInputBuilder>().addComponents(
+                new TextInputBuilder().setCustomId("notes").setLabel("Trade note")
+                    .setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(300)
+            )
+        );
 }
 
 function petBattleResultEmbed(userPetName: string, opponentPetName: string, won: boolean, log: string[]): EmbedBuilder {
@@ -139,6 +157,71 @@ export async function handlePetInteraction(interaction: Interaction): Promise<bo
             await interaction.showModal(battleChallengeModal(pet));
             return true;
         }
+        if (action === "trade" && interaction.isButton()) {
+            const pet = store.get(id);
+            if (!pet || pet.userId !== userId) throw new Error("That pet is not yours to trade.");
+            await interaction.showModal(petTradeModal(pet));
+            return true;
+        }
+        if (action === "trade_submit" && interaction.isModalSubmit()) {
+            if (!interaction.guild) throw new Error("Pet trades are server-only.");
+            const pet = store.get(id);
+            if (!pet || pet.userId !== userId) throw new Error("That pet is not yours to trade.");
+            const buyerId = interaction.fields.getTextInputValue("buyer_id").trim();
+            const priceRaw = interaction.fields.getTextInputValue("price").trim();
+            if (!/^\d{17,21}$/.test(buyerId)) throw new Error("Enter a valid buyer Discord user ID.");
+            if (!/^\d+$/.test(priceRaw)) throw new Error("Enter a whole-token asking price, or 0 for a gift.");
+            const buyer = await interaction.guild.members.fetch(buyerId).catch(() => null);
+            if (!buyer) throw new Error("That buyer is not currently in this server.");
+            const offer = store.offerTrade(
+                interaction.guild.id, userId, buyerId, pet.id, Number(priceRaw),
+                interaction.fields.getTextInputValue("notes")
+            );
+            await buyer.send({
+                embeds: [new EmbedBuilder().setColor(0xf59e0b).setTitle("🤝 Pet Trade Offer")
+                    .setDescription([
+                        `<@${userId}> is offering **${pet.name}**.`,
+                        `Asking price: **${offer.price.toLocaleString()} FN Token$**`,
+                        `Current valuation: **${getPetValuation(pet).toLocaleString()} FN Token$**`,
+                        offer.notes ? `Note: ${offer.notes}` : ""
+                    ].filter(Boolean).join("\n"))],
+                components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+                    new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}trade_accept:${offer.id}`)
+                        .setLabel(`Accept ${offer.price ? `${offer.price.toLocaleString()} Token$` : "Gift"}`).setStyle(ButtonStyle.Success),
+                    new ButtonBuilder().setCustomId(`${PET_PANEL_PREFIX}trade_decline:${offer.id}`).setLabel("Decline").setStyle(ButtonStyle.Danger)
+                )],
+                allowedMentions: { parse: [] }
+            }).catch(() => {
+                store.declineTrade(offer.id, userId);
+                throw new Error("The buyer has DMs closed. The trade was cancelled.");
+            });
+            appendAuditEvent("pet_trade_offered", {
+                tradeId: offer.id, sellerId: userId, buyerId, petId: pet.id, price: offer.price
+            });
+            await interaction.reply({
+                content: `Pet trade sent to <@${buyerId}>. It expires in 30 minutes.`,
+                flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }
+            });
+            return true;
+        }
+        if ((action === "trade_accept" || action === "trade_decline") && interaction.isButton()) {
+            const trade = action === "trade_accept" ? acceptPetTrade(id, userId) : store.declineTrade(id, userId);
+            if (action === "trade_accept") {
+                const pet = store.get(trade.petId)!;
+                await interaction.update({
+                    embeds: [resultEmbed("Trade completed", `**${pet.name}** moved to your sanctuary for **${trade.price.toLocaleString()} FN Token$**.`)],
+                    components: []
+                });
+                const seller = await interaction.client.users.fetch(trade.sellerId).catch(() => null);
+                if (seller) await seller.send({
+                    content: `<@${trade.buyerId}> accepted your pet trade. You received **${trade.price.toLocaleString()} FN Token$**.`,
+                    allowedMentions: { parse: [] }
+                }).catch(() => undefined);
+            } else {
+                await interaction.update({ content: "Pet trade declined.", embeds: [], components: [] });
+            }
+            return true;
+        }
         if (action === "battle_submit" && interaction.isModalSubmit()) {
             if (!interaction.guild) throw new Error("Pet battles are available only inside a server.");
             const challenger = store.get(id);
@@ -209,11 +292,19 @@ export async function handlePetInteraction(interaction: Interaction): Promise<bo
         }
         if (action === "history" && interaction.isButton()) {
             const history = store.listBattles(userId).slice(0, 12);
+            const trades = store.listPetTrades(userId).slice(0, 12);
             await interaction.reply({
                 embeds: [new EmbedBuilder().setColor(0x3b82f6).setTitle("⚔️ Pet Battle History")
                     .setDescription(history.length ? history.map(battle =>
                         `${battle.status === "completed" ? (battle.winnerUserId === userId ? "🏆 Victory" : "💔 Defeat") : battle.status.toUpperCase()} — <t:${Math.floor(battle.createdAt / 1000)}:R> — <@${battle.challengerId === userId ? battle.defenderId : battle.challengerId}>`).join("\n")
-                        : "No pet battles yet.")],
+                        : "No pet battles yet.")
+                    .addFields({
+                        name: "Pet Trade History",
+                        value: trades.length ? trades.map(trade =>
+                            `${trade.status.toUpperCase()} — ${trade.price.toLocaleString()} FN Token$ — <@${trade.sellerId === userId ? trade.buyerId : trade.sellerId}> — <t:${Math.floor(trade.createdAt / 1000)}:R>`
+                        ).join("\n").slice(0, 1024) : "No pet trades yet.",
+                        inline: false
+                    })],
                 flags: MessageFlags.Ephemeral,
                 allowedMentions: { parse: [] }
             });

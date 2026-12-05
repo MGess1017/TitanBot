@@ -137,6 +137,11 @@ export async function renderPetCardFrames(pet: OwnedPet, now = Date.now(), frame
         ctx.fillText(`LEVEL ${getPetLevel(pet)} • POWER ${stats.power}`, 270, 470);
         ctx.fillText(`${(getPetAgeMs(pet, now) / PET_STAGE_MS).toFixed(1)}D • GEN ${pet.generation}`, 455, 470);
         ctx.fillText(`${getPetValuation(pet, now).toLocaleString("en-US")} FN Token$`, 580, 470);
+        if (pet.mutationCount > 0) {
+            ctx.fillStyle = "#fde047";
+            ctx.font = 'bold 16px "Pet Bold"';
+            ctx.fillText(`MUTATIONS ${pet.mutationCount} • ${pet.mutationLabel || "ELITE BLOODLINE"}`, 35, 35, 360);
+        }
 
         ctx.save();
         ctx.strokeStyle = accent;

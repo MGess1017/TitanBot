@@ -8,26 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-038",
-    title: "FNTCORD — Patch 038: Pet Genetics & PvP",
-    intro: "Dynamic crossbreeding and private pet duels now turn companions into unique combat builds.",
+    id: "fnt-patch-039",
+    title: "FNTCORD — Patch 039: Pet Trading & Elite Bloodlines",
+    intro: "Baby and adult pet sales, private member trades, and high-end mutation breeding are now live.",
     sections: [
         {
-            name: "01 • Comprehensive Genetics",
+            name: "01 • Babies & Pets Enter the Market",
             lines: [
-                "Bred eggs inherit and mutate Attack, Stamina, Speed, Health, Enhanced Armor, element, traits, ability, crest and markings.",
-                "Each offspring stores parent lineage and generation; owner chat and voice activity adds a capped combat bond bonus."
+                "Every stage from baby through elder can be sold, and any pet can be offered privately to another member for FN Token$.",
+                "Trade ownership, balances, expiry, acceptance and DM outcomes are revalidated before the pet and tokens transfer."
             ]
         },
         {
-            name: "02 • Pet Battles",
+            name: "02 • ARK-Style Bloodline Value",
             lines: [
-                "Challenge another member's selected pet by private DM; battles resolve with initiative, stamina, armor, elemental advantages and one-use abilities.",
-                "Stale, duplicate and self challenges are blocked; cooldowns and persistent winner history prevent repeat abuse."
+                "Repeated breeding can stack mutations, generation, stat inheritance and trait synergies into unique bloodlines.",
+                "Elite adult and elder pets can value into the hundreds of millions of FN Token$, with a 1-trillion safety cap."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 038 • Pet Genetics & PvP"
+    footer: "FNTCORD • Patch 039 • Pet Trading & Elite Bloodlines"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {
