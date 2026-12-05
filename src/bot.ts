@@ -65,6 +65,7 @@ import { setupTarkovNews, stopTarkovNewsPollers } from "./bot/core/tarkovNews";
 import { ensureClanPanelForGuild, handleClanInteraction } from "./bot/panels/clans";
 import { evaluateClanAchievements, syncClanChannelAccess } from "./bot/core/clans";
 import { ensurePromotionPanelForGuild, handlePromotionInteraction } from "./bot/panels/promotion";
+import { handlePetInteraction } from "./bot/panels/pets";
 
 // Entry point: wires Discord events, timers, and startup. Feature code lives in src/bot/ (see README "Project layout").
 let shuttingDown = false;
@@ -370,6 +371,7 @@ process.on("beforeExit", () => {
 client.on("interactionCreate", interaction => runAsyncWithBoundary("interactionCreate", async () => {
     if (shuttingDown) return;
     if (await handlePromotionInteraction(interaction)) return;
+    if (await handlePetInteraction(interaction)) return;
     if (await handleClanInteraction(interaction)) return;
     if (await handleOwnerInteraction(interaction)) return;
     if (await handleStoreInteraction(interaction)) return;

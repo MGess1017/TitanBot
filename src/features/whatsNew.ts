@@ -8,28 +8,26 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0x9b59b6;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-036",
-    title: "FNTCORD — Patch 036: Golden Ticket Promotion Draw",
-    intro: "Seven factual promotion versions are live, with a rare 1-in-100 path that can bypass the exam.",
+    id: "fnt-patch-037",
+    title: "FNTCORD — Patch 037: FNT Pet Sanctuary",
+    intro: "Fantasy companions, miniature raid bosses, breeding and animated battle cards are now available.",
     sections: [
         {
-            name: "01 • Math, History & Golden Tickets",
+            name: "01 • 53 Collectible Pets",
             lines: [
-                "Version 6 covers arithmetic, algebra, geometry, probability, percentages, fractions and number theory.",
-                "Version 7 covers factual world history from ancient civilizations through the twentieth century.",
-                "Every new launch has a 1% chance to award a Golden Ticket and skip all 30 questions."
+                "32 original fantasy pets and 21 tiny raid-boss companions span six rarity tiers with original/local artwork.",
+                "Engagement XP can discover random eggs; 92% hatch successfully and survivors passively gain pet XP from chat and voice."
             ]
         },
         {
-            name: "02 • Owner Discretion Preserved",
+            name: "02 • Raise, Breed & Trade",
             lines: [
-                "Each question includes one correct answer, one similar incorrect choice and two clearly wrong choices.",
-                "The promotion bank now has seven randomized versions and 210 unique factual questions.",
-                "A Golden Ticket only enters the review queue; it never grants a rank or guarantees promotion automatically."
+                "Pets progress from baby to juvenile, adult and elder; age, rarity, level, generation and power produce escalating market values.",
+                "Mature pets can breed generational eggs and juvenile-or-older pets can be sold. Epic+ selected cards render as animated GIFs."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 036 • Golden Ticket Promotion Draw"
+    footer: "FNTCORD • Patch 037 • FNT Pet Sanctuary"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+    PET_ELDER_AGE_MS, PET_SPECIES, PET_SPECIES_BY_ID, getPetBattleStats, getPetStage,
+    getPetValuation, PET_EGG_HATCH_SURVIVAL, rollPetSpecies
+} from "../game/pets";
+import { renderPetCard, renderPetCardFrames } from "../features/petCard";
+import { PetStore } from "./petStore";
+import { flushJsonWrites } from "./jsonPersistence";
+
+async function runPetTests(): Promise<void> {
+    assert.equal(PET_SPECIES.length, 53);
+    assert.equal(PET_SPECIES.filter(species => species.bossPet).length, 21);
+    assert.equal(PET_SPECIES.filter(species => !species.bossPet).length, 32);
+    assert.equal(new Set(PET_SPECIES.map(species => species.id)).size, PET_SPECIES.length);
+    assert.equal(PET_EGG_HATCH_SURVIVAL, 0.92);
+
+    const deterministic = rollPetSpecies(() => 0);
+    assert.equal(deterministic.rarity, "common");
+    const mythic = rollPetSpecies(() => 0.999);
+    assert.equal(mythic.rarity, "mythic");
+    const mythicCard = await renderPetCard({
+        id: "animated-test", userId: "402639384756879360", speciesId: mythic.id,
+        name: mythic.name, hatchedAt: Date.now() - 8 * 86_400_000, xp: 100_000,
+        bredAt: 0, generation: 3, stats: {
+            attack: mythic.baseAttack, defense: mythic.baseDefense, vitality: mythic.baseVitality
+        }
+    });
+    assert.ok(mythicCard.filename.endsWith(".gif"), "mythic pets must render as animated GIF cards");
+    assert.equal(mythicCard.buffer.subarray(0, 3).toString(), "GIF", "animated card output must be a valid GIF stream");
+
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "titan-pets-"));
+    try {
+        const file = path.join(directory, "pets.json");
+        const store = new PetStore(file);
+        const userId = "402639384756879360";
+        const egg = store.maybeDropEgg(userId, 100_000, () => 0, 1_000)!;
+        assert.ok(egg);
+        const failed = store.hatch(userId, egg.id, () => 0.99, 2_000);
+        assert.equal(failed.survived, false);
+        assert.equal(store.list(userId).length, 0);
+
+        const livingEgg = store.maybeDropEgg(userId, 100_000, () => 0, 3_000)!;
+        const hatched = store.hatch(userId, livingEgg.id, () => 0, 4_000);
+        assert.equal(hatched.survived, true);
+        assert.ok(hatched.pet);
+        assert.equal(getPetStage(hatched.pet!, 4_000), "baby");
+
+        store.awardPassiveXp(userId, 20_000);
+        const grown = { ...hatched.pet!, hatchedAt: 0, xp: 250_000, stats: { attack: 100, defense: 80, vitality: 90 } };
+        assert.equal(getPetStage(grown, PET_ELDER_AGE_MS + 1), "elder");
+        const babyValue = getPetValuation({ ...grown, hatchedAt: Date.now() });
+        const elderValue = getPetValuation({ ...grown, hatchedAt: Date.now() - PET_ELDER_AGE_MS - 1 });
+        assert.ok(elderValue > babyValue, "age must increase valuation");
+        assert.ok(getPetBattleStats(grown).power > 200, "battle stats must include age and pet XP");
+
+        const first = hatched.pet!;
+        const secondEgg = store.maybeDropEgg(userId, 100_000, () => 0, 5_000)!;
+        const second = store.hatch(userId, secondEgg.id, () => 0, 6_000).pet!;
+        assert.throws(() => store.breed(userId, first.id, second.id, () => 0, 7_000), /3 days/i);
+        first.hatchedAt = 0;
+        second.hatchedAt = 0;
+        const bredEgg = store.breed(userId, first.id, second.id, () => 0, 4 * 86_400_000);
+        assert.equal(bredEgg.generation, 1);
+
+        const rendered = await renderPetCard(first);
+        assert.ok(rendered.filename.endsWith(".gif") || rendered.filename.endsWith(".png"));
+        assert.ok(rendered.buffer.length > 10_000);
+        const frames = await renderPetCardFrames(first, Date.now(), 2);
+        assert.equal(frames.length, 2);
+
+        await flushJsonWrites();
+        const restored = new PetStore(file);
+        assert.equal(restored.list(userId).length, 2);
+        assert.ok(restored.eggs(userId).length >= 1);
+        assert.equal(restored.get(first.id) !== null, true);
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+void runPetTests().then(() => {
+    console.log("Pet species, economy, growth, breeding and card tests passed");
+}).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

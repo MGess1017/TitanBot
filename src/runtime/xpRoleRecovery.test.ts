@@ -71,6 +71,7 @@ async function verifyThresholdRoleApplication(botSource: string): Promise<void> 
         scheduleXpLeaderboardUpdate: () => undefined,
         CLAN_XP_REQUIREMENT: 1_000_000,
         syncClanAccessForMember: async () => undefined,
+        onPetEngagementXp: () => undefined,
         isFeatureEnabled: () => true,
         accrueVoiceXp,
         getCurrentVoiceXpMultiplier: () => 1,

@@ -8,6 +8,7 @@ import { raidEconomyCommands } from "./raids";
 import { casinoCommands } from "./casino";
 import { moderationSlashCommands } from "./moderation";
 import { fnCreditCommands } from "./credit";
+import { petCommands } from "./pets";
 
 export const commandHandlers: CommandHandlerMap = {
     ...generalCommands,
@@ -18,5 +19,6 @@ export const commandHandlers: CommandHandlerMap = {
     ...raidEconomyCommands,
     ...casinoCommands,
     ...moderationSlashCommands,
-    ...fnCreditCommands
+    ...fnCreditCommands,
+    ...petCommands
 };

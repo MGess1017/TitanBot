@@ -330,6 +330,8 @@ function buildCommandDefinitions(input: {
             .addStringOption(o => o.setName("reason").setDescription("Optional unban reason").setRequired(false)),
         new SlashCommandBuilder().setName("profile").setDescription("Open your FNT profile: progression, achievements, collections, and preferences")
             .addUserOption(o => o.setName("user").setDescription("View another member's profile").setRequired(false)),
+        new SlashCommandBuilder().setName("pet").setDescription("Open your private pet sanctuary or view a selected player pet")
+            .addUserOption(o => o.setName("user").setDescription("View another member's selected pet").setRequired(false)),
         new SlashCommandBuilder().setName("fncredit").setDescription("Owner: view a private FN Credit member report")
             .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("Member to review").setRequired(true)),

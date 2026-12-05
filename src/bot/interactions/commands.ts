@@ -1,5 +1,5 @@
 // Interaction handler: slash command dispatch and reply rendering.
-import { APIEmbed, MessageFlags, type APIActionRowComponent, type APIComponentInMessageActionRow, type Interaction } from "discord.js";
+import { APIEmbed, AttachmentBuilder, MessageFlags, type APIActionRowComponent, type APIComponentInMessageActionRow, type Interaction } from "discord.js";
 import { getBossPortraitFiles } from "../../game/bossPortraits";
 import { recordCommandOutcome } from "../core/metrics";
 import { rejectIfRateLimitedForInteraction } from "../core/ops";
@@ -15,6 +15,8 @@ import type { ProgressionCardKind } from "../../features/progressionCard";
 import { ensureUser, savePoints } from "../../utils";
 import { normalizeHubPreferences } from "../../game/hubPreferences";
 import { recordCommandProgress } from "../../game/playerProgression";
+import { renderPetCard } from "../../features/petCard";
+import { getPetStore } from "../core/pets";
 
 /** Runs a slash command handler and renders its reply. */
 export async function handleChatInputCommand(interaction: Interaction): Promise<void> {
@@ -63,14 +65,25 @@ export async function handleChatInputCommand(interaction: Interaction): Promise<
             channelId: interaction.channelId,
             durationMs: elapsedMs
         });
-        let parsed: { embed?: APIEmbed; embeds?: APIEmbed[]; withHelpNav?: boolean; helpPage?: string; components?: APIActionRowComponent<APIComponentInMessageActionRow>[]; bossPortraitName?: string; profilePayload?: boolean; staffPayload?: boolean; progressionCard?: ProgressionCardKind } | null = null;
+        let parsed: { embed?: APIEmbed; embeds?: APIEmbed[]; withHelpNav?: boolean; helpPage?: string; components?: APIActionRowComponent<APIComponentInMessageActionRow>[]; bossPortraitName?: string; profilePayload?: boolean; staffPayload?: boolean; progressionCard?: ProgressionCardKind; petCardId?: string | null } | null = null;
         try {
             parsed = JSON.parse(result);
         } catch {
             parsed = null;
         }
 
-        if (parsed?.embed && (parsed.progressionCard === "xp" || parsed.progressionCard === "pmc")) {
+        if (parsed?.petCardId) {
+            const pet = getPetStore().get(parsed.petCardId);
+            if (!pet) throw new Error("The selected pet no longer exists.");
+            const rendered = await renderPetCard(pet);
+            await interaction.editReply({
+                embeds: parsed.embeds || (parsed.embed ? [parsed.embed] : []),
+                components: Array.isArray(parsed.components) ? parsed.components : [],
+                files: [new AttachmentBuilder(rendered.buffer, { name: rendered.filename })],
+                attachments: [],
+                allowedMentions: { parse: [] }
+            });
+        } else if (parsed?.embed && (parsed.progressionCard === "xp" || parsed.progressionCard === "pmc")) {
             await interaction.editReply({
                 embeds: [parsed.embed],
                 components: parsed.components || [],
