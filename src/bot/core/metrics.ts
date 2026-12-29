@@ -269,7 +269,11 @@ export function formatMetricDuration(ms: number): string {
 
 export function runtimeExternalSummary(): string {
     const rows = Object.entries(runtimeMetrics.external)
-        .sort(([, a], [, b]) => b.failed - a.failed || b.total - a.total)
+        .sort(([, a], [, b]) =>
+            b.failed - a.failed
+            || b.total - a.total
+            || (b.lastFailureAt || 0) - (a.lastFailureAt || 0)
+            || (b.lastSuccessAt || 0) - (a.lastSuccessAt || 0))
         .slice(0, 8)
         .map(([name, metrics]) => {
             const requests = Math.max(0, metrics.total);

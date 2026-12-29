@@ -1,13 +1,17 @@
 // Command theming and embed builders.
 import { APIEmbed, EmbedBuilder, User } from "discord.js";
 import { slashCommandUsage } from "../../commands/slashCatalog";
-import { ARMY_ICON_URL } from "../core/config";
 import { getAvatar } from "./help";
+import {
+    getB3arBrandMark, getBrandLogoAttachmentUrl, getDigitalBannerUrl,
+    getDigitalCommandTheme, type DigitalBrandTheme
+} from "./brand";
 
 type CommandTheme = {
     color: number;
     icon: string;
     label: string;
+    digital: DigitalBrandTheme;
 };
 
 const RAID_COMMAND_SET = new Set(["raid", "raidintel", "raidhistory", "bosses", "conditions", "gearintel", "loadout", "pmc"]);
@@ -15,6 +19,8 @@ const GAME_COMMAND_SET = new Set(["dice", "roulette", "blackjack", "crash", "mag
 
 function resolveCommandTheme(commandName: string): CommandTheme {
     const cmd = commandName.toLowerCase();
+    const digital = getDigitalCommandTheme(cmd);
+    const icon = getB3arBrandMark();
 
     const raidCommands = new Set(["raid", "raidintel", "raidhistory", "bosses", "conditions", "gearintel", "loadout", "pmc"]);
     const xpCommands = new Set(["xp", "profile", "xproles", "xprolesync", "leaderboard", "daily", "xpverify"]);
@@ -44,15 +50,15 @@ function resolveCommandTheme(commandName: string): CommandTheme {
         "ticketretention"
     ]);
 
-    if (cmd === "pmc") return { color: 0x0b1f3a, icon: "🪖", label: "PMC Profile" };
-    if (raidCommands.has(cmd)) return { color: 0xd97706, icon: "⚔️", label: "Raid Ops" };
-    if (xpCommands.has(cmd)) return { color: 0x0ea5e9, icon: "🎖️", label: "Progression" };
-    if (economyCommands.has(cmd)) return { color: 0x059669, icon: "💰", label: "Economy" };
-    if (gameCommands.has(cmd)) return { color: 0xdc2626, icon: "🎯", label: "Games" };
-    if (moderationCommands.has(cmd)) return { color: 0x1f2937, icon: "🛡️", label: "Moderation" };
-    if (ticketCommands.has(cmd)) return { color: 0x0f766e, icon: "🎫", label: "Support" };
-    if (cmd === "help" || cmd === "quickstart") return { color: 0x06b6d4, icon: "🪖", label: "Command Center" };
-    return { color: 0x3b82f6, icon: "🪖", label: "Operations" };
+    if (cmd === "pmc") return { color: digital.color, icon, label: "PMC Profile", digital };
+    if (raidCommands.has(cmd)) return { color: digital.color, icon: `⚔️ ${icon}`, label: "Raid Ops", digital };
+    if (xpCommands.has(cmd)) return { color: digital.color, icon: `🎖️ ${icon}`, label: "Progression", digital };
+    if (economyCommands.has(cmd)) return { color: digital.color, icon: `💰 ${icon}`, label: "Economy", digital };
+    if (gameCommands.has(cmd)) return { color: 0xdc2626, icon: `🎯 ${icon}`, label: "Games", digital };
+    if (moderationCommands.has(cmd)) return { color: digital.color, icon: `🛡️ ${icon}`, label: "Moderation", digital };
+    if (ticketCommands.has(cmd)) return { color: digital.color, icon: `🎫 ${icon}`, label: "Support", digital };
+    if (cmd === "help" || cmd === "quickstart") return { color: digital.color, icon, label: "Command Center", digital };
+    return { color: digital.color, icon, label: "Operations", digital };
 }
 
 function resolveOutcomeSignal(text: string): "success" | "failure" | "push" | "neutral" {
@@ -72,16 +78,16 @@ function resolveOutcomeColor(commandName: string, text: string): number | null {
 
     // Hard guarantee for /raid responses even if wording/format changes.
     if (cmd === "raid") {
-        if (/MISSION\s*COMPLETE\s*:\s*SUCCESS/.test(upper) || /OPERATION\s+EXTRACTED/.test(upper)) return 0x22c55e;
-        if (/MISSION\s*COMPLETE\s*:\s*FAILURE/.test(upper) || /OPERATION\s+FAILED/.test(upper)) return 0xef4444;
+        if (/MISSION\s*COMPLETE\s*:\s*SUCCESS/.test(upper) || /OPERATION\s+EXTRACTED/.test(upper)) return 0xdc2626;
+        if (/MISSION\s*COMPLETE\s*:\s*FAILURE/.test(upper) || /OPERATION\s+FAILED/.test(upper)) return 0x7f1d1d;
     }
 
     if (!RAID_COMMAND_SET.has(cmd) && !GAME_COMMAND_SET.has(cmd)) return null;
 
     const signal = resolveOutcomeSignal(text);
-    if (signal === "success") return 0x22c55e;
-    if (signal === "failure") return 0xef4444;
-    if (signal === "push") return 0xf59e0b;
+    if (signal === "success") return 0xdc2626;
+    if (signal === "failure") return 0x7f1d1d;
+    if (signal === "push") return 0x991b1b;
     return null;
 }
 
@@ -160,27 +166,35 @@ export function sanitizeEmbedBuilder(embed: EmbedBuilder): EmbedBuilder {
     return safe;
 }
 
-function brandEmbedForUser(embed: EmbedBuilder, user: User, commandLabel: string): EmbedBuilder {
+function brandEmbedForUser(
+    embed: EmbedBuilder,
+    user: User,
+    commandLabel: string,
+    theme: DigitalBrandTheme
+): EmbedBuilder {
     return sanitizeEmbedBuilder(embed
-        .setColor(embed.data.color ?? 0x4ca7ff)
-    .setAuthor({ name: `${user.username} • ${commandLabel}`, iconURL: getAvatar(user) })
-    .setThumbnail(embed.data.thumbnail?.url || ARMY_ICON_URL)
-    .setFooter({ text: `Titan Premium Command Suite • Requested by ${user.tag}` })
+        .setColor(theme.color)
+        .setAuthor({ name: `${getB3arBrandMark()} ${user.username} • ${commandLabel}`, iconURL: getAvatar(user) })
+        .setThumbnail(embed.data.thumbnail?.url || getBrandLogoAttachmentUrl())
+        .setImage(embed.data.image?.url || getDigitalBannerUrl(theme))
+        .setFooter({ text: `Titan Premium Command Suite • Requested by ${user.tag}` })
         .setTimestamp(new Date()));
 }
 
 export function brandLiveEmbed(embed: EmbedBuilder, scopeLabel: string, footerLabel?: string): EmbedBuilder {
+    const theme = getDigitalCommandTheme(scopeLabel);
     const existingFooter = embed.data.footer?.text?.trim() || "";
     const footerText = [footerLabel || "Titan Ops Live Feed", existingFooter]
         .filter(Boolean)
         .join(" • ");
 
     const branded = embed
-        .setColor(embed.data.color ?? 0x14b8a6)
+        .setColor(theme.color)
         .setAuthor({
-            name: scopeLabel,
-            iconURL: ARMY_ICON_URL
+            name: `${getB3arBrandMark()} ${scopeLabel}`
         })
+        .setThumbnail(embed.data.thumbnail?.url || getBrandLogoAttachmentUrl())
+        .setImage(embed.data.image?.url || getDigitalBannerUrl(theme))
         .setFooter({ text: footerText.slice(0, 2048) });
 
     if (!embed.data.timestamp) {
@@ -198,10 +212,10 @@ export function embedFromText(commandName: string, text: string, user: User): AP
     const lines = body.split("\n");
     const compact = lines.filter(line => line.trim().length > 0);
 
-    let color = cmd === "pmc" ? 0x0b1f3a : theme.color;
+    let color = theme.color;
     const outcomeColor = resolveOutcomeColor(commandName, body);
     if (outcomeColor !== null) color = outcomeColor;
-    if (cmd === "pmc") color = 0x0b1f3a;
+    if (cmd === "pmc") color = theme.color;
 
     const embed = new EmbedBuilder()
         .setColor(color)
@@ -220,7 +234,7 @@ export function embedFromText(commandName: string, text: string, user: User): AP
         }
     }
 
-    return brandEmbedForUser(embed, user, `/${slashCommandUsage(commandName)}`).toJSON();
+    return brandEmbedForUser(embed, user, `/${slashCommandUsage(commandName)}`, theme.digital).toJSON();
 }
 
 export function embedFromPayload(commandName: string, raw: APIEmbed, user: User): APIEmbed {
@@ -233,18 +247,13 @@ export function embedFromPayload(commandName: string, raw: APIEmbed, user: User)
         ...(embed.data.fields || []).map(field => `${field.name || ""}\n${field.value || ""}`)
     ].join("\n");
 
-    const hasExplicitPayloadColor = typeof embed.data.color === "number";
-    const shouldPreserveGamePayloadColor = GAME_COMMAND_SET.has(cmd) && hasExplicitPayloadColor;
-
-    const outcomeColor = shouldPreserveGamePayloadColor ? null : resolveOutcomeColor(commandName, payloadText);
+    const outcomeColor = resolveOutcomeColor(commandName, payloadText);
     if (outcomeColor !== null) {
         embed.setColor(outcomeColor);
-    } else if (!embed.data.color) {
+    } else embed.setColor(theme.color);
+    if (cmd === "pmc") {
         embed.setColor(theme.color);
     }
-    if (cmd === "pmc") {
-        embed.setColor(0x0b1f3a);
-    }
     if (!embed.data.title) embed.setTitle(`${theme.icon} /${slashCommandUsage(commandName)} • ${theme.label}`);
-    return brandEmbedForUser(embed, user, `/${slashCommandUsage(commandName)}`).toJSON();
+    return brandEmbedForUser(embed, user, `/${slashCommandUsage(commandName)}`, theme.digital).toJSON();
 }

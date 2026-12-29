@@ -1,38 +1,56 @@
 import fs from "fs-extra";
 import path from "node:path";
 import { EmbedBuilder } from "discord.js";
+import {
+    getBrandLogoAttachmentUrl, getDigitalBannerUrl, getDigitalCommandTheme
+} from "../bot/ui/brand";
 
 export type WhatsNewSection = { name: string; lines: string[] };
 export type WhatsNewRelease = { id: string; title: string; intro: string; sections: WhatsNewSection[]; footer: string };
 
-export const WHATS_NEW_COLOR = 0x9b59b6;
+export const WHATS_NEW_COLOR = 0xdc2626;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-039",
-    title: "FNTCORD — Patch 039: Pet Trading & Elite Bloodlines",
-    intro: "Baby and adult pet sales, private member trades, and high-end mutation breeding are now live.",
+    id: "fnt-patch-068",
+    title: "FNTCORD — Patch 068: TitanBot Reliability & Interaction Upgrade",
+    intro: "Six focused upgrade batches improve ticket operations, economy safety, casino settlement, pet trades, PMC loadouts, reward receipts and Command Hub navigation without changing AP.",
     sections: [
         {
-            name: "01 • Babies & Pets Enter the Market",
+            name: "01 • Tickets & Reports",
             lines: [
-                "Every stage from baby through elder can be sold, and any pet can be offered privately to another member for FN Token$.",
-                "Trade ownership, balances, expiry, acceptance and DM outcomes are revalidated before the pet and tokens transfer."
+                "Transcript retention now rolls back safely on save failure and removes only verified in-directory exports after ticket records commit.",
+                "Archived SLA clocks stop escalating, analytics use persisted intake categories, and evidence limits are explicit."
             ]
         },
         {
-            name: "02 • ARK-Style Bloodline Value",
+            name: "02 • Economy & Casinos",
             lines: [
-                "Repeated breeding can stack mutations, generation, stat inheritance and trait synergies into unique bloodlines.",
-                "Elite adult and elder pets can value into the hundreds of millions of FN Token$, with a 1-trillion safety cap."
+                "Invalid token arithmetic and unsafe balances now fail without mutation; all existing prices and payout tables remain unchanged.",
+                "Shop purchases, sales, quick games, table games, slots and crash settle transactionally with rollback protection."
+            ]
+        },
+        {
+            name: "03 • Pets & PMC",
+            lines: [
+                "Interrupted pet trades compensate token transfers, while stale battles and duplicate trade completion remain blocked.",
+                "Raid loadouts reject unowned or wrong-kind gear, and reward receipts keep durable duplicate-claim protection."
+            ]
+        },
+        {
+            name: "04 • Command Hub & Operations",
+            lines: [
+                "The Command Hub adds direct raid, pet, shop, daily and casino goal routes with consistent Home, Back and Refresh controls.",
+                "Startup, persistence recovery, health reporting, backup restore and shutdown flush behavior remain PM2/VPS compatible."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 039 • Pet Trading & Elite Bloodlines"
+    footer: "FNTCORD • Patch 068 • Reliability & Interaction Upgrade"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {
+    const theme = getDigitalCommandTheme("holiday announcement");
     return new EmbedBuilder()
-        .setColor(WHATS_NEW_COLOR)
+        .setColor(theme.color)
         .setTitle(release.title.slice(0, 256))
         .setDescription(release.intro.slice(0, 4096))
         .addFields(release.sections.slice(0, 25).map(section => ({
@@ -40,6 +58,8 @@ export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE)
             value: section.lines.map(line => `• ${line}`).join("\n").slice(0, 1024),
             inline: false
         })))
+        .setThumbnail(getBrandLogoAttachmentUrl())
+        .setImage(getDigitalBannerUrl(theme))
         .setFooter({ text: release.footer.slice(0, 2048) })
         .setTimestamp();
 }

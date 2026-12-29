@@ -152,6 +152,17 @@ export function getJsonSaveFailures(): Array<{ file: string; error: string }> {
         .map(([file, queue]) => ({ file, error: queue.health.lastError }));
 }
 
+export async function flushJsonWrite(filePath: string): Promise<void> {
+    const file = path.resolve(filePath);
+    const queue = getQueue(file);
+    while (queue.running || queue.pending !== undefined) {
+        if (!queue.running) startWriting(file, queue);
+        await queue.running;
+        if (queue.health.lastError) throw new Error(`Persistence flush failed for ${file}: ${queue.health.lastError}`);
+    }
+    if (queue.health.lastError) throw new Error(`Persistence flush failed for ${file}: ${queue.health.lastError}`);
+}
+
 /** Await durable completion; reject rather than report success when a store is still failing. */
 export async function flushJsonWrites(): Promise<void> {
     await Promise.all([...queues].map(async ([file, queue]) => {

@@ -23,6 +23,7 @@ import {
     buildCasinoBoardSnapshot
 } from "../game/casinoBalance";
 import { claimCasinoDaily, ensureUser, getCasinoVipTier, points, recordGameResult } from "../utils";
+import { validateCasinoBet } from "../bot/casino/ui";
 
 function combination(n: number, k: number): number {
     let result = 1;
@@ -40,6 +41,10 @@ function runCasinoBalanceTests(): void {
     const testUser = "__casino_progression_test__";
     const user = ensureUser(testUser);
     user.fnTokens = 10000;
+    for (const invalid of [NaN, Infinity, -Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+        assert.match(validateCasinoBet(testUser, invalid) || "", /whole number/i);
+    }
+    assert.equal(validateCasinoBet(testUser, 100), null);
     user.casinoXP = 0;
     user.casinoVipLevel = 0;
     user.casinoStreak = 0;

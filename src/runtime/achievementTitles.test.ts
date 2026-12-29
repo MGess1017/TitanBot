@@ -12,6 +12,11 @@ assert.equal(resolveEarnedAchievementTitle("first signal", earnedIds)?.id, "xp_1
 assert.equal(resolveEarnedAchievementTitle("Apex Operator", earnedIds), null);
 assert.equal(getEquippedAchievementTitle("voice_1h", earnedIds)?.title, "First Briefing");
 assert.equal(getEquippedAchievementTitle("xp_500", earnedIds), null);
+assert.equal(resolveEarnedAchievementTitle("voice beyond time", ["voice_20000h"])?.id, "voice_20000h");
+assert.equal(resolveEarnedAchievementTitle("voice beyond time", earnedIds), null);
+assert.equal(resolveEarnedAchievementTitle("million message titan", ["activity_1000000_messages"])?.id, "activity_1000000_messages");
+assert.equal(resolveEarnedAchievementTitle("million message titan", earnedIds), null);
+assert.equal(resolveEarnedAchievementTitle("casino champion", ["casino_win_100"])?.id, "casino_win_100");
 assert.equal(buildAchievementTitleModal("123456789012345678", []), null);
 
 const modal = buildAchievementTitleModal("123456789012345678", earnedIds);

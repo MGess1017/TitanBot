@@ -15,6 +15,8 @@ import { ModerationQuotaStore } from "./moderationQuotas";
 import { getAccessPointBadge } from "../bot/pmc/visuals";
 import type { UserState } from "../utils";
 import { StoreReviews } from "./storeReviews";
+import * as brandSettings from "../features/brandSettings";
+import * as moderationCases from "../features/moderationCases";
 
 type TestUtils = {
     points: Record<string, UserState>; ensureUser(id: string): UserState;
@@ -111,12 +113,54 @@ async function main() {
             for (const id of ids) assert.ok(id!.length <= 100);
         }
         validatePayload(features.buildOwnerLauncher());
-        for (const page of ["home", "values", "quotas", "features", "guardrails", "reviews"] as const) validatePayload(features.buildOwnerWorkspace({ ...base, page }, "Test"));
+        assert.ok(brandSettings.BRAND_LOGOS.length >= 12);
+        assert.equal(brandSettings.BRAND_BANNERS.length, 10);
+        assert.ok(brandSettings.BRAND_COLOR_PRESETS.length >= 25);
+        assert.ok(brandSettings.BRAND_COLOR_PRESETS.length >= 16);
+        assert.ok(brandSettings.BRAND_EMOJIS.length >= 16);
+        for (const page of ["home", "values", "quotas", "features", "guardrails", "reviews", "brand"] as const) {
+            validatePayload(features.buildOwnerWorkspace({ ...base, page }, "Test"));
+        }
+        const brandWorkspace = features.buildOwnerWorkspace({ ...base, page: "brand" }, "Preset library");
+        assert.equal(brandWorkspace.components.length, 5, "Brand Studio must remain within Discord's five-row limit");
+        const brandOptions = brandWorkspace.components.slice(0, 4).map(row => row.toJSON().components[0]);
+        assert.ok(brandOptions.every(component => "options" in component && component.options.length <= 25));
         assert.equal(features.buildFulfillmentModal(base).toJSON().components.length, 2);
         validatePayload(features.buildOwnerConfirmation(base, randomUUID(), "Confirm"));
         assert.equal(features.buildOwnerModal(base, "amount_modal", "Amount", "Integer").toJSON().components.length, 2);
 
         const botSettingsStore = new settings.BotSettingsStore(path.join(directory, "settings.json"), settings.defaultBotSettings({ modAlerts: "1", xpPanels: "2", checkpointCards: "3" }));
+        const brandFile = path.join(directory, "brand-settings.json");
+        const brandStore = new brandSettings.BrandSettingsStore(brandFile);
+        const initialBrand = brandSettings.toBrandDraft(brandStore.get());
+        assert.equal(initialBrand.primaryColor, "#DC2626");
+        assert.equal(initialBrand.secondaryColor, "#070707");
+        assert.equal(initialBrand.accentColor, "#7F1D1D");
+        assert.deepEqual(brandSettings.normalizeBrandDraft({
+            logo: "https://untrusted.invalid/logo.png",
+            banner: "../../outside",
+            emoji: "<script>",
+            primaryColor: "red"
+        }), brandSettings.DEFAULT_BRAND_DRAFT, "Brand Studio must normalize invalid URLs, paths, emoji and colors to controlled defaults");
+        assert.equal(brandStore.update(actor, {
+            ...initialBrand, logo: "shadow-ops", banner: "blackout-grid", emoji: "snow"
+        }, "Brand test one", brandSettings.brandDraftFingerprint(initialBrand)), true);
+        assert.equal(brandStore.update(actor, initialBrand, "Restore approved defaults",
+            brandSettings.brandDraftFingerprint(brandStore.get())), true);
+        assert.ok(fs.existsSync(`${brandFile}.bak`), "brand saves must create a previous-value backup");
+        assert.equal(brandStore.get().history.length, 2);
+        for (let index = 0; index < 22; index++) {
+            const before = brandStore.get();
+            const draft = {
+                ...brandSettings.toBrandDraft(before),
+                banner: index % 2 ? "plasma-blue" as const : "neon-pink" as const
+            };
+            assert.equal(brandStore.update(actor, draft, `Bounded history ${index}`,
+                brandSettings.brandDraftFingerprint(before)), true);
+        }
+        assert.equal(brandStore.get().history.length, 20, "brand history must remain bounded");
+        assert.equal(brandStore.update(actor, initialBrand, "Reset after history test",
+            brandSettings.brandDraftFingerprint(brandStore.get())), true);
         const quotaStore = new ModerationQuotaStore(path.join(directory, "quota.json"));
         const reviewStore = new StoreReviews(path.join(directory, "reviews.json"));
         const storeTicket = { id: 7, guildId, ownerId: target, category: "store", intakeOrderId: "CAT-1-R2", updatedAt: 1, status: "claimed" };
@@ -144,6 +188,8 @@ async function main() {
                 if (id === "discord.js") return discord;
                 if (id === "../../features/ownerPanel") return features;
                 if (id === "../../features/botSettings") return settings;
+                if (id === "../../features/brandSettings") return brandSettings;
+                if (id === "../../features/moderationCases") return moderationCases;
                 if (id === "../../game/ownerControls") return controls;
                 if (id === "../../utils") return { ...utils, getPointsSaveHealth: () => ({ lastError: "" }) };
                 if (id === "../core/config") return { OWNER_PANEL_CHANNEL_ID: channelId, OWNER_PANEL_USER_IDS: [actor, otherOwner] };
@@ -168,6 +214,7 @@ async function main() {
                     messageHasTitle: (message: { embeds: Array<{ title?: string }> }, title: string) =>
                         message.embeds.some(embed => embed.title === title)
                 };
+                if (id === "../ui/brand") return { brandSettingsStore: brandStore };
                 throw new Error(`Unexpected dependency ${id}`);
             } });
         vm.runInContext(ts.transpileModule(`${fs.readFileSync(path.resolve(__dirname, "..", "bot", "panels", "owner.ts"), "utf8")}\nexports.sessions = ownerSessions;`, {
@@ -252,13 +299,18 @@ async function main() {
         }
         await run("select", `scope:${session.id}`, { values: ["member"] });
         admin = false;
-        assert.match((await run("user", `quota_user:${session.id}`, { values: [target] })).content, /Choose an administrator/);
+        user.modPoints = 0;
+        assert.match((await run("user", `quota_user:${session.id}`, { values: [target] })).content, /administrator or a member/);
+        user.modPoints = 1000;
+        await run("user", `quota_user:${session.id}`, { values: [target] });
+        assert.equal(session.quotaUserId, target, "1,000 AP moderators must be quota-addressable");
+        user.modPoints = 0;
         admin = true;
         await run("user", `quota_user:${session.id}`, { values: [target] });
         await run("modal", `quota_modal:${session.id}`, { fields: { value: "0", reason: "Block" } });
         token = session.pending!.id;
         admin = false;
-        assert.match((await run("button", `confirm:${session.id}:${token}`)).content, /no longer an administrator/);
+        assert.match((await run("button", `confirm:${session.id}:${token}`)).content, /no longer an administrator or 1,000 AP moderator/);
         admin = true;
         await run("select", `page:${session.id}`, { values: ["features"] });
         await run("modal", `feature_modal:${session.id}`, { fields: { value: "disabled", reason: "Pause message XP" } });
@@ -266,6 +318,40 @@ async function main() {
         assert.equal(botSettingsStore.get().features.messageXp, false);
         await run("modal", `reward_modal:${session.id}`, { fields: { value: "999999", reason: "Invalid" } });
         assert.equal(botSettingsStore.get().rewards.messageXp, 100);
+        await run("select", `page:${session.id}`, { values: ["brand"] });
+        await run("select", `brand_palette:${session.id}`, { values: ["blood-moon"] });
+        assert.equal(session.brandDraft?.primaryColor, "#B91C1C");
+        assert.equal(session.brandDraft?.secondaryColor, "#050505");
+        await run("select", `brand_logo:${session.id}`, { values: ["crimson-guard"] });
+        await run("select", `brand_banner:${session.id}`, { values: ["winter-white"] });
+        await run("select", `brand_emoji:${session.id}`, { values: ["shield"] });
+        assert.match((await run("modal", `brand_colors_modal:${session.id}`, {
+            fields: { primary: "red", secondary: "#070709", accent: "#7F1D1D", reason: "Reject invalid hex" }
+        })).content, /exact #RRGGBB/);
+        await run("modal", `brand_colors_modal:${session.id}`, {
+            fields: { primary: "#B91C1C", secondary: "#050505", accent: "#7F1D1D", reason: "Approved redline" }
+        });
+        const brandToken = session.pending!.id;
+        const brandSaved = await run("button", `confirm:${session.id}:${brandToken}`);
+        assert.match(brandSaved.content, /brand saved/i);
+        assert.equal(brandStore.get().logo, "crimson-guard");
+        assert.equal(brandStore.get().banner, "winter-white");
+        assert.equal(brandStore.get().emoji, "shield");
+        assert.equal(brandStore.get().primaryColor, "#B91C1C");
+        await run("select", `page:${session.id}`, { values: ["brand"] });
+        await run("select", `brand_logo:${session.id}`, { values: ["shadow-ops"] });
+        await run("modal", `brand_apply_modal:${session.id}`, { fields: { reason: "Stage stale update" } });
+        const staleBrandToken = session.pending!.id;
+        brandStore.update(actor, {
+            ...brandSettings.toBrandDraft(brandStore.get()), emoji: "snow"
+        }, "Concurrent owner update", brandSettings.brandDraftFingerprint(brandStore.get()));
+        assert.match((await run("button", `confirm:${session.id}:${staleBrandToken}`)).content,
+            /changed after preview/i);
+        await run("select", `page:${session.id}`, { values: ["brand"] });
+        await run("modal", `brand_reset_modal:${session.id}`, { fields: { reason: "Restore black/red" } });
+        await run("button", `confirm:${session.id}:${session.pending!.id}`);
+        assert.equal(brandSettings.brandDraftFingerprint(brandStore.get()),
+            brandSettings.brandDraftFingerprint(brandSettings.DEFAULT_BRAND_DRAFT));
         await run("select", `page:${session.id}`, { values: ["reviews"] });
         const log = await run("button", `refresh:${session.id}`);
         assert.match(log.embeds[0].toJSON().description, /0 reviews \/ 0 fulfilled/);

@@ -16,7 +16,7 @@ export type AchievementCategory =
     | "community" | "seasonal" | "event" | "staff" | "hidden" | "legendary" | "mythic";
 export type AchievementTier = "bronze" | "silver" | "gold" | "platinum" | "diamond" | "titan" | "mythic";
 export type AchievementMetric =
-    | "messages" | "commands" | "helpedMembers" | "events"
+    | "messages" | "commands" | "helpedMembers" | "events" | "casinoPlayed" | "casinoWins"
     | "raids" | "raidWins" | "bossKills" | "uniqueBosses"
     | "cosmetics" | "badges" | "cards" | "emojis" | "inventoryItems"
     | "fnTokens" | "reputation" | "communityScore" | "dailyStreak" | "prestige"
@@ -75,16 +75,46 @@ export const XP_ACHIEVEMENTS: ProgressAchievement[] = [
 ];
 
 export const VOICE_ACHIEVEMENTS: ProgressAchievement[] = [
+    { id: "voice_5m", title: "Open Channel", description: "Spend 5 minutes connected to voice.", threshold: 5 },
+    { id: "voice_10m", title: "On the Air", description: "Spend 10 minutes connected to voice.", threshold: 10 },
     { id: "voice_15m", title: "Mic Check", description: "Spend 15 minutes connected to voice.", threshold: 15 },
+    { id: "voice_30m", title: "Clear Signal", description: "Spend 30 minutes connected to voice.", threshold: 30 },
+    { id: "voice_45m", title: "Comms Apprentice", description: "Spend 45 minutes connected to voice.", threshold: 45 },
     { id: "voice_1h", title: "First Briefing", description: "Spend 1 hour connected to voice.", threshold: 60 },
+    { id: "voice_2h", title: "Active Listener", description: "Spend 2 hours connected to voice.", threshold: 120 },
     { id: "voice_3h", title: "Squadmate", description: "Spend 3 hours connected to voice.", threshold: 180 },
+    { id: "voice_4h", title: "Team Frequency", description: "Spend 4 hours connected to voice.", threshold: 240 },
     { id: "voice_6h", title: "Comms Regular", description: "Spend 6 hours connected to voice.", threshold: 360 },
+    { id: "voice_8h", title: "Steady Signal", description: "Spend 8 hours connected to voice.", threshold: 480 },
     { id: "voice_12h", title: "Night Watch", description: "Spend 12 hours connected to voice.", threshold: 720 },
+    { id: "voice_18h", title: "Long Conversation", description: "Spend 18 hours connected to voice.", threshold: 1_080 },
     { id: "voice_25h", title: "Radio Operator", description: "Spend 25 hours connected to voice.", threshold: 1_500 },
+    { id: "voice_35h", title: "Comms Specialist", description: "Spend 35 hours connected to voice.", threshold: 2_100 },
     { id: "voice_50h", title: "Squad Leader", description: "Spend 50 hours connected to voice.", threshold: 3_000 },
+    { id: "voice_75h", title: "Channel Guardian", description: "Spend 75 hours connected to voice.", threshold: 4_500 },
     { id: "voice_100h", title: "Signal Commander", description: "Spend 100 hours connected to voice.", threshold: 6_000 },
+    { id: "voice_125h", title: "Trusted Frequency", description: "Spend 125 hours connected to voice.", threshold: 7_500 },
+    { id: "voice_150h", title: "Comms Captain", description: "Spend 150 hours connected to voice.", threshold: 9_000 },
+    { id: "voice_175h", title: "Dedicated Dispatcher", description: "Spend 175 hours connected to voice.", threshold: 10_500 },
     { id: "voice_200h", title: "Voice Veteran", description: "Spend 200 hours connected to voice.", threshold: 12_000 },
-    { id: "voice_25000m", title: "Always On Comms", description: "Spend 25,000 minutes connected to voice.", threshold: 25_000 }
+    { id: "voice_300h", title: "Enduring Signal", description: "Spend 300 hours connected to voice.", threshold: 18_000 },
+    { id: "voice_400h", title: "Voice Vanguard", description: "Spend 400 hours connected to voice.", threshold: 24_000 },
+    { id: "voice_25000m", title: "Always On Comms", description: "Spend 25,000 minutes connected to voice.", threshold: 25_000 },
+    { id: "voice_500h", title: "Half-Thousand Hours", description: "Spend 500 hours connected to voice.", threshold: 30_000 },
+    { id: "voice_600h", title: "Frequency Keeper", description: "Spend 600 hours connected to voice.", threshold: 36_000 },
+    { id: "voice_750h", title: "Comms Legend", description: "Spend 750 hours connected to voice.", threshold: 45_000 },
+    { id: "voice_1000h", title: "Thousand-Hour Signal", description: "Spend 1,000 hours connected to voice.", threshold: 60_000 },
+    { id: "voice_1250h", title: "Voice Pathfinder", description: "Spend 1,250 hours connected to voice.", threshold: 75_000 },
+    { id: "voice_1500h", title: "Eternal Frequency", description: "Spend 1,500 hours connected to voice.", threshold: 90_000 },
+    { id: "voice_2000h", title: "Signal Titan", description: "Spend 2,000 hours connected to voice.", threshold: 120_000 },
+    { id: "voice_2500h", title: "Squad Stalwart", description: "Spend 2,500 hours connected to voice.", threshold: 150_000 },
+    { id: "voice_3000h", title: "Channel Champion", description: "Spend 3,000 hours connected to voice.", threshold: 180_000 },
+    { id: "voice_4000h", title: "Comms Immortal", description: "Spend 4,000 hours connected to voice.", threshold: 240_000 },
+    { id: "voice_5000h", title: "Voice Colossus", description: "Spend 5,000 hours connected to voice.", threshold: 300_000 },
+    { id: "voice_7500h", title: "Boundless Signal", description: "Spend 7,500 hours connected to voice.", threshold: 450_000 },
+    { id: "voice_10000h", title: "Ten-Thousand-Hour Titan", description: "Spend 10,000 hours connected to voice.", threshold: 600_000 },
+    { id: "voice_15000h", title: "Everlasting Comms", description: "Spend 15,000 hours connected to voice.", threshold: 900_000 },
+    { id: "voice_20000h", title: "Voice Beyond Time", description: "Spend 20,000 hours connected to voice.", threshold: 1_200_000 }
 ];
 
 export function getNewProgressAchievements(xp: number, voiceMinutes: number, earnedIds: string[]): ProgressAchievement[] {
@@ -97,11 +127,43 @@ export function getNewProgressAchievements(xp: number, voiceMinutes: number, ear
 
 const reward = (bundle: RewardBundle = {}): RewardBundle => bundle;
 
-export const EXTENDED_ACHIEVEMENTS: ExtendedAchievement[] = [
+export const MESSAGE_ACHIEVEMENTS: ExtendedAchievement[] = [
     { id: "activity_first_message", title: "First Message", description: "Send your first tracked server message.", threshold: 1, metric: "messages", category: "activity", tier: "bronze", points: 10, reward: reward() },
+    { id: "activity_5_messages", title: "Getting Started", description: "Send 5 tracked messages.", threshold: 5, metric: "messages", category: "activity", tier: "bronze", points: 10, reward: reward() },
+    { id: "activity_10_messages", title: "Conversation Starter", description: "Send 10 tracked messages.", threshold: 10, metric: "messages", category: "activity", tier: "bronze", points: 10, reward: reward() },
+    { id: "activity_25_messages", title: "Friendly Signal", description: "Send 25 tracked messages.", threshold: 25, metric: "messages", category: "activity", tier: "bronze", points: 10, reward: reward() },
+    { id: "activity_50_messages", title: "Chat Regular", description: "Send 50 tracked messages.", threshold: 50, metric: "messages", category: "activity", tier: "bronze", points: 15, reward: reward() },
     { id: "activity_100_messages", title: "On the Comms", description: "Send 100 tracked server messages.", threshold: 100, metric: "messages", category: "activity", tier: "silver", points: 25, reward: reward({ cosmeticIds: ["emoji_fnt_signal"] }) },
+    { id: "activity_250_messages", title: "Active Contributor", description: "Send 250 tracked messages.", threshold: 250, metric: "messages", category: "activity", tier: "silver", points: 30, reward: reward() },
+    { id: "activity_500_messages", title: "Community Chatter", description: "Send 500 tracked messages.", threshold: 500, metric: "messages", category: "activity", tier: "silver", points: 40, reward: reward() },
     { id: "activity_1000_messages", title: "Always Active", description: "Send 1,000 tracked server messages.", threshold: 1_000, metric: "messages", category: "activity", tier: "gold", points: 75, reward: reward({ cosmeticIds: ["badge_radio"] }) },
+    { id: "activity_2500_messages", title: "Familiar Name", description: "Send 2,500 tracked messages.", threshold: 2_500, metric: "messages", category: "activity", tier: "gold", points: 100, reward: reward() },
+    { id: "activity_5000_messages", title: "Community Voice", description: "Send 5,000 tracked messages.", threshold: 5_000, metric: "messages", category: "activity", tier: "gold", points: 150, reward: reward() },
+    { id: "activity_7500_messages", title: "Message Maestro", description: "Send 7,500 tracked messages.", threshold: 7_500, metric: "messages", category: "activity", tier: "platinum", points: 200, reward: reward() },
     { id: "activity_10000_messages", title: "Voice of the Server", description: "Send 10,000 tracked server messages.", threshold: 10_000, metric: "messages", category: "activity", tier: "diamond", points: 250, reward: reward({ cosmeticIds: ["title_fnt_vanguard"] }) },
+    { id: "activity_15000_messages", title: "Channel Ambassador", description: "Send 15,000 tracked messages.", threshold: 15_000, metric: "messages", category: "activity", tier: "diamond", points: 300, reward: reward() },
+    { id: "activity_25000_messages", title: "Conversation Veteran", description: "Send 25,000 tracked messages.", threshold: 25_000, metric: "messages", category: "activity", tier: "diamond", points: 350, reward: reward() },
+    { id: "activity_50000_messages", title: "Community Pillar", description: "Send 50,000 tracked messages.", threshold: 50_000, metric: "messages", category: "activity", tier: "titan", points: 500, reward: reward() },
+    { id: "activity_75000_messages", title: "Ever Present", description: "Send 75,000 tracked messages.", threshold: 75_000, metric: "messages", category: "activity", tier: "titan", points: 600, reward: reward() },
+    { id: "activity_100000_messages", title: "Hundred Thousand Messages", description: "Send 100,000 tracked messages.", threshold: 100_000, metric: "messages", category: "activity", tier: "titan", points: 750, reward: reward() },
+    { id: "activity_250000_messages", title: "Chat Legend", description: "Send 250,000 tracked messages.", threshold: 250_000, metric: "messages", category: "activity", tier: "mythic", points: 1_000, reward: reward() },
+    { id: "activity_500000_messages", title: "Endless Conversation", description: "Send 500,000 tracked messages.", threshold: 500_000, metric: "messages", category: "activity", tier: "mythic", points: 1_500, reward: reward() },
+    { id: "activity_1000000_messages", title: "Million Message Titan", description: "Send 1,000,000 tracked messages.", threshold: 1_000_000, metric: "messages", category: "activity", tier: "mythic", points: 2_500, reward: reward() }
+];
+
+export const CASINO_ACHIEVEMENTS: ExtendedAchievement[] = [
+    { id: "casino_play_1", title: "First Table", description: "Play one casino game.", threshold: 1, metric: "casinoPlayed", category: "activity", tier: "bronze", points: 10, reward: reward() },
+    { id: "casino_play_25", title: "Table Regular", description: "Play 25 casino games.", threshold: 25, metric: "casinoPlayed", category: "activity", tier: "silver", points: 25, reward: reward() },
+    { id: "casino_play_100", title: "Casino Explorer", description: "Play 100 casino games.", threshold: 100, metric: "casinoPlayed", category: "activity", tier: "gold", points: 75, reward: reward() },
+    { id: "casino_play_500", title: "Casino Veteran", description: "Play 500 casino games.", threshold: 500, metric: "casinoPlayed", category: "activity", tier: "diamond", points: 200, reward: reward() },
+    { id: "casino_win_1", title: "First Casino Win", description: "Win a casino game.", threshold: 1, metric: "casinoWins", category: "activity", tier: "bronze", points: 10, reward: reward() },
+    { id: "casino_win_25", title: "Lucky Table", description: "Win 25 casino games.", threshold: 25, metric: "casinoWins", category: "activity", tier: "silver", points: 25, reward: reward() },
+    { id: "casino_win_100", title: "Casino Champion", description: "Win 100 casino games.", threshold: 100, metric: "casinoWins", category: "activity", tier: "gold", points: 75, reward: reward() }
+];
+
+export const EXTENDED_ACHIEVEMENTS: ExtendedAchievement[] = [
+    ...MESSAGE_ACHIEVEMENTS,
+    ...CASINO_ACHIEVEMENTS,
     { id: "social_help_10", title: "Helpful Operator", description: "Help 10 members.", threshold: 10, metric: "helpedMembers", category: "social", tier: "bronze", points: 20, reward: reward({ cosmeticIds: ["emoji_fnt_gg"] }) },
     { id: "social_help_50", title: "Community Mentor", description: "Help 50 members.", threshold: 50, metric: "helpedMembers", category: "social", tier: "gold", points: 100, reward: reward({ cosmeticIds: ["badge_radio"] }) },
     { id: "community_rep_100", title: "Respected", description: "Receive 100 reputation.", threshold: 100, metric: "reputation", category: "community", tier: "gold", points: 100, reward: reward({ cosmeticIds: ["border_fnt_neon"] }) },

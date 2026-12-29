@@ -4,7 +4,7 @@ import path from "node:path";
 import vm from "node:vm";
 import ts from "typescript";
 import { buildSlashCommands } from "../commands/slashCatalog";
-import { getNewProgressAchievements, VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS } from "../game/achievements";
+import { ALL_ACHIEVEMENTS, ALL_ACHIEVEMENT_BY_ID, CASINO_ACHIEVEMENTS, getNewProgressAchievements, MESSAGE_ACHIEVEMENTS, VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS } from "../game/achievements";
 import { RAID_CONDITIONS, RAID_MAP_CHOICES } from "../raid/domain";
 import { accrueVoiceXp, isVoiceXpEligible } from "./voiceXp";
 import {
@@ -72,6 +72,7 @@ async function verifyThresholdRoleApplication(botSource: string): Promise<void> 
         CLAN_XP_REQUIREMENT: 1_000_000,
         syncClanAccessForMember: async () => undefined,
         onPetEngagementXp: () => undefined,
+        onPetEggDiscovery: () => undefined,
         isFeatureEnabled: () => true,
         accrueVoiceXp,
         getCurrentVoiceXpMultiplier: () => 1,
@@ -223,9 +224,19 @@ async function runXpRoleRecoveryTests(): Promise<void> {
     assert.match(botSource, /const MAX_XP_ROLE_THRESHOLD = 500_000_000;/);
     assert.match(botSource, /entry\.xp <= MAX_XP_ROLE_THRESHOLD/);
     assert.equal(XP_ACHIEVEMENTS.length, 40, "exactly 40 engagement XP achievements must be defined");
-    assert.equal(VOICE_ACHIEVEMENTS.length, 10, "exactly 10 voice-time achievements must be defined");
+    assert.equal(VOICE_ACHIEVEMENTS.length, 40, "40 voice-time achievements must be defined");
     assert.equal(new Set(XP_ACHIEVEMENTS.map(achievement => achievement.id)).size, 40);
-    assert.equal(new Set(VOICE_ACHIEVEMENTS.map(achievement => achievement.id)).size, 10);
+    assert.equal(ALL_ACHIEVEMENT_BY_ID.size, ALL_ACHIEVEMENTS.length, "achievement IDs must not collide across categories");
+    const equippable = [...XP_ACHIEVEMENTS, ...VOICE_ACHIEVEMENTS, ...MESSAGE_ACHIEVEMENTS, ...CASINO_ACHIEVEMENTS];
+    assert.equal(new Set(equippable.map(achievement => achievement.title.toLowerCase())).size,
+        equippable.length, "equippable titles must be unambiguous");
+    const originalVoiceThresholds: Record<string, number> = {
+        voice_15m: 15, voice_1h: 60, voice_3h: 180, voice_6h: 360, voice_12h: 720,
+        voice_25h: 1_500, voice_50h: 3_000, voice_100h: 6_000, voice_200h: 12_000, voice_25000m: 25_000
+    };
+    for (const [id, threshold] of Object.entries(originalVoiceThresholds)) {
+        assert.equal(VOICE_ACHIEVEMENTS.find(item => item.id === id)?.threshold, threshold);
+    }
     for (const achievementSet of [XP_ACHIEVEMENTS, VOICE_ACHIEVEMENTS]) {
         for (let index = 1; index < achievementSet.length; index++) {
             assert.ok(achievementSet[index].threshold > achievementSet[index - 1].threshold, "achievement thresholds must increase strictly");
@@ -236,6 +247,10 @@ async function runXpRoleRecoveryTests(): Promise<void> {
     assert.equal(getNewProgressAchievements(50000000, 0, []).some(achievement => achievement.id === "xp_50000000"), true);
     assert.equal(getNewProgressAchievements(0, 24999, []).some(achievement => achievement.id === "voice_25000m"), false);
     assert.equal(getNewProgressAchievements(0, 25000, []).some(achievement => achievement.id === "voice_25000m"), true);
+    for (const achievement of VOICE_ACHIEVEMENTS) {
+        assert.equal(getNewProgressAchievements(0, achievement.threshold - 1, []).some(item => item.id === achievement.id), false);
+        assert.equal(getNewProgressAchievements(0, achievement.threshold, []).some(item => item.id === achievement.id), true);
+    }
     assert.match(botSource, /function mergeXpRoleEntries\(/, "new defaults must merge into already persisted XP role tiers");
 
     const achievementTestUserId = "__progress_achievement_test__";
@@ -255,6 +270,21 @@ async function runXpRoleRecoveryTests(): Promise<void> {
         const earnedCount = user.achievementIds.length;
         syncProgressAchievements(achievementTestUserId);
         assert.equal(user.achievementIds.length, earnedCount, "achievement unlocks must be one-time");
+        user.voiceMinutes = 25_000;
+        const previousIds = [...user.achievementIds];
+        const pointsBefore = user.progression.achievementPoints;
+        const backfilled = syncProgressAchievements(achievementTestUserId);
+        const expectedVoice = VOICE_ACHIEVEMENTS.filter(item => item.threshold <= user.voiceMinutes && !previousIds.includes(item.id));
+        assert.deepEqual(backfilled.filter(item => item.id.startsWith("voice_")).map(item => item.id), expectedVoice.map(item => item.id));
+        assert.equal(user.progression.achievementPoints - pointsBefore, expectedVoice.length * 10);
+        const pointsAfter = user.progression.achievementPoints;
+        assert.equal(syncProgressAchievements(achievementTestUserId).length, 0, "backfill is idempotent");
+        assert.equal(user.progression.achievementPoints, pointsAfter);
+        user.progression.lifetime.messages = 10_000;
+        const messageBackfill = syncProgressAchievements(achievementTestUserId);
+        assert.deepEqual(messageBackfill.filter(item => item.id.startsWith("activity_")).map(item => item.id),
+            MESSAGE_ACHIEVEMENTS.filter(item => item.threshold <= 10_000).map(item => item.id));
+        assert.equal(syncProgressAchievements(achievementTestUserId).filter(item => MESSAGE_ACHIEVEMENTS.some(message => message.id === item.id)).length, 0, "message backfill is idempotent");
         addXP(achievementTestUserId, 500_000_000);
         assert.ok(user.achievementIds.includes("xp_500000000"), "500M XP must award the capstone achievement");
     } finally {

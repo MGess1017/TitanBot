@@ -2,6 +2,7 @@ type TicketLike = {
     id: number;
     guildId: string;
     reason: string;
+    category?: string;
     status: "open" | "claimed" | "archived" | "resolved";
     createdAt: number;
     firstResponseAt: number | null;
@@ -57,6 +58,11 @@ function classifyReason(reason: string): string {
     return "general";
 }
 
+function ticketCategory(ticket: TicketLike): string {
+    const category = (ticket.category || "").trim().toLowerCase();
+    return category || classifyReason(ticket.reason);
+}
+
 export function summarizeTicketAnalytics(tickets: TicketLike[], guildId: string, now = Date.now()): TicketAnalyticsSummary {
     const scoped = tickets.filter(t => t.guildId === guildId);
     const open = scoped.filter(t => t.status === "open").length;
@@ -87,7 +93,7 @@ export function summarizeTicketAnalytics(tickets: TicketLike[], guildId: string,
 
     const byCategory = new Map<string, number[]>();
     for (const ticket of scoped) {
-        const category = classifyReason(ticket.reason);
+        const category = ticketCategory(ticket);
         if (!byCategory.has(category)) byCategory.set(category, []);
         if (ticket.status === "resolved" && typeof ticket.resolvedAt === "number" && ticket.resolvedAt >= ticket.createdAt) {
             byCategory.get(category)!.push(ticket.resolvedAt - ticket.createdAt);
@@ -96,7 +102,7 @@ export function summarizeTicketAnalytics(tickets: TicketLike[], guildId: string,
 
     const categoryCounts = new Map<string, number>();
     for (const ticket of scoped) {
-        const category = classifyReason(ticket.reason);
+        const category = ticketCategory(ticket);
         categoryCounts.set(category, (categoryCounts.get(category) || 0) + 1);
     }
 

@@ -4,14 +4,26 @@ import { recordExternalRequest, runtimeExternalSummary, runtimeMetrics } from ".
 import { privateReplyPayload, upsertManagedPanel } from "../bot/ui/panels";
 
 async function runReliabilityTests(): Promise<void> {
+    const originalPersistSetting = process.env.VERIFY_RUNTIME_NO_PERSIST;
+    process.env.VERIFY_RUNTIME_NO_PERSIST = "1";
     const dependency = `test-dependency-${Date.now()}`;
-    recordExternalRequest(dependency, false, 120, 0, true, new Error("HTTP 503"));
-    recordExternalRequest(dependency, true, 80, 1, false);
-    const external = runtimeMetrics.external[dependency];
-    assert.equal(external.total, 2);
-    assert.equal(external.failed, 1);
-    assert.equal(external.retries, 1);
-    assert.match(runtimeExternalSummary(), new RegExp(dependency));
+    try {
+        recordExternalRequest(dependency, false, 120, 0, true, new Error("HTTP 503"));
+        recordExternalRequest(dependency, true, 80, 1, false);
+        const external = runtimeMetrics.external[dependency];
+        assert.equal(external.total, 2);
+        assert.equal(external.failed, 1);
+        assert.equal(external.retries, 1);
+        assert.match(runtimeExternalSummary(), new RegExp(dependency));
+        delete runtimeMetrics.external[dependency];
+    } finally {
+        delete runtimeMetrics.external[dependency];
+        if (originalPersistSetting === undefined) {
+            delete process.env.VERIFY_RUNTIME_NO_PERSIST;
+        } else {
+            process.env.VERIFY_RUNTIME_NO_PERSIST = originalPersistSetting;
+        }
+    }
 
     const privatePayload = privateReplyPayload({
         embeds: [new EmbedBuilder().setTitle("Private")],

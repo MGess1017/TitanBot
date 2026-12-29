@@ -12,6 +12,9 @@ import {
 } from "../core/config";
 import { client } from "../core/client";
 import { getOfficialHandler, getSupportReviews } from "./support";
+import {
+    hasPendingModerationAppeal, parseModerationAppealOutcome, resolveModerationAppealTicket
+} from "../moderation/store";
 import { recordTicketCreateAttempt, recordTicketCreateFailure } from "../core/metrics";
 import { releaseTicketCreateLock, tryAcquireTicketCreateLock } from "../core/ops";
 import { appendAuditEvent } from "../core/audit";
@@ -476,6 +479,10 @@ export async function resolveTicketChannel(guild: Guild, channelId: string, reso
 async function performResolveTicketChannel(guild: Guild, channelId: string, resolverId: string, resolvedReason: string): Promise<string> {
     const tracked = findTicketByChannel(channelId);
     if (!tracked || tracked.guildId !== guild.id || tracked.status !== "archived") return "Close this ticket before permanently resolving it.";
+    if (tracked.category === "appeal" && hasPendingModerationAppeal(guild.id, tracked.id)
+        && !parseModerationAppealOutcome(resolvedReason)) {
+        return "Appeal decisions must begin with “Approved:” or “Denied:”, followed by the staff reasoning.";
+    }
     if (!tracked.assignedToId || !await getOfficialHandler(guild, tracked.assignedToId)) {
         return "Assign this ticket to an official Ticket Handler before resolving it.";
     }
@@ -508,6 +515,19 @@ async function performResolveTicketChannel(guild: Guild, channelId: string, reso
                 .setDescription(`Transcript verified, but the resolution could not be saved. <#${channelId}> remains available; check storage before retrying.`).toJSON()]
         }).catch(error => console.error("Could not alert staff about resolution save failure:", error));
         return "Transcript verified, but the resolution could not be saved. The ticket channel has been preserved.";
+    }
+    const resolvedAppeal = ticket.category === "appeal"
+        ? resolveModerationAppealTicket(guild.id, ticket.id, resolverId, resolvedReason)
+        : null;
+    if (resolvedAppeal) {
+        appendAuditEvent("moderation_appeal_ticket_resolved", {
+            guildId: guild.id,
+            ticketId: ticket.id,
+            caseId: resolvedAppeal.caseId,
+            appealId: resolvedAppeal.id,
+            decision: resolvedAppeal.status,
+            resolverId
+        });
     }
     try {
         getSupportReviews().recordPerformance({

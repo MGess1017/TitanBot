@@ -125,13 +125,24 @@ export function buildTicketQueue(guildId: string, filter: QueueFilter = "staff",
 }
 
 export function buildResolveConfirmation(ticket: TicketEntry, actorId: string, reason = "Confirmed by support staff") {
+    const appeal = ticket.category === "appeal";
+    const cleanReason = reason.trim().slice(0, 220) || "Confirmed by support staff";
     return {
-        content: `Permanently resolve ticket #${ticket.id}? A verified transcript will be saved before the channel is deleted. This cannot be undone.`,
+        content: appeal
+            ? `Review appeal ticket #${ticket.id}. Choose an outcome; its linked moderation case is updated durably. A verified transcript is saved before the channel is deleted.`
+            : `Permanently resolve ticket #${ticket.id}? A verified transcript will be saved before the channel is deleted. This cannot be undone.`,
         embeds: [new EmbedBuilder().setColor(0x9b59b6).setTitle("Confirm Permanent Resolution")
-            .addFields({ name: "Reason", value: reason.trim().slice(0, 220) || "Confirmed by support staff" })],
+            .addFields({ name: "Reason", value: cleanReason })],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder().setCustomId(`${TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}`)
-                .setLabel("Confirm Permanent Resolution").setStyle(ButtonStyle.Danger)
+            ...(appeal ? [
+                new ButtonBuilder().setCustomId(`${TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}:approved`)
+                    .setLabel("Approve Appeal").setStyle(ButtonStyle.Success),
+                new ButtonBuilder().setCustomId(`${TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}:denied`)
+                    .setLabel("Deny Appeal").setStyle(ButtonStyle.Danger)
+            ] : [
+                new ButtonBuilder().setCustomId(`${TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}`)
+                    .setLabel("Confirm Permanent Resolution").setStyle(ButtonStyle.Danger)
+            ])
         )],
         allowedMentions: { parse: [] as MessageMentionTypes[] }
     };
@@ -235,7 +246,7 @@ export async function handleTicketExperienceInteraction(interaction: Interaction
         return true;
     }
     if (id.startsWith(`${TICKET_IDS.confirmResolve}:`) && interaction.isButton()) {
-        const [, rawTicketId, actorId, revision] = id.split(":");
+        const [, rawTicketId, actorId, revision, appealDecision] = id.split(":");
         if (Number(rawTicketId) !== ticket.id || actorId !== interaction.user.id || Number(revision) !== ticket.updatedAt || ticket.status !== "archived") {
             await interaction.reply({ content: "This confirmation is stale or belongs to another staff member. Open Staff Tools again.", flags: MessageFlags.Ephemeral });
             return true;
@@ -245,7 +256,12 @@ export async function handleTicketExperienceInteraction(interaction: Interaction
             await interaction.editReply({ content: "This ticket changed while you confirmed. Open Staff Tools again." });
             return true;
         }
-        const reason = interaction.message.embeds[0]?.fields.find(field => field.name === "Reason")?.value || "Confirmed by support staff";
+        const suppliedReason = interaction.message.embeds[0]?.fields.find(field => field.name === "Reason")?.value || "Confirmed by support staff";
+        const reason = appealDecision === "approved"
+            ? `Approved: ${suppliedReason}`
+            : appealDecision === "denied"
+                ? `Denied: ${suppliedReason}`
+                : suppliedReason;
         const result = await resolveTicketChannel(guild, ticket.channelId, interaction.user.id, reason);
         await interaction.editReply({ content: result, allowedMentions: { parse: [] } });
         return true;

@@ -84,7 +84,7 @@ export function normalizeInventoryMetadata(raw: unknown): InventoryMetadataState
             if (typeof candidate.claimId !== "string" || !candidate.claimId || seenClaims.has(candidate.claimId)) return false;
             seenClaims.add(candidate.claimId);
             return typeof candidate.source === "string" && typeof candidate.at === "number";
-        }).slice(-MAX_REWARD_RECEIPTS) as InventoryMetadataState["rewardReceipts"]
+        }) as InventoryMetadataState["rewardReceipts"]
     };
 }
 
@@ -189,28 +189,55 @@ export function grantUniversalReward(
     source: string,
     now = Date.now()
 ): { duplicate: boolean; granted: RewardBundle } {
-    if (state.inventoryMeta.rewardReceipts.some(receipt => receipt.claimId === claimId)) {
+    const cleanClaimId = claimId.trim();
+    const cleanSource = source.trim();
+    if (!cleanClaimId || cleanClaimId.length > 200 || !cleanSource || cleanSource.length > 100 || !Number.isSafeInteger(now) || now <= 0) {
+        throw new Error("Invalid reward claim receipt.");
+    }
+    if (state.inventoryMeta.rewardReceipts.some(receipt => receipt.claimId === cleanClaimId)) {
         return { duplicate: true, granted: {} };
     }
+    const amount = (raw: number | undefined): number => {
+        if (raw === undefined) return 0;
+        if (!Number.isFinite(raw) || raw < 0) throw new Error("Reward amounts must be finite and non-negative.");
+        const value = Math.floor(raw);
+        if (!Number.isSafeInteger(value)) throw new Error("Reward amount exceeds the supported safe range.");
+        return value;
+    };
+    const tokens = amount(reward.tokens);
+    const xp = amount(reward.xp);
+    const prestigePoints = amount(reward.prestigePoints);
+    if (!Number.isSafeInteger(state.fnTokens + tokens) || !Number.isSafeInteger(state.xp + xp)
+        || !Number.isSafeInteger(state.prestige + prestigePoints)) {
+        throw new Error("Reward would exceed the supported safe range.");
+    }
+    const rewardItems = (reward.items || [])
+        .filter(item => ITEM_DEFS[item.id])
+        .map(item => ({ id: item.id, quantity: amount(item.quantity ?? 1) }))
+        .filter(item => item.quantity > 0);
+    for (const item of rewardItems) {
+        if (!Number.isSafeInteger((state.inventory[item.id] || 0) + item.quantity)) {
+            throw new Error("Reward inventory quantity exceeds the supported safe range.");
+        }
+    }
+
     const granted: RewardBundle = {};
-    if (reward.tokens && reward.tokens > 0) {
-        granted.tokens = Math.floor(reward.tokens);
+    if (tokens > 0) {
+        granted.tokens = tokens;
         state.fnTokens += granted.tokens;
     }
-    if (reward.xp && reward.xp > 0) {
-        granted.xp = Math.floor(reward.xp);
+    if (xp > 0) {
+        granted.xp = xp;
         state.xp += granted.xp;
     }
-    if (reward.prestigePoints && reward.prestigePoints > 0) {
-        granted.prestigePoints = Math.floor(reward.prestigePoints);
+    if (prestigePoints > 0) {
+        granted.prestigePoints = prestigePoints;
         state.prestige += granted.prestigePoints;
     }
-    if (reward.items?.length) {
+    if (rewardItems.length) {
         granted.items = [];
-        for (const item of reward.items) {
-            if (!ITEM_DEFS[item.id]) continue;
-            const quantity = Math.max(0, Math.floor(item.quantity ?? 1));
-            if (!quantity) continue;
+        for (const item of rewardItems) {
+            const quantity = item.quantity;
             state.inventory[item.id] = (state.inventory[item.id] || 0) + quantity;
             granted.items.push({ id: item.id, quantity });
         }
@@ -227,9 +254,6 @@ export function grantUniversalReward(
         granted.guildContribution = Math.max(0, Math.floor(reward.guildContribution || 0));
         granted.petIds = reward.petIds?.slice(0, 10);
     }
-    state.inventoryMeta.rewardReceipts.push({ claimId, source, at: now });
-    if (state.inventoryMeta.rewardReceipts.length > MAX_REWARD_RECEIPTS) {
-        state.inventoryMeta.rewardReceipts = state.inventoryMeta.rewardReceipts.slice(-MAX_REWARD_RECEIPTS);
-    }
+    state.inventoryMeta.rewardReceipts.push({ claimId: cleanClaimId, source: cleanSource, at: now });
     return { duplicate: false, granted };
 }

@@ -17,8 +17,8 @@ export const INQUIRY_IDS = {
 };
 export const HUB_SECTIONS = {
     profiles: { title: "Profiles", description: "Your identity, cards and RuneScape", items: ["xp", "pmc", "profile", "arena", "rs3"] },
-    operations: { title: "Operations", description: "Raid preparation and field guides", items: ["inventory", "guide:raids", "guide:shop"] },
-    economy: { title: "Economy", description: "Wallet, banking and supply directory", items: ["wallet", "guide:bank", "guide:games"] },
+    operations: { title: "Operations", description: "Choose a raid, prepare gear, or manage pets", items: ["command:raid", "inventory", "command:pet", "guide:raids", "guide:shop"] },
+    economy: { title: "Economy", description: "Wallet, supplies, daily progress and games", items: ["wallet", "command:shop", "command:daily", "command:casino lobby", "guide:bank", "guide:games"] },
     community: { title: "Community", description: "Rankings, XP roles and cosmetic progression", items: ["leaderboard", "xproles", "cosmetics"] },
     guides: { title: "Guides & Support", description: "Quick answers and private assistance", items: ["guide:general", "guide:xp", "guide:rs3", "support"] }
 } as const;
@@ -33,7 +33,12 @@ const HUB_DESTINATIONS: Record<string, { label: string; description: string }> =
     leaderboard: { label: "Community Leaderboards", description: "XP, voice, achievements and raid rankings" },
     xproles: { label: "XP Rank Directory", description: "All 53 progression roles and thresholds" },
     cosmetics: { label: "Cosmetic Vault", description: "Owned items and your next engagement unlocks" },
-    support: { label: "Private Support", description: "Find the designated support panel" }
+    support: { label: "Private Support", description: "Find the designated support panel" },
+    "command:raid": { label: "Start a Raid", description: "Review the /raid entry point and options" },
+    "command:pet": { label: "Open Pet Sanctuary", description: "Hatch eggs, train pets and manage your collection" },
+    "command:shop": { label: "Open Supply Shop", description: "Review the /shop command and purchasing flow" },
+    "command:daily": { label: "Daily Reward", description: "Review your daily claim command and streak" },
+    "command:casino lobby": { label: "Casino Lobby", description: "Browse games and wager rules before playing" }
 };
 export type InquiryPayload = {
     embed: APIEmbed;
@@ -88,7 +93,8 @@ export function inquiryControls(): APIActionRowComponent<APIComponentInMessageAc
             new ButtonBuilder().setCustomId(INQUIRY_IDS.search).setLabel("Search Guides & Commands").setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId(`${INQUIRY_IDS.open}home`).setLabel("My Dashboard").setStyle(ButtonStyle.Secondary),
             new ButtonBuilder().setCustomId(`${INQUIRY_IDS.open}settings`).setLabel("Customize").setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder().setCustomId("modhub:open").setLabel("Staff Workspace").setStyle(ButtonStyle.Secondary)
+            new ButtonBuilder().setCustomId("modhub:open").setLabel("Staff Workspace").setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId("bannedwords:open").setLabel("Word Filter").setStyle(ButtonStyle.Secondary)
         ).toJSON()
     ];
 }

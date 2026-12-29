@@ -8,7 +8,7 @@ import {
     type CosmeticItem, type CosmeticKind, type CosmeticState, type ProfilePreferences
 } from "../game/cosmetics";
 import {
-    MAX_PROFILE_BIO_LENGTH, type PlayerIdentityState
+    MAX_FEATURED_ACHIEVEMENTS, MAX_PROFILE_BIO_LENGTH, type PlayerIdentityState
 } from "../game/profileIdentity";
 import type { PlayerProgressionState } from "../game/playerProgression";
 
@@ -33,7 +33,8 @@ export const PROFILE_IDS = {
     editIdentity: "profile:identity",
     identityModal: "profile:identity_modal",
     bioInput: "profile_bio",
-    featureAchievements: "profile:feature_achievements"
+    featureAchievements: "profile:feature_achievements",
+    achievementPage: "profile:achievement_page"
 } as const;
 
 export type ProfileSnapshot = {
@@ -64,6 +65,7 @@ export type ProfileSnapshot = {
     achievementTitle: string | null;
     xpAchievements: { earned: string[]; total: number; next: string | null };
     voiceAchievements: { earned: string[]; total: number; next: string | null };
+    messageAchievements?: { earned: string[]; total: number; next: string | null };
     achievementShowcase?: {
         featured: string[];
         favorite: string | null;
@@ -181,7 +183,8 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
             embed.addFields(
                 { name: `XP Awards (${snapshot.xpAchievements.earned.length}/${snapshot.xpAchievements.total})`, value: snapshot.xpAchievements.earned.slice(-8).join("\n") || "None yet", inline: true },
                 { name: `Voice Awards (${snapshot.voiceAchievements.earned.length}/${snapshot.voiceAchievements.total})`, value: snapshot.voiceAchievements.earned.slice(-8).join("\n") || "None yet", inline: true },
-                { name: "Next Targets", value: [snapshot.xpAchievements.next, snapshot.voiceAchievements.next].filter(Boolean).join("\n") || "Every tracked award earned", inline: false },
+                ...(snapshot.messageAchievements ? [{ name: `Message Awards (${snapshot.messageAchievements.earned.length}/${snapshot.messageAchievements.total})`, value: snapshot.messageAchievements.earned.slice(-8).join("\n") || "None yet", inline: true }] : []),
+                { name: "Next Targets", value: [snapshot.xpAchievements.next, snapshot.voiceAchievements.next, snapshot.messageAchievements?.next].filter(Boolean).join("\n") || "Every tracked award earned", inline: false },
                 { name: "Recent", value: snapshot.recentAchievements.slice(-5).reverse().join("\n") || "No achievements yet", inline: false }
                 ,
                 {
@@ -304,7 +307,18 @@ export function buildProfileEmbed(snapshot: ProfileSnapshot, page: ProfilePage, 
 
 type Row = APIActionRowComponent<APIComponentInMessageActionRow>;
 
-export function buildProfileComponents(snapshot: ProfileSnapshot, page: ProfilePage, viewerId: string): Row[] {
+export const ACHIEVEMENTS_PER_PAGE = 25;
+
+export function mergeFeaturedAchievements(current: string[], pageIds: string[], selected: string[]): string[] | null {
+    const pageSet = new Set(pageIds);
+    if (new Set(selected).size !== selected.length || selected.some(id => !pageSet.has(id))) return null;
+    const selectedSet = new Set(selected);
+    const merged = [...current.filter(id => !pageSet.has(id) || selectedSet.has(id)),
+        ...selected.filter(id => !current.includes(id))];
+    return merged.length <= MAX_FEATURED_ACHIEVEMENTS ? merged : null;
+}
+
+export function buildProfileComponents(snapshot: ProfileSnapshot, page: ProfilePage, viewerId: string, achievementPage = 0): Row[] {
     const rows: Row[] = [
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
             .setCustomId(`${PROFILE_IDS.page}:${snapshot.userId}`)
@@ -324,18 +338,30 @@ export function buildProfileComponents(snapshot: ProfileSnapshot, page: ProfileP
         ).toJSON());
     }
     if (page === "achievements" && viewerId === snapshot.userId && snapshot.achievementShowcase?.available.length) {
+        const available = snapshot.achievementShowcase.available;
+        const pageCount = Math.ceil(available.length / ACHIEVEMENTS_PER_PAGE);
+        const currentPage = Math.max(0, Math.min(Math.floor(achievementPage), pageCount - 1));
+        const pageItems = available.slice(currentPage * ACHIEVEMENTS_PER_PAGE, (currentPage + 1) * ACHIEVEMENTS_PER_PAGE);
         rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
             new StringSelectMenuBuilder()
-                .setCustomId(PROFILE_IDS.featureAchievements)
-                .setPlaceholder("Feature up to 10 achievements")
+                .setCustomId(`${PROFILE_IDS.featureAchievements}:${snapshot.userId}:${currentPage}`)
+                .setPlaceholder(`Feature up to 10 achievements (${currentPage + 1}/${pageCount})`)
                 .setMinValues(0)
-                .setMaxValues(Math.min(10, snapshot.achievementShowcase.available.length))
-                .addOptions(snapshot.achievementShowcase.available.slice(0, 25).map(item => ({
+                .setMaxValues(Math.min(MAX_FEATURED_ACHIEVEMENTS, pageItems.length))
+                .addOptions(pageItems.map(item => ({
                     label: item.title.slice(0, 100),
                     value: item.id,
-                    default: snapshot.achievementShowcase?.featured.includes(item.title) || false
+                    default: snapshot.identity?.showcase.achievementIds.includes(item.id) || false
                 })))
         ).toJSON());
+        if (pageCount > 1) {
+            rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setCustomId(`${PROFILE_IDS.achievementPage}:${snapshot.userId}:${currentPage - 1}`)
+                    .setLabel("Previous achievements").setStyle(ButtonStyle.Secondary).setDisabled(currentPage === 0),
+                new ButtonBuilder().setCustomId(`${PROFILE_IDS.achievementPage}:${snapshot.userId}:${currentPage + 1}`)
+                    .setLabel("Next achievements").setStyle(ButtonStyle.Secondary).setDisabled(currentPage === pageCount - 1)
+            ).toJSON());
+        }
     }
     if ((page === "overview" || page === "collections" || page === "progression") && snapshot.cosmeticShopEnabled) {
         rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(

@@ -17,7 +17,7 @@ import { readVoiceSessions, restoreVoiceSession, saveVoiceSessions } from "../..
 import { recordEngagementProgress } from "../../game/playerProgression";
 import { syncClanAccessForMember } from "../core/clans";
 import { CLAN_XP_REQUIREMENT } from "../../features/clans";
-import { onPetEngagementXp } from "../core/pets";
+import { onPetEggDiscovery, onPetEngagementXp } from "../core/pets";
 
 type VoiceXpSession = VoiceXpAccrualState & {
     guild: Guild;
@@ -56,7 +56,7 @@ export function awardEngagementXp(
     }
     const previousXp = user.xp;
     const totalXp = addXP(userId, xpDelta);
-    if (qualifyForCosmetics) onPetEngagementXp(guild?.id || "unknown", userId, xpDelta, voiceMinutesDelta);
+    if (qualifyForCosmetics) onPetEngagementXp(userId, xpDelta, voiceMinutesDelta);
     if (guild && previousXp < CLAN_XP_REQUIREMENT && totalXp >= CLAN_XP_REQUIREMENT) {
         runAsyncWithBoundary("clanChannelUnlock", () => syncClanAccessForMember(guild, userId));
     }
@@ -148,6 +148,7 @@ function awardConnectedVoiceXp(session: VoiceXpSession, now = Date.now()): void 
         session.doubleXpNotified = true;
         runAsyncWithBoundary("voiceDoubleXpNotification", () => notifyVoiceDoubleXpUnlock(session));
     }
+    if (accrued.minutes > 0) onPetEggDiscovery(session.guild.id, session.userId, "voice", accrued.minutes);
     if (accrued.xp <= 0 || !isFeatureEnabled("voiceXp")) return;
 
     const award = awardEngagementXp(session.guild, session.userId, accrued.xp, accrued.minutes);

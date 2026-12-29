@@ -1,6 +1,7 @@
 // Ticket types, storage, routing, and retention.
 import { Guild } from "discord.js";
 import fs from "fs-extra";
+import path from "node:path";
 import {
     classifyTicketCategory, findPotentialDuplicateTickets, getKbSuggestions, getTicketSlaPolicy,
     pickLeastLoadedAssignee, shouldPurgeResolvedTicket
@@ -16,8 +17,10 @@ import {
     type TicketStoreState as StateTicketStoreState, type TicketWorkflowStatus as StateTicketWorkflowStatus
 } from "../../services/ticketState";
 import type { TicketCsatRecord, TicketNote } from "../../services/ticketEnhancements";
-import { TICKET_DATA_FILE, TICKET_HANDLER_ROLE_ID } from "../core/config";
+import { TICKET_DATA_FILE, TICKET_HANDLER_ROLE_ID, TICKET_TRANSCRIPT_DIR } from "../core/config";
+import { BOT_SRC_DIR } from "../core/paths";
 import { client } from "../core/client";
+import { removeTicketTranscript } from "../../services/ticketTranscript";
 import { recordSaveResult } from "../core/settings";
 import { runAsyncWithBoundary } from "../core/metrics";
 import { appendAuditEvent } from "../core/audit";
@@ -499,14 +502,28 @@ export function applyTicketMetadata(ticket: TicketEntry, reason: string): void {
 export function purgeResolvedTicketsByRetention(guildId: string, now = Date.now()): number {
     const cfg = ensureTicketConfig(guildId);
     const retentionDays = Math.max(1, Number(cfg.retentionDays || 45));
-    const before = ticketStore.tickets.length;
-    ticketStore.tickets = ticketStore.tickets.filter(ticket => !(
-        ticket.guildId === guildId && shouldPurgeResolvedTicket(ticket, retentionDays, now)
-    ));
-    const removed = before - ticketStore.tickets.length;
-    if (removed > 0) {
-        saveTicketStore();
-        appendAuditEvent("ticket_retention_purge", { guildId, retentionDays, removed });
+    const expired = ticketStore.tickets.filter(ticket =>
+        ticket.guildId === guildId && shouldPurgeResolvedTicket(ticket, retentionDays, now));
+    if (!expired.length) return 0;
+
+    const previousTickets = ticketStore.tickets;
+    ticketStore.tickets = previousTickets.filter(ticket => !expired.includes(ticket));
+    if (!saveTicketStore()) {
+        ticketStore.tickets = previousTickets;
+        return 0;
     }
-    return removed;
+
+    for (const ticket of expired) {
+        try {
+            removeTicketTranscript(ticket.transcript?.transcriptPath, path.resolve(BOT_SRC_DIR, ".."), TICKET_TRANSCRIPT_DIR);
+        } catch (error) {
+            appendAuditEvent("ticket_transcript_cleanup_failed", {
+                guildId,
+                ticketId: ticket.id,
+                message: error instanceof Error ? error.message : String(error)
+            });
+        }
+    }
+    appendAuditEvent("ticket_retention_purge", { guildId, retentionDays, removed: expired.length });
+    return expired.length;
 }

@@ -5,6 +5,15 @@ import { client } from "../core/client";
 import { appendAuditEvent } from "../core/audit";
 import { readJsonWithBackup, writeJsonAtomic } from "../core/storage";
 import { brandLiveEmbed } from "../ui/embeds";
+import {
+    createModerationAppeal, createModerationCase, ensureModerationCaseState,
+    findModerationCase, findModerationRejoinPrior, listModerationCases, resolveModerationAppealByTicket,
+    type CreateModerationCaseInput, type ModerationAppeal, type ModerationCase,
+    type ModerationCaseAction
+} from "../../features/moderationCases";
+import { randomUUID } from "node:crypto";
+
+export { parseModerationAppealOutcome } from "../../features/moderationCases";
 
 type WarnEntry = {
     caseId: number;
@@ -35,6 +44,8 @@ type GuildModerationState = {
     nextReportId?: number;
     reports?: UserReportEntry[];
     warnings: Record<string, WarnEntry[]>;
+    cases?: ModerationCase[];
+    appeals?: ModerationAppeal[];
     panelMessageIds?: {
         welcome?: string | null;
         report?: string | null;
@@ -88,6 +99,8 @@ export function ensureGuildModeration(guildId: string): GuildModerationState {
             nextReportId: 1,
             reports: [],
             warnings: {},
+            cases: [],
+            appeals: [],
             panelMessageIds: {}
         };
         saveModerationStore();
@@ -100,6 +113,30 @@ export function ensureGuildModeration(guildId: string): GuildModerationState {
     if (g.nextReportId === undefined || g.nextReportId < 1) g.nextReportId = 1;
     if (!Array.isArray(g.reports)) g.reports = [];
     if (!g.warnings || typeof g.warnings !== "object") g.warnings = {};
+    ensureModerationCaseState(g as GuildModerationState);
+    for (const [targetId, warnings] of Object.entries(g.warnings)) {
+        for (const warning of warnings) {
+            if ((g.cases || []).some(entry => entry.id === warning.caseId)) continue;
+            createModerationCase(g as GuildModerationState, {
+                id: warning.caseId,
+                guildId,
+                targetId,
+                actorId: warning.moderatorId,
+                actorMode: "administrator",
+                actorAccessPoints: 0,
+                action: "warning",
+                reason: warning.reason,
+                status: "active",
+                durationMs: null,
+                requestId: null,
+                quotaReservationId: null,
+                relatedCaseId: null,
+                appealTicketId: null,
+                evidence: "Migrated from legacy warning history.",
+                now: warning.timestamp
+            });
+        }
+    }
     if (!g.panelMessageIds || typeof g.panelMessageIds !== "object") g.panelMessageIds = {};
     moderationStore.guilds[guildId] = g as GuildModerationState;
     saveModerationStore();
@@ -121,6 +158,180 @@ export function setGuildPanelMessageId(guildId: string, panel: GuildPanelKey, me
 
 export function getGuildUserReports(guildId: string): UserReportEntry[] {
     return ensureGuildModeration(guildId).reports || [];
+}
+
+export function recordModerationCase(guildId: string, input: Omit<CreateModerationCaseInput, "guildId">): ModerationCase {
+    const state = ensureGuildModeration(guildId);
+    const entry = createModerationCase(state, { ...input, guildId });
+    saveModerationStore();
+    appendAuditEvent("moderation_case_created", {
+        guildId,
+        caseId: entry.id,
+        targetId: entry.targetId,
+        actorId: entry.actorId,
+        actorMode: entry.actorMode,
+        actorAccessPoints: entry.actorAccessPoints,
+        action: entry.action,
+        status: entry.status,
+        quotaReservationId: entry.quotaReservationId
+    });
+    return structuredClone(entry);
+}
+
+export function getModerationCase(guildId: string, caseId: number): ModerationCase | null {
+    const entry = findModerationCase(ensureGuildModeration(guildId), caseId);
+    return entry && entry.guildId === guildId ? structuredClone(entry) : null;
+}
+
+export function getModerationCases(
+    guildId: string,
+    targetId?: string,
+    action?: ModerationCaseAction
+): ModerationCase[] {
+    return listModerationCases(ensureGuildModeration(guildId), { guildId, targetId, action })
+        .map(entry => structuredClone(entry));
+}
+
+export function reverseLatestModerationCase(
+    guildId: string,
+    targetId: string,
+    action: "ban" | "tempban" | "timeout"
+): ModerationCase | null {
+    const state = ensureGuildModeration(guildId);
+    const entry = listModerationCases(state, { guildId, targetId })
+        .find(item => item.action === action && item.status !== "reversed") || null;
+    if (!entry) return null;
+    entry.status = "reversed";
+    entry.updatedAt = Date.now();
+    saveModerationStore();
+    return structuredClone(entry);
+}
+
+export function parseAppealCaseId(...values: string[]): number | null {
+    for (const value of values) {
+        const match = value.match(/\bcase\s*#?\s*(\d{1,12})\b/i);
+        if (match) {
+            const caseId = Number(match[1]);
+            if (caseId > 0 && Number.isSafeInteger(caseId)) return caseId;
+        }
+    }
+    return null;
+}
+
+export function validateModerationAppeal(
+    guildId: string,
+    appellantId: string,
+    caseId: number
+): { ok: true; entry: ModerationCase } | { ok: false; error: string } {
+    const state = ensureGuildModeration(guildId);
+    const entry = findModerationCase(state, caseId);
+    if (!entry || entry.guildId !== guildId) return { ok: false, error: `Case #${caseId} does not exist.` };
+    if (entry.targetId !== appellantId) return { ok: false, error: "You can only appeal your own moderation case." };
+    if (!["warning", "timeout", "kick", "ban", "tempban"].includes(entry.action)) {
+        return { ok: false, error: `Case #${caseId} is not appealable.` };
+    }
+    if ((state.appeals || []).some(appeal =>
+        appeal.guildId === guildId && appeal.caseId === caseId && appeal.status === "pending"
+    )) {
+        return { ok: false, error: `Case #${caseId} already has a pending appeal.` };
+    }
+    return { ok: true, entry: structuredClone(entry) };
+}
+
+export function submitModerationAppeal(input: {
+    guildId: string;
+    caseId: number;
+    appellantId: string;
+    ticketId: number;
+    reason: string;
+    evidence: string | null;
+}): ModerationAppeal {
+    const state = ensureGuildModeration(input.guildId);
+    const appeal = createModerationAppeal(state, {
+        id: randomUUID(),
+        guildId: input.guildId,
+        caseId: input.caseId,
+        appellantId: input.appellantId,
+        ticketId: input.ticketId,
+        reason: input.reason,
+        evidence: input.evidence
+    });
+    saveModerationStore();
+    appendAuditEvent("moderation_appeal_submitted", {
+        guildId: input.guildId,
+        appealId: appeal.id,
+        caseId: input.caseId,
+        appellantId: input.appellantId,
+        ticketId: input.ticketId
+    });
+    return structuredClone(appeal);
+}
+
+export function resolveModerationAppealTicket(
+    guildId: string,
+    ticketId: number,
+    reviewerId: string,
+    reason: string
+): ModerationAppeal | null {
+    const state = ensureGuildModeration(guildId);
+    const appeal = resolveModerationAppealByTicket(state, guildId, ticketId, reviewerId, reason);
+    if (!appeal) return null;
+    saveModerationStore();
+    appendAuditEvent("moderation_appeal_resolved", {
+        guildId,
+        appealId: appeal.id,
+        caseId: appeal.caseId,
+        ticketId,
+        reviewerId,
+        decision: appeal.status,
+        reason
+    });
+    return structuredClone(appeal);
+}
+
+export function hasPendingModerationAppeal(guildId: string, ticketId: number): boolean {
+    const state = ensureGuildModeration(guildId);
+    return (state.appeals || []).some(appeal =>
+        appeal.guildId === guildId && appeal.ticketId === ticketId && appeal.status === "pending"
+    );
+}
+
+export function getModerationRejoinPrior(
+    guildId: string,
+    targetId: string,
+    now = Date.now()
+): ModerationCase | null {
+    return findModerationRejoinPrior(ensureGuildModeration(guildId), guildId, targetId, now);
+}
+
+export function recordModerationRejoin(guildId: string, targetId: string, now = Date.now()): ModerationCase | null {
+    const prior = getModerationRejoinPrior(guildId, targetId, now);
+    if (!prior) return null;
+    const state = ensureGuildModeration(guildId);
+    const duplicate = (state.cases || []).some(entry =>
+        entry.guildId === guildId
+        && entry.targetId === targetId
+        && entry.action === "rejoin"
+        && entry.relatedCaseId === prior.id
+        && now - entry.createdAt < 24 * 60 * 60 * 1000
+    );
+    if (duplicate) return null;
+    return recordModerationCase(guildId, {
+        targetId,
+        actorId: "system",
+        actorMode: "system",
+        actorAccessPoints: 0,
+        action: "rejoin",
+        reason: `Member rejoined within 30 days of Case #${prior.id} (${prior.action.toUpperCase()}). Review for possible ban/kick evasion; do not punish automatically.`,
+        status: "noted",
+        durationMs: null,
+        requestId: null,
+        quotaReservationId: null,
+        relatedCaseId: prior.id,
+        appealTicketId: null,
+        evidence: null,
+        now
+    });
 }
 
 function createGuildUserReport(input: {

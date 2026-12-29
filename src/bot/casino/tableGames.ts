@@ -1,5 +1,5 @@
 // Dice, roulette, and blackjack.
-import { addTokens, getTokens, removeTokens, recordGameResult } from "../../utils";
+import { addTokens, getTokens, removeTokens, recordGameResult, withCasinoTransaction } from "../../utils";
 import {
     BLACKJACK_PAYOUTS, DICE_PAYOUTS, buildAmericanRouletteSnapshot, rollAmericanRoulettePocket,
     getAmericanRouletteColor, getAmericanRoulettePayout, rollWinBonus
@@ -7,6 +7,10 @@ import {
 import { formatCasinoResult, validateCasinoBet } from "./ui";
 
 export function playDice(userId: string, bet: number, choice: string): string {
+    return withCasinoTransaction(userId, () => settleDice(userId, bet, choice));
+}
+
+function settleDice(userId: string, bet: number, choice: string): string {
     const betError = validateCasinoBet(userId, bet);
     if (betError) return betError;
 
@@ -69,6 +73,10 @@ export function playDice(userId: string, bet: number, choice: string): string {
 }
 
 export function playRoulette(userId: string, bet: number, choice: string): string {
+    return withCasinoTransaction(userId, () => settleRoulette(userId, bet, choice));
+}
+
+function settleRoulette(userId: string, bet: number, choice: string): string {
     const betError = validateCasinoBet(userId, bet);
     if (betError) return betError;
 
@@ -103,6 +111,7 @@ export function playRoulette(userId: string, bet: number, choice: string): strin
                 { label: "Landed", value: `${number} (${color})` }
             ],
             boardSnapshot,
+            roulettePocket: number,
             notes: ["Color/parity calls have lower variance than exact number calls."],
             actionMeta: { bet, arg: c }
         });
@@ -129,11 +138,16 @@ export function playRoulette(userId: string, bet: number, choice: string): strin
             { label: "Base Multiplier", value: `${payoutMultiplier.toFixed(2)}x` }
         ],
             boardSnapshot,
+        roulettePocket: number,
         actionMeta: { bet, arg: c }
     });
 }
 
 export function playBlackjack(userId: string, bet: number, style: string): string {
+    return withCasinoTransaction(userId, () => settleBlackjack(userId, bet, style));
+}
+
+function settleBlackjack(userId: string, bet: number, style: string): string {
     const betError = validateCasinoBet(userId, bet);
     if (betError) return betError;
 

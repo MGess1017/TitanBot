@@ -8,13 +8,14 @@ import {
 } from "../../utils";
 import { getUnlockedBossHeartNames } from "../../game/bossHearts";
 import {
-    ALL_ACHIEVEMENT_BY_ID, VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS
+    ALL_ACHIEVEMENT_BY_ID, MESSAGE_ACHIEVEMENTS, VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS
 } from "../../game/achievements";
 import { ACHIEVEMENT_TITLE_BUTTON_ID, getEquippedAchievementTitle } from "../../features/achievementTitles";
 import { getXpCrateDefinition, XP_CRATE_COOLDOWN_MS } from "../../game/xpCrates";
 import { isCheckpointComplete } from "../../game/checkpointRating";
 import {
-    buildIdentityModal, buildProfileComponents, buildProfileEmbed, buildShopPayload as buildCosmeticShopPayload, PROFILE_IDS,
+    ACHIEVEMENTS_PER_PAGE, buildIdentityModal, buildProfileComponents, buildProfileEmbed,
+    buildShopPayload as buildCosmeticShopPayload, mergeFeaturedAchievements, PROFILE_IDS,
     PROFILE_PAGES, type ProfilePage, type ProfileSnapshot
 } from "../../features/profileHub";
 import { equipCosmetic, purchaseCosmetic, type CosmeticKind } from "../../game/cosmetics";
@@ -42,6 +43,7 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
     const games = getGameStatsSummary(target.id);
     const nextXp = XP_ACHIEVEMENTS.find(achievement => user.xp < achievement.threshold);
     const nextVoice = VOICE_ACHIEVEMENTS.find(achievement => voiceMinutes < achievement.threshold);
+    const nextMessage = MESSAGE_ACHIEVEMENTS.find(achievement => user.progression.lifetime.messages < achievement.threshold);
     const guildMember = guild?.members.cache.get(target.id);
     const supportStats = guild && guildMember && isOfficialTicketHandler(guildMember)
         ? getSupportReviews().stats(guild.id, target.id)
@@ -101,6 +103,11 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
             total: VOICE_ACHIEVEMENTS.length,
             next: nextVoice ? `Voice: **${nextVoice.title}** at ${nextVoice.threshold.toLocaleString()} min` : null
         },
+        messageAchievements: {
+            earned: MESSAGE_ACHIEVEMENTS.filter(achievement => user.achievementIds.includes(achievement.id)).map(achievement => achievement.title),
+            total: MESSAGE_ACHIEVEMENTS.length,
+            next: nextMessage ? `Messages: **${nextMessage.title}** at ${nextMessage.threshold.toLocaleString()} tracked messages` : null
+        },
         achievementShowcase: {
             featured,
             favorite: user.identity.favoriteAchievementId
@@ -145,7 +152,7 @@ function buildProfileSnapshot(target: User, guild: Guild | null): ProfileSnapsho
     };
 }
 
-export function buildProfilePayload(target: User, page: ProfilePage, viewerId: string, guild: Guild | null): { embed: APIEmbed; components: ReturnType<typeof buildProfileComponents> } {
+export function buildProfilePayload(target: User, page: ProfilePage, viewerId: string, guild: Guild | null, achievementPage = 0): { embed: APIEmbed; components: ReturnType<typeof buildProfileComponents> } {
     const state = ensureUser(target.id);
     const preferences = normalizeHubPreferences(state.preferences.hub);
     if (preferences.cardVisibility === "private" && viewerId !== target.id) {
@@ -158,7 +165,7 @@ export function buildProfilePayload(target: User, page: ProfilePage, viewerId: s
     }
     const snapshot = buildProfileSnapshot(target, guild);
     const embed = buildProfileEmbed(snapshot, page, page === "progression" ? buildXpIntelligenceEmbed({ user: { id: target.id } }).toJSON() : undefined);
-    const components = buildProfileComponents(snapshot, page, viewerId);
+    const components = buildProfileComponents(snapshot, page, viewerId, achievementPage);
     if (page === "achievements" && viewerId === target.id) {
         components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(ACHIEVEMENT_TITLE_BUTTON_ID).setLabel("Equip Achievement Title").setStyle(ButtonStyle.Secondary)).toJSON());
@@ -205,13 +212,39 @@ export async function handleProfileInteraction(interaction: Interaction): Promis
         return true;
     }
 
-    if (interaction.isStringSelectMenu() && interaction.customId === PROFILE_IDS.featureAchievements) {
+    if (interaction.isButton() && interaction.customId.startsWith(`${PROFILE_IDS.achievementPage}:`)) {
+        const [ownerId, pageText, ...extra] = interaction.customId.slice(PROFILE_IDS.achievementPage.length + 1).split(":");
+        if (extra.length || ownerId !== interaction.user.id || !/^\d+$/.test(pageText || "")) {
+            await interaction.reply({ content: "This achievement page is invalid or belongs to another player.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        const payload = buildProfilePayload(interaction.user, "achievements", interaction.user.id, interaction.guild, Number(pageText));
+        await interaction.update({ embeds: [payload.embed], components: payload.components });
+        return true;
+    }
+
+    if (interaction.isStringSelectMenu() && (interaction.customId === PROFILE_IDS.featureAchievements
+        || interaction.customId.startsWith(`${PROFILE_IDS.featureAchievements}:`))) {
+        const legacy = interaction.customId === PROFILE_IDS.featureAchievements;
+        const [ownerId, pageText, ...extra] = legacy ? [interaction.user.id, "0"] : interaction.customId.slice(PROFILE_IDS.featureAchievements.length + 1).split(":");
+        if (extra.length || ownerId !== interaction.user.id || !/^\d+$/.test(pageText || "")) {
+            await interaction.reply({ content: "This achievement selector is invalid or belongs to another player.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        const page = Number(pageText);
         const user = ensureUser(interaction.user.id);
-        const validIds = interaction.values.filter(id => user.achievementIds.includes(id)).slice(0, 10);
+        const available = user.achievementIds.filter(id => ALL_ACHIEVEMENT_BY_ID.has(id));
+        const pageIds = available.slice(page * ACHIEVEMENTS_PER_PAGE, (page + 1) * ACHIEVEMENTS_PER_PAGE);
+        const validIds = mergeFeaturedAchievements(user.identity.showcase.achievementIds, pageIds, interaction.values);
+        if (!pageIds.length || !validIds) {
+            await interaction.reply({ content: "Choose earned achievements from this page, with at most 10 featured across all pages.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
         user.identity.showcase.achievementIds = validIds;
-        user.identity.favoriteAchievementId = validIds[0] || null;
+        user.identity.favoriteAchievementId = validIds.includes(user.identity.favoriteAchievementId || "")
+            ? user.identity.favoriteAchievementId : validIds[0] || null;
         savePoints();
-        const payload = buildProfilePayload(interaction.user, "achievements", interaction.user.id, interaction.guild);
+        const payload = buildProfilePayload(interaction.user, "achievements", interaction.user.id, interaction.guild, page);
         await interaction.update({ embeds: [payload.embed], components: payload.components });
         return true;
     }

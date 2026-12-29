@@ -9,6 +9,8 @@ import { casinoCommands } from "./casino";
 import { moderationSlashCommands } from "./moderation";
 import { fnCreditCommands } from "./credit";
 import { petCommands } from "./pets";
+import { ownerMessageCommands } from "./ownerMessage";
+import { bankingCommands } from "./banking";
 
 export const commandHandlers: CommandHandlerMap = {
     ...generalCommands,
@@ -20,5 +22,7 @@ export const commandHandlers: CommandHandlerMap = {
     ...casinoCommands,
     ...moderationSlashCommands,
     ...fnCreditCommands,
-    ...petCommands
+    ...petCommands,
+    ...ownerMessageCommands,
+    ...bankingCommands
 };

@@ -13,7 +13,10 @@ import { REPORT_LOG_CHANNEL_ID } from "../core/config";
 import { client } from "../core/client";
 import { createAndPostGiveaway, sendGiveawayLog } from "../giveaways/giveaways";
 import { appendAuditEvent } from "../core/audit";
-import { parseDurationMs, parseUserIdFromReportTarget, submitFormalUserReport } from "../moderation/store";
+import {
+    parseAppealCaseId, parseDurationMs, parseUserIdFromReportTarget, submitFormalUserReport,
+    submitModerationAppeal, validateModerationAppeal
+} from "../moderation/store";
 import { findTicketById, saveTicketStore } from "../tickets/store";
 import { getOfficialHandler, getSupportReviews } from "../tickets/support";
 import { ensureUser, savePoints, syncProgressAchievements } from "../../utils";
@@ -106,6 +109,28 @@ export async function handleFormInteraction(interaction: Interaction): Promise<b
             await interaction.reply({ content: `Please include a screenshot or message link for a ${intakeCategory} ticket, then submit again.${retentionWarning}`, components: retry, flags: MessageFlags.Ephemeral });
             return true;
         }
+        const appealCaseId = intakeCategory === "appeal"
+            ? parseAppealCaseId(summary, details, evidence)
+            : null;
+        if (intakeCategory === "appeal" && !appealCaseId) {
+            await interaction.reply({
+                content: `Appeal tickets must reference your moderation receipt, for example: Case #123.${retentionWarning}`,
+                components: retry,
+                flags: MessageFlags.Ephemeral
+            });
+            return true;
+        }
+        if (appealCaseId) {
+            const appealValidation = validateModerationAppeal(guild.id, interaction.user.id, appealCaseId);
+            if (!appealValidation.ok) {
+                await interaction.reply({
+                    content: `${appealValidation.error}${retentionWarning}`,
+                    components: retry,
+                    flags: MessageFlags.Ephemeral
+                });
+                return true;
+            }
+        }
         const reason = buildTicketIntakeReason({ category, summary, details, platform: draft.platform, evidence });
         const priority = category.toLowerCase().includes("billing") ? "high" : "normal";
 
@@ -128,6 +153,24 @@ export async function handleFormInteraction(interaction: Interaction): Promise<b
             return true;
         }
         if (!saveTicketDraft(guild.id, interaction.user.id, null)) console.warn("Could not clear the submitted ticket draft.");
+        if (appealCaseId && created.ticketId) {
+            try {
+                submitModerationAppeal({
+                    guildId: guild.id,
+                    caseId: appealCaseId,
+                    appellantId: interaction.user.id,
+                    ticketId: created.ticketId,
+                    reason: `${summary}\n${details}`.trim(),
+                    evidence
+                });
+            } catch (error) {
+                console.error("Appeal ticket was created but its moderation link could not be saved:", error);
+                await interaction.editReply({
+                    content: `Your appeal ticket <#${created.channelId}> was created, but its Case #${appealCaseId} link could not be saved. Do not open a duplicate; ask staff to inspect the ticket.`
+                });
+                return true;
+            }
+        }
         await interaction.editReply({
             embeds: [new EmbedBuilder()
                 .setColor(0x9b59b6)

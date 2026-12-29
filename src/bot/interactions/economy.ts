@@ -1,16 +1,27 @@
 // Interaction handlers: casino quick actions and the sell menu.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type Interaction } from "discord.js";
-import { claimCasinoDaily, getInventoryCount } from "../../utils";
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type Interaction } from "discord.js";
+import { claimCasinoDaily, getInventoryCount, syncProgressAchievements } from "../../utils";
 import { ITEM_DEFS } from "../../game/catalog";
 import { rejectIfRateLimitedForCasinoAction } from "../core/ops";
 import { CASINO_UI_IDS, SELL_UI_IDS } from "../ui/ids";
 import { embedFromPayload, embedFromText } from "../ui/embeds";
 import { sellItem } from "../economy/items";
-import { parseCasinoActionCustomId } from "../casino/ui";
+import { buildCasinoProfilePayload, parseCasinoActionCustomId } from "../casino/ui";
 import { runCasinoQuickAction } from "../casino/quickGames";
+import { renderRouletteTable } from "../../features/rouletteTable";
 
 /** Casino quick actions and the sell menu. */
 export async function handleEconomyInteraction(interaction: Interaction): Promise<boolean> {
+    if (interaction.isButton() && interaction.customId.startsWith("casino_profile:")) {
+        const ownerId = interaction.customId.slice("casino_profile:".length);
+        if (ownerId !== interaction.user.id) {
+            await interaction.reply({ content: "This casino profile belongs to another player.", flags: MessageFlags.Ephemeral });
+        } else {
+            syncProgressAchievements(ownerId);
+            await interaction.reply({ embeds: [buildCasinoProfilePayload(ownerId)], flags: MessageFlags.Ephemeral });
+        }
+        return true;
+    }
     if (interaction.isButton() && interaction.customId.startsWith(`${CASINO_UI_IDS.prefix}:`)) {
         const parsedAction = parseCasinoActionCustomId(interaction.customId);
         if (!parsedAction) {
@@ -43,7 +54,19 @@ export async function handleEconomyInteraction(interaction: Interaction): Promis
                 const embed = embedFromPayload(actionResult.gameKey, parsedPayload.embed, interaction.user);
                 await interaction.reply({ embeds: [embedFromText(actionResult.gameKey, "🎲 Resolving table outcome...", interaction.user)], flags: MessageFlags.Ephemeral }).catch(() => undefined);
                 await new Promise(resolve => setTimeout(resolve, 450));
-                await interaction.editReply({ embeds: [embed], components: Array.isArray(parsedPayload.components) ? parsedPayload.components : [] }).catch(() => undefined);
+                let image: AttachmentBuilder | null = null;
+                if (typeof parsedPayload.roulettePocket === "string" && typeof parsedPayload.rouletteChoice === "string") {
+                    try {
+                        image = new AttachmentBuilder(renderRouletteTable(parsedPayload.roulettePocket, parsedPayload.rouletteChoice), { name: "roulette-result.png" });
+                        embed.image = { url: "attachment://roulette-result.png" };
+                    } catch (error) {
+                        console.error("[roulette] Could not render result image:", error);
+                    }
+                }
+                await interaction.editReply({ content: parsedPayload.roulettePocket && !image ? "The roulette image could not be displayed; the recorded result is shown below." : "",
+                    embeds: [embed], components: Array.isArray(parsedPayload.components) ? parsedPayload.components : [], files: image ? [image] : [] }).catch(error => {
+                    console.error("[casino] Could not display game result:", error);
+                });
                 return true;
             }
         } catch {

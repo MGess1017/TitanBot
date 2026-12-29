@@ -8,7 +8,7 @@ import {
 } from "../../game/payloads";
 import * as RaidDomain from "../../raid/domain";
 import * as RaidRuntime from "../../raid/runtime";
-import { ARMY_ICON_URL, MIN_RAID_BET, RAID_COOLDOWN_MS } from "../core/config";
+import { MIN_RAID_BET, RAID_COOLDOWN_MS } from "../core/config";
 import { runAsyncWithBoundary } from "../core/metrics";
 import {
     recordConsumableTelemetry, recordCrateTelemetry, recordRaidTelemetry, trackRaidCommandUsage
@@ -22,6 +22,7 @@ import {
 } from "../raid/raids";
 import { buildRaidUnlockBroadcastEmbed, sendOpsBroadcastEmbed } from "../core/reports";
 import { getBestOwnedGear } from "../ui/autocomplete";
+import { getBrandLogoAttachmentUrl } from "../ui/brand";
 import {
     buyItem, formatOwnedCratesForPrompt, formatOwnedUsableItemsForPrompt, OPENABLE_CRATE_IDS, openCrate,
     pickBestOwnedCrate, pickBestUsableItem, sellItem, useItem
@@ -179,7 +180,7 @@ export const raidEconomyCommands: CommandHandlerMap = {
                 });
             }
 
-            return buildRaidResultPayload({ result, mapCfg, fallbackTension: tensionLabel, armyIconUrl: ARMY_ICON_URL });
+            return buildRaidResultPayload({ result, mapCfg, fallbackTension: tensionLabel, armyIconUrl: getBrandLogoAttachmentUrl() });
         } finally {
             activeRaidEncounters.delete(userId);
         }

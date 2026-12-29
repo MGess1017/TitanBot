@@ -15,6 +15,7 @@ import {
 } from "../services/ticketExperience";
 import { assignTicketToUser, claimTicketByChannel, createTicketEntry, type TicketRecord } from "../services/ticketState";
 import { clampTranscriptLine, sanitizeTranscriptLine } from "../services/ticketText";
+import { removeTicketTranscript } from "../services/ticketTranscript";
 import { classifyTicketCategory, getTicketSlaPolicy } from "../services/ticketEnhancements";
 const { readBotSource } = require("../../scripts/lib/bot-source") as { readBotSource: () => string };
 const source = ts.createSourceFile("bot.ts", readBotSource(), ts.ScriptTarget.ES2020, true);
@@ -78,6 +79,14 @@ async function run(): Promise<void> {
     assert.equal(stored.lastReplyBy, "member");
     assert.equal(stored.notifications?.reminder.key, "saved");
     assert.equal(stored.closureRequestedAt, start);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "titan-transcript-root-"));
+    const transcriptDir = path.join(root, "src", "data", "ticket-transcripts");
+    const transcriptPath = path.join(transcriptDir, "ticket-1-safe.txt");
+    fs.ensureDirSync(transcriptDir);
+    fs.writeFileSync(transcriptPath, "private transcript");
+    assert.equal(removeTicketTranscript("src/data/ticket-transcripts/ticket-1-safe.txt", root, transcriptDir), true);
+    assert.equal(fs.existsSync(transcriptPath), false);
+    assert.equal(removeTicketTranscript("../outside.txt", root, transcriptDir), false, "cleanup cannot escape the transcript directory");
 
     const locks = new TicketActionCoordinator();
     let unblock: () => void = () => {};
@@ -263,6 +272,22 @@ async function run(): Promise<void> {
     await api.handleTicketExperienceInteraction(remoteConfirmation);
     assert.equal(resolved, 1);
     assert.equal(resolutionReason, "Issue confirmed fixed", "confirmation preserves the slash reason and targets its ticket from another channel");
+    recipient.category = "appeal";
+    recipient.status = "archived";
+    recipient.updatedAt++;
+    const appealPayload = api.buildResolveConfirmation(recipient, "staff", "Account recovery verified");
+    assert.equal(appealPayload.components[0].components.length, 2,
+        "appeal resolution exposes explicit approve and deny outcomes");
+    const approveAppeal = appealPayload.components[0].components[0].data.custom_id!;
+    await api.handleTicketExperienceInteraction({
+        ...interaction(approveAppeal),
+        channelId: "staff-command-channel",
+        message: { embeds: [{ fields: appealPayload.embeds[0].toJSON().fields }] }
+    });
+    assert.equal(resolved, 2);
+    assert.equal(resolutionReason, "Approved: Account recovery verified",
+        "appeal button decisions are written into the durable resolution reason");
+    recipient.category = "general";
     recipient.status = "open";
     recipient.closureRequestedAt = null;
     recipient.lastReplyAt = undefined;

@@ -4,6 +4,7 @@ import path from "node:path";
 import {
     addTokens,
     addInventoryItem,
+    canAffordTokens,
     depositToBank,
     ensureUser,
     getBankTokens,
@@ -40,6 +41,7 @@ import { getRaidRewards } from "../game/raid";
 import { COLLECTIBLE_ITEM_IDS, getVendorSellPrice, ITEM_DEFS, SHOP_ITEMS, ULTRA_RARE_COLLECTIBLE_IDS } from "../game/catalog";
 import { getRouteAccessItemDropChance } from "../raid/runtime";
 import { getBossPortraitUrl } from "../game/bossPortraits";
+import { buyItem, sellItem } from "../bot/economy/items";
 import { CRAFT_RECIPES, craftItem, createAuctionListing, dismantleGear, getDynamicVendorPrice, calculateDynamicLootValue, getGearDurability, insureGear, placeAuctionBid, repairGear, resolveGearLoss, saveLoadout, upgradeGear } from "../game/gearEconomy";
 import { buildBossBattlePayload, buildRaidBranchDecisionPayload, buildRaidResultPayload, buildRareRouteDecisionPayload, buildShopPayload, GEAR_UI_IDS, RAID_ENCOUNTER_IDS, RAID_RESULT_ACTION_IDS } from "../game/payloads";
 import {
@@ -117,6 +119,24 @@ function runEconomyAndRaidTests(): void {
 
         assert.equal(getTokens(userA), 250);
         assert.equal(getBankTokens(userA), 130);
+        const walletBeforeInvalid = getTokens(userA);
+        for (const invalid of [NaN, Infinity, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+            assert.throws(() => addTokens(userA, invalid));
+            assert.equal(getTokens(userA), walletBeforeInvalid);
+        }
+        assert.equal(canAffordTokens(userA, NaN), false);
+        assert.equal(buyItem(userA, "field_ration", 1.5).error, "Quantity must be a positive whole number.");
+        points[userA].fnTokens = Number.MAX_SAFE_INTEGER;
+        assert.throws(() => addTokens(userA, 1));
+        assert.equal(points[userA].fnTokens, Number.MAX_SAFE_INTEGER);
+        points[userA].fnTokens = walletBeforeInvalid;
+        points[userA].inventory.field_ration = 1;
+        const inventoryBeforeSaleFailure = points[userA].inventory.field_ration;
+        points[userA].fnTokens = Number.MAX_SAFE_INTEGER;
+        assert.throws(() => sellItem(userA, "field_ration", 1));
+        assert.equal(points[userA].inventory.field_ration, inventoryBeforeSaleFailure, "shop sale rolls inventory back on settlement failure");
+        assert.equal(points[userA].fnTokens, Number.MAX_SAFE_INTEGER);
+        points[userA].fnTokens = walletBeforeInvalid;
 
         assert.equal(PMC_LEVEL_CAP, 50000);
         assert.equal(PMC_LEVEL_THRESHOLDS.length, PMC_LEVEL_CAP);
@@ -274,8 +294,12 @@ function runEconomyAndRaidTests(): void {
         assert.equal((points[userA].inventory.upgrade_core || 0) > coresBeforeCraft, true);
         assert.equal(upgradeGear(points[userA], "pulse_rifle").error, undefined);
         assert.equal(dismantleGear(points[userA], "pulse_rifle").error, undefined);
-        assert.equal(saveLoadout(points[userA], "boss-kit", "pulse_rifle", "guardian_plate", "ammo_ap").error, undefined);
+        assert.match(saveLoadout(points[userA], "boss-kit", "pulse_rifle", "guardian_plate", "ammo_ap").error || "", /owned weapon/i);
         points[userA].inventory.pulse_rifle = 1;
+        points[userA].inventory.guardian_plate = 1;
+        assert.match(saveLoadout(points[userA], "boss-kit", "guardian_plate", "guardian_plate", "ammo_ap").error || "", /owned weapon/i);
+        assert.match(saveLoadout(points[userA], "boss-kit", "pulse_rifle", "pulse_rifle", "ammo_ap").error || "", /owned armor/i);
+        assert.equal(saveLoadout(points[userA], "boss-kit", "pulse_rifle", "guardian_plate", "ammo_ap").error, undefined);
         points[userA].vendorReputation = 2;
         assert.ok(getDynamicVendorPrice(points[userA], "pulse_rifle") < ITEM_DEFS.pulse_rifle.price);
         assert.ok(calculateDynamicLootValue("pulse_rifle", 0.2) > ITEM_DEFS.pulse_rifle.price);

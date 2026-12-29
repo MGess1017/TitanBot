@@ -13,7 +13,7 @@ import {
     buildCaseView, buildHealthPayload, buildIncidentAlert, buildSettingsPayload, buildStaffHome, healthSignature,
     parseNumericFields, STAFF_IDS
 } from "../features/staffHub";
-import { buildProfileComponents, buildProfileEmbed, buildShopPayload, PROFILE_IDS, type ProfileSnapshot } from "../features/profileHub";
+import { buildProfileComponents, buildProfileEmbed, buildShopPayload, mergeFeaturedAchievements, PROFILE_IDS, type ProfileSnapshot } from "../features/profileHub";
 import {
     BOT_OWNER_BADGE_ID, COSMETICS, defaultCosmeticState, DEFAULT_THEME_ID, ENGAGEMENT_COSMETIC_MILESTONES, equipCosmetic,
     getCosmetic, getNextEngagementCosmeticMilestone, grantEngagementCosmetics, MAX_SHOWCASE_BADGES, normalizeCosmeticState,
@@ -21,10 +21,10 @@ import {
 } from "../game/cosmetics";
 import {
     buildUniversalInventory, defaultInventoryMetadata, filterUniversalInventory,
-    grantUniversalReward, normalizeInventoryMetadata, toggleInventoryFlag
+    grantUniversalReward, MAX_REWARD_RECEIPTS, normalizeInventoryMetadata, toggleInventoryFlag
 } from "../game/universalInventory";
 import {
-    EXTENDED_ACHIEVEMENTS, getNewExtendedAchievements, type AchievementMetrics
+    EXTENDED_ACHIEVEMENTS, MESSAGE_ACHIEVEMENTS, getNewExtendedAchievements, type AchievementMetrics
 } from "../game/achievements";
 import {
     defaultPlayerIdentity, MAX_PROFILE_BIO_LENGTH, normalizePlayerIdentity
@@ -33,7 +33,8 @@ import {
     defaultPlayerProgression, getWeeklyPeriod, normalizePlayerProgression, recordEngagementProgress
 } from "../game/playerProgression";
 import { ANTI_RAID_SETTINGS, REWARD_SETTINGS } from "../features/botSettings";
-import { buildWhatsNewEmbed, WHATS_NEW_COLOR, WHATS_NEW_RELEASE, WhatsNewStore } from "../features/whatsNew";
+import { buildWhatsNewEmbed, WHATS_NEW_RELEASE, WhatsNewStore } from "../features/whatsNew";
+import { getDigitalCommandTheme } from "../bot/ui/brand";
 const { readBotSource } = require("../../scripts/lib/bot-source") as { readBotSource: () => string };
 
 const CHANNELS = { modAlerts: "1500000000000000001", xpPanels: "1527571592320651285", checkpointCards: "1567414626273202286" };
@@ -142,7 +143,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
 // ---------- What's New ----------
 {
     const embed = buildWhatsNewEmbed().toJSON();
-    assert.equal(embed.color, WHATS_NEW_COLOR);
+    assert.equal(embed.color, getDigitalCommandTheme("holiday announcement").color);
     assert.match(WHATS_NEW_RELEASE.id, /^fnt-patch-\d{3,}$/);
     assert.match(embed.title!, /^FNTCORD — Patch \d{3,}: /);
     WHATS_NEW_RELEASE.sections.forEach((section, index) => {
@@ -306,6 +307,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.equal(rewardState.inventory.scrap, 5);
     assert.equal(rewardState.cosmetics.owned.includes("card_fnt_gaming"), true);
     assert.equal(grantUniversalReward(rewardState, { tokens: 500 }, "raid:test", "test").duplicate, true);
+    const rewardSnapshot = JSON.stringify(rewardState);
+    assert.throws(() => grantUniversalReward(rewardState, { tokens: Number.MAX_SAFE_INTEGER }, "raid:overflow", "test"), /safe range/i);
+    assert.equal(JSON.stringify(rewardState), rewardSnapshot, "invalid rewards do not mutate balances or receipts");
+    for (let i = 0; i < MAX_REWARD_RECEIPTS + 5; i++) {
+        grantUniversalReward(rewardState, {}, `receipt:${i}`, "test");
+    }
+    assert.equal(grantUniversalReward(rewardState, { tokens: 1 }, "raid:test", "test").duplicate, true,
+        "older durable claims remain duplicate-protected after receipt growth");
     assert.equal(toggleInventoryFlag(metadata, "scrap", "favorite"), true);
     assert.equal(toggleInventoryFlag(metadata, "scrap", "locked"), true);
     const inventoryView = buildUniversalInventory(rewardState.inventory, rewardState.cosmetics, metadata);
@@ -325,6 +334,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     achievementMetrics.commands = 1;
     const unlocked = getNewExtendedAchievements(achievementMetrics, []);
     assert.ok(unlocked.some(item => item.id === "activity_first_message"));
+    for (const achievement of MESSAGE_ACHIEVEMENTS) {
+        achievementMetrics.messages = achievement.threshold - 1;
+        assert.equal(getNewExtendedAchievements(achievementMetrics, []).some(item => item.id === achievement.id), false);
+        achievementMetrics.messages = achievement.threshold;
+        assert.equal(getNewExtendedAchievements(achievementMetrics, []).some(item => item.id === achievement.id), true);
+    }
     assert.ok(unlocked.some(item => item.id === "raid_first"));
     assert.equal(unlocked.some(item => item.id === "hidden_developer"), false);
     assert.ok(EXTENDED_ACHIEVEMENTS.every(item => ["bronze", "silver", "gold", "platinum", "diamond", "titan", "mythic"].includes(item.tier)));
@@ -381,6 +396,23 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "titan-staff-"));
     assert.doesNotMatch(JSON.stringify(buildProfileComponents(snapshot, "preferences", "222")), /profile:pref/, "visitors cannot see preference toggles");
     assert.match(JSON.stringify(buildProfileComponents(snapshot, "overview", "222")), new RegExp(PROFILE_IDS.shop));
     assert.doesNotMatch(JSON.stringify(buildProfileComponents({ ...snapshot, cosmeticShopEnabled: false }, "overview", "111")), new RegExp(PROFILE_IDS.shop));
+
+    const achievements = Array.from({ length: 40 }, (_, index) => ({ id: `award_${index}`, title: `Award ${index}` }));
+    const achievementSnapshot: ProfileSnapshot = {
+        ...snapshot,
+        achievementShowcase: { featured: [], favorite: null, rarest: null, newest: null, earned: 40, total: 40, percentage: 100, available: achievements }
+    };
+    const firstPage = JSON.stringify(buildProfileComponents(achievementSnapshot, "achievements", "111", 0));
+    const secondPage = JSON.stringify(buildProfileComponents(achievementSnapshot, "achievements", "111", 1));
+    assert.match(firstPage, /award_24/);
+    assert.doesNotMatch(firstPage, /award_25/);
+    assert.match(secondPage, /award_39/);
+    assert.match(secondPage, /profile:feature_achievements:111:1/);
+    assert.doesNotMatch(JSON.stringify(buildProfileComponents(achievementSnapshot, "achievements", "222", 1)), /profile:feature_achievements/);
+    assert.deepEqual(mergeFeaturedAchievements(["award_0", "award_25"], achievements.slice(25).map(item => item.id), ["award_26"]),
+        ["award_0", "award_26"], "editing a page preserves selections on other pages");
+    assert.equal(mergeFeaturedAchievements(achievements.slice(0, 10).map(item => item.id), ["award_25"], ["award_25"]), null);
+    assert.equal(mergeFeaturedAchievements([], ["award_25"], ["award_0"]), null);
 
     for (const kind of ["theme", "title", "badge", "card", "emoji"] as const) {
         const shop = buildShopPayload(state, 1000, kind, 1);

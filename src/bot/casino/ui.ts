@@ -3,6 +3,7 @@ import { ActionRowBuilder, APIEmbed, ButtonBuilder, ButtonStyle, EmbedBuilder } 
 import {
     canAffordTokens, ensureUser, getGameStatsSummary, getCasinoVipTier, type GameStatKey, getTokens
 } from "../../utils";
+import { CASINO_ACHIEVEMENTS } from "../../game/achievements";
 import {
     CASINO_PROFILES, COINFLIP_PAYOUT, DICE_PAYOUTS, buildCasinoBoardSnapshot, getCasinoProfileLine,
     STANDARD_WIN_BONUS_CHANCE
@@ -13,6 +14,7 @@ import { chunkLines } from "../ui/embeds";
 import { type MagicSlotSymbol } from "./slots";
 
 export function validateCasinoBet(userId: string, bet: number): string | null {
+    if (!Number.isSafeInteger(bet)) return "Bet must be a whole number within Discord's supported safe range.";
     if (bet < MIN_BET) return `Minimum bet is ${MIN_BET}.`;
     if (!canAffordTokens(userId, bet)) return `You need at least ${bet} FN Token$.`;
     return null;
@@ -173,7 +175,7 @@ export function buildCasinoLobbyPayload(userId: string, bet: number): string {
     const rows = [games.slice(0, 5), games.slice(5)].map(group =>
         new ActionRowBuilder<ButtonBuilder>().addComponents(...group.map(game =>
             new ButtonBuilder()
-                .setCustomId(buildCasinoActionCustomIdForUser("launch", game.key, stake, userId, defaultCasinoArgForGame(game.key)))
+                .setCustomId(`casino_config:${userId}:${game.key}:${stake}`)
                 .setLabel(game.label)
                 .setStyle(game.key === "magicslots" ? ButtonStyle.Primary : ButtonStyle.Secondary)
         )).toJSON()
@@ -184,7 +186,7 @@ export function buildCasinoLobbyPayload(userId: string, bet: number): string {
     const embed = new EmbedBuilder()
         .setColor(0xd4af37)
         .setTitle("🎰 FN Casino Floor")
-        .setDescription("Choose a table below. Results include the outcome, payout, net change, wallet balance, odds, and replay controls.")
+        .setDescription("Choose a game, then review your stake and options before playing.")
         .addFields(
             { name: "Your Stake", value: `${formatTokenAmount(stake)}\nWallet: ${formatTokenAmount(getTokens(userId))}`, inline: true },
             { name: "Win Bonus", value: `${(STANDARD_WIN_BONUS_CHANCE * 100).toFixed(0)}% chance on standard-game wins\nBonuses only increase payouts.`, inline: true },
@@ -195,9 +197,34 @@ export function buildCasinoLobbyPayload(userId: string, bet: number): string {
         .setFooter({ text: "Long-run return is not a guarantee for any session. Play within your wallet." });
 
     rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder().setCustomId(dailyId).setLabel("Claim Daily Reward").setEmoji("🎁").setStyle(ButtonStyle.Success)
+        new ButtonBuilder().setCustomId(dailyId).setLabel("Claim Daily Reward").setEmoji("🎁").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(`casino_profile:${userId}`).setLabel("Casino Profile").setStyle(ButtonStyle.Secondary)
     ).toJSON());
     return JSON.stringify({ embed: embed.toJSON(), components: rows });
+}
+
+export function buildCasinoProfilePayload(userId: string): APIEmbed {
+    const user = ensureUser(userId);
+    const games = CASINO_GAME_ORDER.map(game => {
+        const stats = user.gameStats[game];
+        return `**${game}**: ${stats.played.toLocaleString()} played • ${stats.wins.toLocaleString()} wins • ${formatNetAmount(stats.net)}`;
+    });
+    const history = (user.casinoHistory || []).slice(-10).reverse();
+    const records = user.casinoRecords;
+    const earned = CASINO_ACHIEVEMENTS.filter(item => user.achievementIds.includes(item.id));
+    return new EmbedBuilder().setColor(0x9b59b6).setTitle("Casino Profile")
+        .setDescription("Your casino history, personal records and cosmetic achievement titles.")
+        .addFields(
+            { name: "Game Statistics", value: games.join("\n") },
+            { name: "Personal Records", value: records
+                ? `Best net win: ${formatTokenAmount(records.biggestWin)}\nLargest payout: ${formatTokenAmount(records.biggestPayout)}\nLargest wager: ${formatTokenAmount(records.biggestBet)}\nBest casino streak: ${user.casinoBestStreak.toLocaleString()}`
+                : `Round records begin with your next game.\nBest casino streak: ${user.casinoBestStreak.toLocaleString()}` },
+            { name: "Recent Rounds", value: history.length
+                ? history.map(item => `${item.game} • ${item.outcome} • ${formatNetAmount(item.payout - item.bet)}`).join("\n")
+                : "No recorded rounds yet; older round details cannot be reconstructed." },
+            { name: `Casino Achievements (${earned.length}/${CASINO_ACHIEVEMENTS.length})`,
+                value: earned.map(item => item.title).join(" • ") || "Play a game to earn your first title." }
+        ).toJSON();
 }
 
 export function formatCasinoResult(options: {
@@ -216,6 +243,7 @@ export function formatCasinoResult(options: {
     notes?: string[];
     sections?: Array<{ title: string; value: string }>;
     actionMeta?: { bet: number; arg: string };
+    roulettePocket?: string;
 }): string {
     const net = options.payout - options.bet;
     const outcomePayload = getCasinoOutcomePayload(options.outcome);
@@ -251,13 +279,6 @@ export function formatCasinoResult(options: {
             }
         );
 
-    if (options.boardSnapshot) {
-        embed.addFields({
-            name: "Table Snapshot",
-            value: `\`\`\`text\n${options.boardSnapshot.slice(0, 850)}\n\`\`\``,
-            inline: false
-        });
-    }
     const hasCrashMeter = options.sections?.some(section => section.title === "Crash Meter") || false;
     if (boardSnapshot && !hasCrashMeter) {
         embed.addFields({
@@ -288,8 +309,9 @@ export function formatCasinoResult(options: {
     }
     embed.setFooter({ text: `${buildCasinoStatLine(options.userId, options.gameKey)} | ${buildCasinoSessionLine(options.userId)}` });
 
-    const payload: { embed: APIEmbed; components?: Array<ReturnType<ActionRowBuilder<ButtonBuilder>["toJSON"]>> } = {
-        embed: embed.toJSON()
+    const payload: { embed: APIEmbed; components?: Array<ReturnType<ActionRowBuilder<ButtonBuilder>["toJSON"]>>; roulettePocket?: string; rouletteChoice?: string } = {
+        embed: embed.toJSON(),
+        ...(options.roulettePocket ? { roulettePocket: options.roulettePocket, rouletteChoice: options.actionMeta?.arg } : {})
     };
     if (options.actionMeta) {
         payload.components = buildCasinoActionComponents({

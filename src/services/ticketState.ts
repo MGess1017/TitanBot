@@ -329,14 +329,20 @@ export function unclaimTicketByChannel(tickets: TicketRecord[], channelId: strin
 }
 
 export function getTicketSlaState(
-    ticket: Pick<TicketRecord, "firstResponseAt" | "createdAt" | "status" | "workflowStatus" | "slaPausedAt" | "slaPausedMs">,
+    ticket: Pick<TicketRecord, "firstResponseAt" | "createdAt" | "status" | "workflowStatus" | "slaPausedAt" | "slaPausedMs" | "archivedAt">,
     now = Date.now(),
     thresholds: TicketSlaThresholdsMs = TICKET_SLA_THRESHOLDS_MS
 ): { firstResponseOverdue: boolean; resolveOverdue: boolean } {
-    const pausedMs = Math.max(0, ticket.slaPausedMs || 0) + (ticket.workflowStatus === "waiting_user" && ticket.slaPausedAt ? Math.max(0, now - ticket.slaPausedAt) : 0);
-    const effectiveAge = Math.max(0, now - ticket.createdAt - pausedMs);
+    const status = normalizeTicketStatus(ticket.status);
+    const clockEnd = status === "archived" && ticket.archivedAt ? ticket.archivedAt : now;
+    const pausedMs = Math.max(0, ticket.slaPausedMs || 0) + (ticket.workflowStatus === "waiting_user" && ticket.slaPausedAt
+        ? Math.max(0, clockEnd - ticket.slaPausedAt)
+        : 0);
+    const effectiveAge = Math.max(0, clockEnd - ticket.createdAt - pausedMs);
     const firstResponseOverdue = !ticket.firstResponseAt && effectiveAge > thresholds.firstResponseBreachMs;
-    const resolveOverdue = normalizeTicketStatus(ticket.status) !== "resolved" && effectiveAge > thresholds.resolveBreachMs;
+    const resolveOverdue = status === "open" || status === "claimed"
+        ? effectiveAge > thresholds.resolveBreachMs
+        : false;
     return { firstResponseOverdue, resolveOverdue };
 }
 

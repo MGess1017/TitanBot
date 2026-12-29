@@ -78,6 +78,10 @@ const context = vm.createContext({
     normalizeTicketStatus, hydrateTicketIntakeFields, getTicketSlaPolicy, getTicketSlaState,
     sanitizeEmbedBuilder: (embed: EmbedBuilder) => embed,
     canManageTicketActions: (member: { staff?: boolean }) => member.staff === true,
+    addTicketWatcher: (watchedTicket: TicketRecord, userId: string) => {
+        watchedTicket.watchers = [...(watchedTicket.watchers || []), userId];
+        return true;
+    },
     findTicketByChannel: (channelId: string) => tickets.tickets.find(ticket => ticket.channelId === channelId),
     findOpenTicketByChannel: (channelId: string) => tickets.tickets.find(ticket =>
         ticket.channelId === channelId && ["open", "claimed"].includes(ticket.status)),
@@ -108,11 +112,21 @@ const context = vm.createContext({
     },
     helpDropdown: (page: string) => { helpEvents.push(`menu:${page}`); return []; },
     buildTicketIntakeReason, classifyTicketCategory,
+    parseAppealCaseId: (...values: string[]) => {
+        for (const value of values) {
+            const match = value.match(/\bcase\s*#?\s*(\d{1,12})\b/i);
+            if (match) return Number(match[1]);
+        }
+        return null;
+    },
+    validateModerationAppeal: (_guildId: string, _userId: string, caseId: number) =>
+        caseId === 7 ? { ok: true, entry: { id: 7 } } : { ok: false, error: "Case not found." },
+    submitModerationAppeal: () => ({ id: "appeal" }),
     createTicketChannel: async (_guild: unknown, _owner: string, reason: string, _priority: string, _bypass: boolean, intake?: { details: string }) => {
         createEvents.push("create");
         createdReason = reason;
         createdIntake = intake;
-        return createError ? { error: createError } : { channelId: "ticket-channel" };
+        return createError ? { error: createError } : { channelId: "ticket-channel", ticketId: 42 };
     }
 });
 vm.runInContext(ts.transpileModule(selected.map(node => node.getText(source)).join("\n"), {
@@ -344,6 +358,23 @@ async function run(): Promise<void> {
     assert.match(JSON.stringify(replies[replies.length - 1].embeds), /Staff • Ticket #41/);
     await functions.handleTicketButtonInteraction(toolsButton(true, "untracked"));
     assert.equal(replies[replies.length - 1].content, "This ticket is no longer tracked.");
+    const watchButton = (channelId: string, guildValue = guild) => ({
+        customId: TICKET_IDS.watch,
+        guild: guildValue,
+        guildId: guildValue?.id,
+        channelId,
+        user: { id: "watcher" },
+        isButton: () => true,
+        reply: async (reply: Reply) => { replies.push(reply); }
+    });
+    await functions.handleTicketButtonInteraction(watchButton("channel", { id: "other-guild" }));
+    assert.match(replies[replies.length - 1].content!, /own private channel/i);
+    assert.equal(ticket.watchers?.includes("watcher"), false);
+    await functions.handleTicketButtonInteraction(watchButton("untracked"));
+    assert.match(replies[replies.length - 1].content!, /no longer tracked/i);
+    await functions.handleTicketButtonInteraction(watchButton("channel"));
+    assert.match(replies[replies.length - 1].content!, /watching ticket #41/i);
+    assert.equal(ticket.watchers?.includes("watcher"), true);
 
     const actionButton = (customId: string, staff = true) => ({
         customId, guild, channel: { id: "channel" }, channelId: "channel", member: { staff }, user: { id: "handler" },
@@ -406,11 +437,14 @@ async function run(): Promise<void> {
     await submit("bug", "", undefined, "First | Second");
     assert.equal(createdIntake?.details, "First | Second", "submitted details reach creation without lossy parsing");
     for (const topic of ["report", "appeal", "billing"]) {
-        await submit(topic);
+        await submit(topic, "", undefined, topic === "appeal" ? "Appeal Case #7 with recovery evidence" : "Need help finding raid loot");
         assert.deepEqual(createEvents, ["reply"], `${topic} still requires evidence`);
-        await submit(topic, "https://discord.com/channels/g/c/m");
+        await submit(topic, "https://discord.com/channels/g/c/m", undefined,
+            topic === "appeal" ? "Appeal Case #7 with recovery evidence" : "Need help finding raid loot");
         assert.deepEqual(createEvents, ["defer", "create", "edit"]);
     }
+    await submit("appeal", "https://discord.com/channels/g/c/m", undefined, "No case reference");
+    assert.deepEqual(createEvents, ["reply"], "appeal tickets require a linked moderation case");
     await submit("", "", undefined, "  ");
     assert.deepEqual(createEvents, ["reply"], "blank details are rejected with feedback");
     createError = "You already have an open support ticket: <#existing>";

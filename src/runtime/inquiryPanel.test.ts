@@ -127,6 +127,11 @@ function verifySearchAndComponents(): void {
         assert.ok(back && "custom_id" in back);
         assert.equal(back.custom_id, `${INQUIRY_IDS.back}home`, "Home and Back need distinct IDs even when they share a destination");
     }
+    const goalRoutes = Object.values(HUB_SECTIONS).flatMap(section => [...section.items])
+        .filter(item => item.startsWith("command:"));
+    const commandIndex = buildInquiryIndex();
+    assert.deepEqual(goalRoutes.filter(route => !commandIndex.some(entry => entry.id === route)), [],
+        "Command Hub goal routes must resolve to live command references");
     const settings = withHubNavigation(buildHubSettings(normalizeHubPreferences(null)), "settings");
     assertValidComponents(settings.components!, "settings");
     assert.equal(settings.components?.length, 3);
@@ -250,7 +255,7 @@ async function verifyPrivateInteractions(): Promise<void> {
     }
     for (const component of inquiryControls().flatMap(row => row.components)) {
         if (!("custom_id" in component) || !("label" in component)) continue;
-        if (component.custom_id === "modhub:open") continue;
+        if (component.custom_id === "modhub:open" || component.custom_id === "bannedwords:open") continue;
         const request = interaction("button", component.custom_id, "", "launcher-member");
         assert.equal(await context.handleInquiryInteraction(request.fake), true);
         assert.equal(request.events[0].type, component.custom_id === INQUIRY_IDS.search ? "modal" : "defer");

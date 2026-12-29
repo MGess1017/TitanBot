@@ -1,5 +1,5 @@
 import { EmbedBuilder } from "discord.js";
-import { queueJsonWrite, readJsonSnapshot } from "../runtime/jsonPersistence";
+import { flushJsonWrite, queueJsonWrite, readJsonSnapshot } from "../runtime/jsonPersistence";
 
 export const CLAN_XP_REQUIREMENT = 1_000_000;
 export const CLAN_TAG_PATTERN = /^[A-Z0-9]{2,5}$/;
@@ -130,6 +130,7 @@ export function validateClanCustomization(input: ClanCustomization): ClanCustomi
 
 export class ClanStore {
     private snapshot: ClanSnapshot;
+    private revision = 0;
 
     constructor(private readonly filePath: string) {
         this.snapshot = readJsonSnapshot(filePath, parseSnapshot, { schemaVersion: 1, clans: {} });
@@ -137,6 +138,20 @@ export class ClanStore {
 
     private save(): void {
         queueJsonWrite(this.filePath, this.snapshot);
+        this.revision++;
+    }
+
+    async flushStable(): Promise<number> {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const revision = this.revision;
+            await flushJsonWrite(this.filePath);
+            if (revision === this.revision) return revision;
+        }
+        throw new Error("Clan data is changing. Please retry shortly.");
+    }
+
+    isRevision(revision: number): boolean {
+        return revision === this.revision;
     }
 
     private requireClan(clanId: string): Clan {

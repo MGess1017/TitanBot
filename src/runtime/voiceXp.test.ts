@@ -71,6 +71,8 @@ type TestVoiceState = {
 };
 const sessions = new Map<string, TestSession>();
 const awards: Array<{ xp: number; minutes: number }> = [];
+const eggAttempts: Array<{ userId: string; source: string; attempts: number }> = [];
+let voiceXpEnabled = true;
 let currentTime = 0;
 const unlockNotifications: string[] = [];
 let savedSessions: SavedVoiceSession[] = [];
@@ -98,7 +100,10 @@ const context = vm.createContext({
     readVoiceSessions: () => structuredClone(savedSessions),
     saveVoiceSessions: (_file: string, value: SavedVoiceSession[]) => { savedSessions = structuredClone(value); },
     restoreVoiceSession,
-    isFeatureEnabled: () => true,
+    isFeatureEnabled: (feature: string) => feature !== "voiceXp" || voiceXpEnabled,
+    onPetEggDiscovery: (_guildId: string, userId: string, source: string, attempts: number) => {
+        eggAttempts.push({ userId, source, attempts });
+    },
     appendAuditEvent: () => undefined,
     runAsyncWithBoundary: (_name: string, task: () => Promise<void>) => { void task(); },
     notifyVoiceDoubleXpUnlock: async (session: TestSession) => { unlockNotifications.push(session.userId); },
@@ -146,6 +151,7 @@ moveVoice("vc-1", "vc-2", threshold + minute);
 assert.equal(session.connectedAt, 0, "normal VC moves must preserve the bonus timer");
 runtime.processVoiceXpSessions(threshold + minute);
 assert.equal(awards[awards.length - 1]?.xp, 12_200);
+assert.deepEqual(eggAttempts[0], { userId: "user", source: "voice", attempts: 121 }, "delayed ticks must roll for every completed minute");
 assert.deepEqual(unlockNotifications, ["user"], "crossing two continuous hours must notify the user");
 runtime.processVoiceXpSessions(threshold + minute + 15_000);
 assert.equal(unlockNotifications.length, 1, "regular ticks must not repeat the unlock DM");
@@ -203,9 +209,55 @@ session = sessions.get("guild:user")!;
 assert.equal(session.connected, false, "an observed disconnect must remain disconnected after startup");
 moveVoice(null, "vc-5", restartAt + 2 * minute);
 assert.equal(runtime.getCurrentVoiceXpMultiplier(guild, member.id, restartAt + 2 * minute), 1);
+voiceXpEnabled = false;
+const beforeDisabledXp = awards.length;
+const beforeDisabledEggs = eggAttempts.length;
+runtime.processVoiceXpSessions(restartAt + 5 * minute);
+assert.equal(awards.length, beforeDisabledXp, "disabled voice XP must not award XP");
+assert.deepEqual(eggAttempts.slice(beforeDisabledEggs), [{ userId: "user", source: "voice", attempts: 3 }], "voice minutes must still roll for eggs when XP is disabled");
+runtime.processVoiceXpSessions(restartAt + 5 * minute);
+assert.equal(eggAttempts.length, beforeDisabledEggs + 1, "duplicate ticks must not repeat egg rolls");
+voiceXpEnabled = true;
 console.log("voice XP bonus and connection lifecycle tests passed");
 
 async function verifyXpStatus(): Promise<void> {
+    const messageEvent = source.statements.find(node => node.getText(source).startsWith('client.on("messageCreate"'));
+    assert.ok(messageEvent);
+    const messageRolls: string[] = [];
+    let messageXpEnabled = false;
+    let messageHandler: (message: object) => Promise<void> = async () => { throw new Error("Missing message handler"); };
+    const messageContext = vm.createContext({
+        shuttingDown: false,
+        client: { on: (_name: string, handler: typeof messageHandler) => { messageHandler = handler; } },
+        runAsyncWithBoundary: (_name: string, task: () => Promise<void>) => task(),
+        filterBannedMessage: async () => false,
+        trackTicketReply: async () => undefined,
+        ensureGuildModeration: () => ({}),
+        isFeatureEnabled: (feature: string) => feature === "messageXp" && messageXpEnabled,
+        getMessageXpGain: () => 100,
+        onPetEggDiscovery: (_guild: string, userId: string, source: string, attempts: number) => {
+            messageRolls.push(`${userId}:${source}:${attempts}`);
+        },
+        awardEngagementXp: () => ({ totalXp: 100 }),
+        appendAuditEvent: () => undefined,
+        PREFIX: "$"
+    });
+    vm.runInContext(ts.transpileModule(messageEvent.getText(source), {
+        compilerOptions: { target: ts.ScriptTarget.ES2020 }
+    }).outputText, messageContext);
+    const message = {
+        author: { id: "user", bot: false }, guild: { id: "guild" }, guildId: "guild",
+        channelId: "channel", content: "hello", mentions: { users: { size: 0 } },
+        attachments: { size: 0 }, reference: null
+    };
+    await messageHandler(message);
+    messageXpEnabled = true;
+    await messageHandler(message);
+    await messageHandler({ ...message, content: "" });
+    await messageHandler({ ...message, guild: null, guildId: null });
+    await messageHandler({ ...message, author: { id: "bot", bot: true } });
+    assert.deepEqual(messageRolls, ["user:message:1", "user:message:1", "user:message:1"], "each server message rolls once regardless of XP, but bots and DMs do not");
+
     let xpHandler: ts.ArrowFunction | undefined;
     function findXpHandler(node: ts.Node): void {
         if (ts.isPropertyAssignment(node) && node.name.getText(source) === "xp" && ts.isArrowFunction(node.initializer)) {

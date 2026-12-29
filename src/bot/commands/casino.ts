@@ -4,6 +4,7 @@ import { buildCasinoLobbyPayload } from "../casino/ui";
 import { playBlackjack, playDice, playRoulette } from "../casino/tableGames";
 import { playSlots } from "../casino/slots";
 import { playBaccarat, playCoinflip, playCrash, playHiLo, playKeno } from "../casino/quickGames";
+import { startInteractiveBlackjack } from "../casino/blackjack";
 import { type CommandHandlerMap } from "./registry";
 
 /** Casino game commands. */
@@ -25,7 +26,7 @@ export const casinoCommands: CommandHandlerMap = {
     blackjack: async interaction => {
         const bet = interaction.options.getInteger("bet", true);
         const style = interaction.options.getString("style") || "safe";
-        return playBlackjack(interaction.user.id, bet, style);
+        return style === "interactive" ? startInteractiveBlackjack(interaction.user.id, bet) : playBlackjack(interaction.user.id, bet, style);
     },
     crash: async interaction => {
         const bet = interaction.options.getInteger("bet", true);

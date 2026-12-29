@@ -18,6 +18,7 @@ import { runAsyncWithBoundary } from "../core/metrics";
 import { getPmcTierVisual, getPrestigeBadge } from "../pmc/visuals";
 import { appendAuditEvent } from "../core/audit";
 import { readJsonWithBackup, writeJsonAtomic } from "../core/storage";
+import { getB3arBrandMark } from "../ui/brand";
 
 type XpTierConfig = { xp: number; roleId: string; name: string };
 
@@ -688,7 +689,7 @@ export function buildXpIntelligenceEmbed(interaction: { user: { id: string } }):
                 inline: true
             },
             {
-                name: "🪖 Raid Progression",
+                name: `${getB3arBrandMark()} Raid Progression`,
                 value: [
                     `PMC Level: **${pmcLevel.toLocaleString()}**`,
                     `Raid XP: **${user.pmcXP.toLocaleString()}**`,

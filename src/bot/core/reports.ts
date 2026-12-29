@@ -4,7 +4,7 @@ import { points } from "../../utils";
 import { ITEM_DEFS } from "../../game/catalog";
 import { getBossPortraitFiles, getBossPortraitUrl } from "../../game/bossPortraits";
 import {
-    ACTIVITY_CHANNEL_ID, ARMY_ICON_URL, BACKUP_STALE_WARNING_MS, BALANCE_TELEMETRY_FILE, DISCORD_GUILD_ID,
+    ACTIVITY_CHANNEL_ID, BACKUP_STALE_WARNING_MS, BALANCE_TELEMETRY_FILE, DISCORD_GUILD_ID,
     EVENT_LOG_FILE, HEALTH_REPORT_CHANNEL_ID, METRICS_DATA_FILE, MOD_DATA_FILE, POINTS_BACKUP_FILE,
     POINTS_DATA_FILE, TICKET_DATA_FILE, TRADE_DATA_FILE, XP_ROLE_METRICS_FILE
 } from "./config";
@@ -14,6 +14,7 @@ import { formatDuration, postOpsAlert, statLabel, statSummary } from "./ops";
 import { type BalanceSlice, balanceTelemetry, saveBalanceTelemetry } from "./telemetry";
 import { appendAuditEvent } from "./audit";
 import { ensureGuildModeration } from "../moderation/store";
+import { getBrandLogoAttachmentUrl } from "../ui/brand";
 import { purgeResolvedTicketsByRetention } from "../tickets/store";
 import {
     readXpRoleDeadLetters, XP_ROLE_SYNC_METRICS, XP_ROLE_SYNC_QUEUE, XP_ROLE_SYNC_RUNNING_GUILDS
@@ -271,7 +272,7 @@ export function buildRaidUnlockBroadcastEmbed(input: {
         .setColor(0xf59e0b)
         .setTitle("🌟 Premium Unlock Broadcast")
         .setDescription(`${user.username} completed a standout raid operation on **${result.mapLabel || "Unknown AO"}**.`)
-        .setThumbnail(getBossPortraitUrl(result.bossName) || ARMY_ICON_URL)
+        .setThumbnail(getBossPortraitUrl(result.bossName) || getBrandLogoAttachmentUrl())
         .addFields(
             {
                 name: "Operator",

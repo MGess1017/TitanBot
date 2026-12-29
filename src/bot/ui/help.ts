@@ -5,6 +5,7 @@ import { MIN_RAID_BET } from "../core/config";
 import { getMessageXpGain } from "../core/settings";
 import { formatXpTierDisplayName, getPersistedXpRoleMap, XP_ROLE_TIERS } from "../xp/roles";
 import { HELP_IDS } from "./ids";
+import { getB3arBrandMark } from "./brand";
 
 export async function resolveXpRoleLines(guild?: Guild | null): Promise<string[]> {
     if (!guild) {
@@ -70,13 +71,15 @@ export function buildThemedRoleSections(lines: string[]): Array<{ name: string; 
 }
 
 export function helpDropdown(selected: keyof typeof HELP_IDS = "general") {
+    const brandEmoji = getB3arBrandMark();
     return [
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
             new StringSelectMenuBuilder()
                 .setCustomId(HELP_IDS.menu)
                 .setPlaceholder("Select a tactical drop box")
                 .addOptions(
-                    { label: "Mission Brief", value: HELP_IDS.general, description: "Main command overview", emoji: "🪖", default: selected === "general" },
+                    { label: "Mission Brief", value: HELP_IDS.general, description: "Main command overview",
+                        ...(brandEmoji ? { emoji: brandEmoji } : {}), default: selected === "general" },
                     { label: "XP Ops", value: HELP_IDS.xp, description: "XP, levels, and progression", emoji: "🎖️", default: selected === "xp" },
                     { label: "Raid Ops", value: HELP_IDS.raids, description: "Raids and risk settings", emoji: "⚔️", default: selected === "raids" },
                     { label: "Supply Crates", value: HELP_IDS.shop, description: "Shop, items, and inventory", emoji: "📦", default: selected === "shop" },
@@ -105,7 +108,7 @@ export function buildGettingStartedEmbed(): EmbedBuilder {
 function helpPageGeneral() {
     return new EmbedBuilder()
         .setColor(0x00ffea)
-        .setTitle("🪖 Titan Tactical Help")
+        .setTitle(`${getB3arBrandMark()} Titan Tactical Help`)
         .setDescription("Use the tactical drop box below to jump into command categories, quick workflows, and support tools.")
         .addFields(
             {
@@ -137,7 +140,7 @@ async function helpPageXP(guild?: Guild | null) {
                 value: "• `/xp` — compact level and progress bar\n\n• `/profile` — unified profile with progression, collections, and the FNT cosmetic shop\n\n• `/xproles` — view 5 themed role sections\n\n• `/xprolesync` — admin force-sync rank roles now\n\n• `/leaderboard` — server-wide engagement XP ranking\n\n• `/daily` — claim streak bonus"
             },
             {
-                name: "🪖 Progression Rules",
+                name: `${getB3arBrandMark()} Progression Rules`,
                 value: `• Each eligible non-bot message grants ${getMessageXpGain().toLocaleString()} engagement XP.\n\n• XP role progression ends at 500,000,000 XP.\n\n• Voice time and achievements are tracked in /profile.\n\n• Raid XP is tracked separately in your PMC profile.`
             }
         );
@@ -167,7 +170,7 @@ function helpPageRaids() {
                 value: "• **FN Plagued Cemetery**\n  Beginner map, higher extraction odds, low-mid loot.\n\n• **FN Slaughterhouse**\n  Mid map, harder extracts, better loot spread, 10% boss spawn.\n\n• **FN BoogersWoodZ**\n  Hard map, premium loot tables, harder boss pressure.\n\n• **FN MegaYachtolopolis**\n  Elite map with luxury-tech loot, claustrophobic kill lanes, and vicious apex pressure.\n\n• **FN Warlords Warcamp**\n  Brutal trench map with war salvage jackpots and relentless open-field punishment.\n\n• **FN SUNKEN VILLAGE**\n  Cataclysmic flooded map loaded with varied crate drops and drowned-boss ambushes."
             },
             {
-                name: "🪖 Mission Commands",
+                name: `${getB3arBrandMark()} Mission Commands`,
                 value: `• \`/raid bet:<amount> tension:<low|medium|high> map:<map_name> weapon:<optional> armor:<optional>\`\n\n• \`/raidhistory\` — recent results (map + boss outcomes)\n\n• \`/bosses\` — full boss roster, stats, and rotation weights\n\n• \`/conditions\` — every raid condition, deltas, and armor counters\n\n• \`/gearintel\` — raid gear stat and trait directory\n\n• \`/pmc\` — milestone PMC progression (up to Level ${PMC_LEVEL_CAP})\n\n• \`/loadout\` — best auto-applied weapon/armor bonuses\n\n• \`/raidintel map:<map_name> weapon:<optional> armor:<optional>\``
             },
             { name: "🛡️ Trigger Buffs and Debuffs", value: "• Conditions: `storm`, `fog`, `night`, `heatwave`, `urban`, `radiation`, `drizzle`, `crosswind`, `low_power`, `ashfall`\n\n• Best owned weapon/armor auto-apply with condition-specific modifiers and loss mitigation.\n\n• Some armor pieces now fully negate their matching raid condition." },
@@ -192,7 +195,7 @@ function helpPageShop() {
 function helpPageGames() {
     return new EmbedBuilder()
         .setColor(0x00ffea)
-        .setTitle("🪖 War Games Command")
+        .setTitle(getB3arBrandMark() + " War Games Command")
         .setDescription("High-risk tactical casino simulations powered by FN Token$ from raids and live operations rewards.")
         .addFields(
             { name: "Battle Deck", value: "• `/casino dice` — precision or parity strike\n\n• `/casino roulette` — sector and color control\n\n• `/casino blackjack` — safe or aggressive command style\n\n• `/casino crash` — multiplier extraction window\n\n• `/casino slots` — Magic Slots: enchanted reels, jackpot arcs, and bonus magic rounds\n\n• `/casino coinflip` — rapid binary call\n\n• `/casino baccarat` — player / banker / tie wagers\n\n• `/casino hilo` — threat escalation call\n\n• `/casino keno` — tactical number board" },
@@ -223,15 +226,15 @@ function helpPageModeration() {
         .addFields(
             {
                 name: "Community Safety Flow",
-                value: "• Staff can issue warnings and escalations for abuse/spam.\n\n• Repeated violations may trigger timeout, removal, or bans.\n\n• Enforcement actions are logged for audit and accountability."
+                value: "• Staff can issue warnings and escalations for abuse/spam.\n\n• Every tracked enforcement action receives a durable case receipt with actor, reason, status and evidence.\n\n• Members with 1,000 Access Points may use `/ban`, but quotas, hierarchy checks and mandatory reasons still apply."
             },
             {
                 name: "Support Workflow",
-                value: "• Tickets are handled through claim, assignment, workflow updates, archive, reopen, and permanent resolution stages.\n\n• SLA monitoring and audit logs are active for support operations quality.\n\n• Staff use `/staff` for case history, resolution checklists, the knowledge base, settings, and health checks."
+                value: "• Appeal tickets must include the moderation receipt as `Case #123` plus evidence.\n\n• Staff resolve appeals explicitly with **Approve Appeal** or **Deny Appeal**; the linked case records the decision.\n\n• Tickets retain claim, assignment, workflow, archive, transcript and permanent resolution history."
             },
             {
                 name: "Automatic Protection",
-                value: "• Repeated spam and mention abuse alert staff instantly. New members are always welcome — joins are never flagged.\n\n• Any timeout applied from an alert can be undone from the same alert."
+                value: "• Repeated spam and mention abuse alert staff instantly.\n\n• A recent return after a tracked ban, tempban or kick creates a staff rejoin-review case; it never auto-bans the returning member.\n\n• Native Discord bans/kicks are imported from audit logs when possible."
             },
             {
                 name: "Admin Command Visibility",

@@ -1,5 +1,9 @@
 import { MessageFlags } from "discord.js";
 import { RequestMethod } from "@discordjs/rest";
+import {
+    getBrandLogoAttachmentUrl, getDigitalBannerUrl, getDigitalCommandTheme,
+    referencedBrandFiles
+} from "./brand";
 
 type JsonObject = Record<string, unknown>;
 type JsonComponent = { type: number } & JsonObject;
@@ -14,7 +18,9 @@ type MessageLike = {
 
 const COMPONENTS_V2_FLAG = MessageFlags.IsComponentsV2;
 const CONTAINER_TYPE = 17;
+const SECTION_TYPE = 9;
 const TEXT_DISPLAY_TYPE = 10;
+const THUMBNAIL_TYPE = 11;
 const MEDIA_GALLERY_TYPE = 12;
 const FILE_TYPE = 13;
 const MAX_TEXT_LENGTH = 4_000;
@@ -99,17 +105,24 @@ function embedLines(value: unknown): string[] {
     return lines;
 }
 
-function embedMedia(value: unknown): Array<{ media: { url: string }; description?: string }> {
+function embedImageMedia(value: unknown): Array<{ media: { url: string }; description?: string }> {
     const embed = toJson(value);
     if (!isRecord(embed)) return [];
     const media: Array<{ media: { url: string }; description?: string }> = [];
-    for (const key of ["thumbnail", "image"] as const) {
-        const item = embed[key];
-        if (isRecord(item) && typeof item.url === "string" && item.url) {
-            media.push({ media: { url: item.url } });
-        }
+    const item = embed.image;
+    if (isRecord(item) && typeof item.url === "string" && item.url) {
+        media.push({ media: { url: item.url } });
     }
     return media.slice(0, 10);
+}
+
+function embedThumbnail(value: unknown): { media: { url: string }; description?: string } | null {
+    const embed = toJson(value);
+    if (!isRecord(embed) || !isRecord(embed.thumbnail)) return null;
+    const url = embed.thumbnail.url;
+    return typeof url === "string" && url
+        ? { media: { url }, description: "B3AR brand mark" }
+        : null;
 }
 
 function embedAccent(value: unknown): number | undefined {
@@ -117,12 +130,48 @@ function embedAccent(value: unknown): number | undefined {
     return isRecord(embed) && typeof embed.color === "number" ? embed.color : undefined;
 }
 
-function containerFor(text: string, accentColor?: number, media: Array<{ media: { url: string } }> = []): JsonComponent[] {
+function brandedEmbed(value: unknown): JsonObject | unknown {
+    const embed = toJson(value);
+    if (!isRecord(embed)) return value;
+    const scope = [
+        typeof embed.title === "string" ? embed.title : "",
+        isRecord(embed.author) && typeof embed.author.name === "string" ? embed.author.name : ""
+    ].join(" ");
+    const theme = getDigitalCommandTheme(scope);
+    const isBrandPreview = isRecord(embed.image)
+        && typeof embed.image.url === "string"
+        && embed.image.url.startsWith("attachment://fnt-brand-")
+        && typeof embed.color === "number";
+    return {
+        ...embed,
+        color: isBrandPreview ? embed.color : theme.color,
+        thumbnail: isRecord(embed.thumbnail) && typeof embed.thumbnail.url === "string"
+            ? embed.thumbnail
+            : { url: getBrandLogoAttachmentUrl() },
+        image: isRecord(embed.image) && typeof embed.image.url === "string"
+            ? embed.image
+            : { url: getDigitalBannerUrl(theme) }
+    };
+}
+
+function containerFor(
+    text: string,
+    accentColor?: number,
+    media: Array<{ media: { url: string } }> = [],
+    thumbnail: { media: { url: string }; description?: string } | null = null
+): JsonComponent[] {
     const containers: JsonComponent[] = [];
-    const textChunks = chunkText(text);
-    const textComponents: JsonComponent[] = textChunks.map(content => ({ type: TEXT_DISPLAY_TYPE, content }));
+    const textChunks = chunkText(text || "No message content.");
+    const textComponents: JsonComponent[] = [];
+    if (thumbnail) {
+        textComponents.push({
+            type: SECTION_TYPE,
+            components: [{ type: TEXT_DISPLAY_TYPE, content: textChunks.shift() || "No message content." }],
+            accessory: { type: THUMBNAIL_TYPE, ...thumbnail }
+        });
+    }
+    textComponents.push(...textChunks.map(content => ({ type: TEXT_DISPLAY_TYPE, content })));
     if (media.length) textComponents.push({ type: MEDIA_GALLERY_TYPE, items: media });
-    if (!textComponents.length) textComponents.push({ type: TEXT_DISPLAY_TYPE, content: "No message content." });
 
     for (let offset = 0; offset < textComponents.length; offset += MAX_CONTAINER_COMPONENTS) {
         const batch = textComponents.slice(offset, offset + MAX_CONTAINER_COMPONENTS);
@@ -145,8 +194,14 @@ export function componentsV2Payload(payload: unknown): JsonObject {
 
     if (content) generated.push(...containerFor(content));
     for (const embed of embeds) {
-        const text = embedLines(embed).join("\n\n");
-        const converted = containerFor(text, embedAccent(embed), embedMedia(embed));
+        const branded = brandedEmbed(embed);
+        const text = embedLines(branded).join("\n\n");
+        const converted = containerFor(
+            text,
+            embedAccent(branded),
+            embedImageMedia(branded),
+            embedThumbnail(branded)
+        );
         generated.push(...converted);
     }
 
@@ -166,17 +221,177 @@ function isMessageRoute(route: string): boolean {
         || route.endsWith("/callback");
 }
 
-function addUnreferencedFileComponents(payload: JsonObject, files: unknown): JsonObject {
+const OMIT = Symbol("omit-invalid-attachment-reference");
+
+function fileName(file: unknown): string | null {
+    if (!isRecord(file) || typeof file.name !== "string" || !file.name) return null;
+    return file.name;
+}
+
+function fileNames(files: unknown): string[] {
+    return Array.isArray(files)
+        ? files.map(fileName).filter((name): name is string => Boolean(name))
+        : [];
+}
+
+function attachmentName(url: string): string | null {
+    if (!url.startsWith("attachment://")) return null;
+    const name = url.slice("attachment://".length);
+    try {
+        return decodeURIComponent(name);
+    } catch {
+        return name;
+    }
+}
+
+function cachedAttachmentCandidate(staleName: string, availableNames: string[]): string | null {
+    if (availableNames.includes(staleName)) return staleName;
+    const slashless = staleName.replace(/^attachment:\/\//, "");
+    const extensionAt = slashless.lastIndexOf(".");
+    const extension = extensionAt >= 0 ? slashless.slice(extensionAt).toLowerCase() : "";
+    const stem = extensionAt >= 0 ? slashless.slice(0, extensionAt) : slashless;
+    const candidates = availableNames.filter(name => {
+        if (extension && !name.toLowerCase().endsWith(extension)) return false;
+        const candidateStem = name.slice(0, name.length - extension.length);
+        return candidateStem.startsWith(`${stem}-`) || candidateStem.startsWith(stem);
+    });
+    return candidates.length === 1 ? candidates[0] : null;
+}
+
+function validAttachmentName(staleName: string, availableNames: string[]): string | null {
+    return cachedAttachmentCandidate(staleName, availableNames);
+}
+
+function sanitizeAttachmentReferences(value: unknown, availableNames: string[]): unknown | typeof OMIT {
+    if (Array.isArray(value)) {
+        return value
+            .map(item => sanitizeAttachmentReferences(item, availableNames))
+            .filter((item): item is Exclude<unknown, typeof OMIT> => item !== OMIT);
+    }
+    if (!isRecord(value)) return value;
+
+    const sanitized: JsonObject = {};
+    for (const [key, child] of Object.entries(value)) {
+        const result = sanitizeAttachmentReferences(child, availableNames);
+        if (result !== OMIT) sanitized[key] = result;
+    }
+
+    if ("media" in value && !isRecord(sanitized.media)) return OMIT;
+    if ("file" in value && !isRecord(sanitized.file)) return OMIT;
+    if (typeof sanitized.url === "string") {
+        const stale = attachmentName(sanitized.url);
+        if (stale) {
+            const replacement = validAttachmentName(stale, availableNames);
+            if (!replacement) return OMIT;
+            sanitized.url = `attachment://${replacement}`;
+        }
+    }
+
+    if (typeof sanitized.type === "number" && sanitized.type === MEDIA_GALLERY_TYPE) {
+        const items = Array.isArray(sanitized.items) ? sanitized.items : [];
+        if (!items.length) return OMIT;
+    }
+    if (typeof sanitized.type === "number" && sanitized.type === THUMBNAIL_TYPE) {
+        if (!isRecord(sanitized.media)
+            || typeof sanitized.media.url !== "string"
+            || !sanitized.media.url) {
+            return OMIT;
+        }
+    }
+    if (typeof sanitized.type === "number" && sanitized.type === SECTION_TYPE) {
+        const sectionComponents = Array.isArray(sanitized.components) ? sanitized.components : [];
+        if (!isRecord(sanitized.accessory)) {
+            const text = sectionComponents
+                .filter(isRecord)
+                .map(component => typeof component.content === "string" ? component.content : "")
+                .filter(Boolean)
+                .join("\n\n") || "Brand image unavailable.";
+            return { type: TEXT_DISPLAY_TYPE, content: text };
+        }
+        if (!sectionComponents.length) return OMIT;
+    }
+    if (typeof sanitized.type === "number" && sanitized.type === FILE_TYPE && !isRecord(sanitized.file)) {
+        return OMIT;
+    }
+    return sanitized;
+}
+
+function sanitizePayloadAttachments(payload: JsonObject, files: unknown): JsonObject {
+    const sanitized = sanitizeAttachmentReferences(payload, fileNames(files));
+    return sanitized === OMIT ? { flags: COMPONENTS_V2_FLAG, components: containerFor("Attachment display unavailable.") } : sanitized as JsonObject;
+}
+
+function dedupeComponentIds(value: unknown, seen: Set<string>): unknown | typeof OMIT {
+    if (Array.isArray(value)) {
+        return value
+            .map(item => dedupeComponentIds(item, seen))
+            .filter((item): item is Exclude<unknown, typeof OMIT> => item !== OMIT);
+    }
+    if (!isRecord(value)) return value;
+    if (typeof value.custom_id === "string") {
+        if (seen.has(value.custom_id)) {
+            console.warn(`[components-v2] Removed duplicate component custom_id ${value.custom_id}.`);
+            return OMIT;
+        }
+        seen.add(value.custom_id);
+    }
+
+    const deduped: JsonObject = {};
+    for (const [key, child] of Object.entries(value)) {
+        const result = dedupeComponentIds(child, seen);
+        if (result !== OMIT) deduped[key] = result;
+    }
+    if (typeof deduped.type === "number" && deduped.type === 1
+        && Array.isArray(deduped.components) && !deduped.components.length) {
+        return OMIT;
+    }
+    return deduped;
+}
+
+function safeComponentPayload(payload: JsonObject): JsonObject {
+    const safe = dedupeComponentIds(payload, new Set<string>());
+    return safe === OMIT ? { flags: COMPONENTS_V2_FLAG, components: containerFor("No interactive controls available.") } : safe as JsonObject;
+}
+
+function withAttachmentMetadata(payload: JsonObject, files: unknown): JsonObject {
     if (!Array.isArray(files) || !files.length) return payload;
-    const components = Array.isArray(payload.components) ? [...payload.components] : [];
+    const attachments = Array.isArray(payload.attachments)
+        ? [...payload.attachments.filter(isRecord)]
+        : [];
+    const ids = new Set(attachments.map(item => String(item.id ?? "")));
+    for (let index = 0; index < files.length; index++) {
+        const id = String(index);
+        if (ids.has(id)) continue;
+        attachments.push({ id });
+        ids.add(id);
+    }
+    return { ...payload, attachments };
+}
+
+function addUnreferencedFileComponents(payload: JsonObject, files: unknown): JsonObject {
+    const sanitized = safeComponentPayload(sanitizePayloadAttachments(payload, files));
+    if (!Array.isArray(files) || !files.length) return sanitized;
+    const components = Array.isArray(sanitized.components) ? [...sanitized.components] : [];
     const rendered = JSON.stringify(components);
     for (const file of files) {
-        if (!isRecord(file) || typeof file.name !== "string" || !file.name) continue;
-        const url = `attachment://${file.name}`;
+        const name = fileName(file);
+        if (!name) continue;
+        const url = `attachment://${name}`;
         if (rendered.includes(url)) continue;
         components.push({ type: FILE_TYPE, file: { url } });
     }
-    return { ...payload, components };
+    return withAttachmentMetadata({ ...sanitized, components }, files);
+}
+
+function withReferencedBrandFiles(payload: JsonObject, files: unknown): unknown[] {
+    const merged = Array.isArray(files) ? [...files] : [];
+    const existingNames = new Set(fileNames(merged));
+    for (const file of referencedBrandFiles(payload)) {
+        if (existingNames.has(file.name)) continue;
+        existingNames.add(file.name);
+        merged.push(file);
+    }
+    return merged;
 }
 
 function convertRestOptions(route: `/${string}`, options: RestOptions): RestOptions {
@@ -187,10 +402,17 @@ function convertRestOptions(route: `/${string}`, options: RestOptions): RestOpti
         const responseType = body.type;
         if (responseType !== 4 && responseType !== 7) return options;
         const data = isRecord(body.data) ? componentsV2Payload(body.data) : componentsV2Payload({});
-        return { ...options, body: { ...body, data: addUnreferencedFileComponents(data, options.files) } };
+        const files = withReferencedBrandFiles(data, options.files);
+        return {
+            ...options,
+            files,
+            body: { ...body, data: addUnreferencedFileComponents(data, files) }
+        };
     }
 
-    return { ...options, body: addUnreferencedFileComponents(componentsV2Payload(body), options.files) };
+    const data = componentsV2Payload(body);
+    const files = withReferencedBrandFiles(data, options.files);
+    return { ...options, files, body: addUnreferencedFileComponents(data, files) };
 }
 
 function isLegacyFieldConflict(error: unknown): boolean {

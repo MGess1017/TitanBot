@@ -8,3 +8,5 @@ src/data/*.bak.*
 src/data/voice-sessions.json
 src/data/voice-sessions.json.bak
 src/data/*.corrupt.*
+src/data/pets.sqlite*
+src/data/pets.json.pre-sqlite-*.bak

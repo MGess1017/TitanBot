@@ -37,6 +37,7 @@ export function buildClanWorkspace(clan: Clan, userId: string) {
     const rows = [
         new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(`${CLAN_PREFIX}roster:${clan.id}:0`).setLabel("Roster & Ranks").setStyle(ButtonStyle.Primary),
+            new ButtonBuilder().setCustomId(`${CLAN_PREFIX}banking:${clan.id}`).setLabel("Treasury & Raids").setStyle(ButtonStyle.Secondary),
             new ButtonBuilder().setCustomId(`${CLAN_PREFIX}leave:${clan.id}`).setLabel("Leave Clan").setStyle(ButtonStyle.Danger)
         )
     ];

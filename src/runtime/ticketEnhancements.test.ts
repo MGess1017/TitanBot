@@ -11,6 +11,7 @@ import {
     shouldPurgeResolvedTicket
 } from "../services/ticketEnhancements";
 import { buildRaidResultPayload } from "../game/payloads";
+import { summarizeTicketAnalytics } from "../services/ticketAnalytics";
 
 function runTicketEnhancementTests(): void {
     assert.equal(classifyTicketCategory("billing refund missing"), "billing");
@@ -85,6 +86,17 @@ function runTicketEnhancementTests(): void {
     ], () => 0), "b", "random selection occurs only among the least-loaded handlers");
 
     assert.equal(shouldPurgeResolvedTicket({ status: "resolved", resolvedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 }, 7), true);
+    const analytics = summarizeTicketAnalytics([{
+        id: 101,
+        guildId: "g1",
+        reason: "store refund",
+        category: "account",
+        status: "resolved",
+        createdAt: 1_000,
+        firstResponseAt: 2_000,
+        resolvedAt: 3_000
+    }], "g1", 10_000);
+    assert.equal(analytics.categories[0]?.category, "account", "analytics uses persisted intake category");
 
     const raidPayload = JSON.parse(buildRaidResultPayload({
         result: {

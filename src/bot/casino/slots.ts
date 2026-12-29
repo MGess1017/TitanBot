@@ -1,5 +1,5 @@
 // Magic slots reels, paytable, and scoring.
-import { addTokens, getTokens, removeTokens, recordGameResult } from "../../utils";
+import { addTokens, getTokens, removeTokens, recordGameResult, withCasinoTransaction } from "../../utils";
 import { type CasinoOutcome, formatMagicSlotsResult, magicSlotSymbolEmoji, validateCasinoBet } from "./ui";
 
 export type MagicSlotSymbol = "WAND" | "POTION" | "DRAGON" | "SPELLBOOK" | "CRYSTAL" | "BONUS";
@@ -214,6 +214,10 @@ export function buildCrashMeter(target: number, crashPoint: number): string {
 }
 
 export function playSlots(userId: string, bet: number): string {
+    return withCasinoTransaction(userId, () => settleSlots(userId, bet));
+}
+
+function settleSlots(userId: string, bet: number): string {
     const totalBet = bet;
     const betError = validateCasinoBet(userId, totalBet);
     if (betError) return betError;

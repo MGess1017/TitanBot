@@ -20,6 +20,7 @@ import { rejectIfRateLimited } from "../../runtime/rateLimit";
 import { COMMAND_RATE_LIMIT_WINDOW_MS } from "../core/config";
 import { upsertManagedPanel } from "../ui/panels";
 import { privateReplyPayload } from "../ui/panels";
+import { beginClanBankDisband, endClanBankDisband } from "../economy/banking";
 
 type ManagementSession = { id: string; userId: string; clanId: string; selectedUserId: string | null; page: number; expiresAt: number };
 const sessions = new Map<string, ManagementSession>();
@@ -157,6 +158,17 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
                 : { content: "You do not belong to a clan. Choose **Create Clan** or browse the directory.", flags: MessageFlags.Ephemeral });
             return true;
         }
+        if (action === "banking" && interaction.isButton()) {
+            const clan = store.get(id);
+            if (!clan || clan.guildId !== interaction.guild.id || !clan.memberIds.includes(interaction.user.id)) {
+                throw new Error("You must be a member of this clan.");
+            }
+            await interaction.reply({
+                content: "Use `/banking` to view your treasury, deposit, withdraw, opt in, or raid. Only the leader and senior officers can withdraw or change the clan's raid participation.",
+                flags: MessageFlags.Ephemeral
+            });
+            return true;
+        }
         if (action === "browse" && interaction.isButton()) {
             await interaction.reply({ ...buildClanDirectory(store.list(interaction.guild.id), getClanLeaderboard(interaction.guild.id)), flags: MessageFlags.Ephemeral });
             return true;
@@ -192,7 +204,13 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
         if (action === "leave" && interaction.isButton()) {
             const clan = store.get(id);
             if (!clan || clan.guildId !== interaction.guild.id) throw new Error("That clan no longer exists.");
-            store.leave(id, interaction.user.id);
+            const removingClan = clan.leaderId === interaction.user.id && clan.memberIds.length === 1;
+            if (removingClan) beginClanBankDisband(clan);
+            try {
+                store.leave(id, interaction.user.id);
+            } finally {
+                if (removingClan) endClanBankDisband(clan.id);
+            }
             const remaining = store.get(id);
             if (remaining) await ensureClanInfrastructure(interaction.guild, remaining);
             else await removeClanInfrastructure(interaction.guild, clan);
@@ -346,7 +364,7 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
         }
         if (action === "disband" && interaction.isButton()) {
             const clan = store.get(id);
-            if (!clan || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can disband this clan.");
+            if (!clan || clan.guildId !== interaction.guild.id || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can disband this clan.");
             await interaction.reply({
                 content: `Disband **${clan.name} [${clan.tag}]**? Every member will lose the clan badge immediately.`,
                 components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -359,9 +377,14 @@ export async function handleClanInteraction(interaction: Interaction): Promise<b
         }
         if (action === "disband_confirm" && interaction.isButton()) {
             const clan = store.get(id);
-            if (!clan || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can disband this clan.");
-            await removeClanInfrastructure(interaction.guild, clan);
-            store.disband(id, interaction.user.id);
+            if (!clan || clan.guildId !== interaction.guild.id || clan.leaderId !== interaction.user.id) throw new Error("Only the clan leader can disband this clan.");
+            beginClanBankDisband(clan);
+            try {
+                await removeClanInfrastructure(interaction.guild, clan);
+                store.disband(id, interaction.user.id);
+            } finally {
+                endClanBankDisband(clan.id);
+            }
             appendAuditEvent("clan_disbanded", { clanId: id, actorId: interaction.user.id });
             await interaction.update({ content: `**${clan.name} [${clan.tag}]** was disbanded.`, components: [] });
             return true;

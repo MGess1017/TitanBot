@@ -238,7 +238,7 @@ export async function handleCommunityInteraction(interaction: Interaction): Prom
         syncProgressAchievements(interaction.user.id);
         const modal = buildAchievementTitleModal(interaction.user.id, user.achievementIds);
         if (!modal) {
-            await interaction.reply({ content: "Earn an XP or voice achievement before equipping a title.", flags: MessageFlags.Ephemeral }).catch(() => undefined);
+            await interaction.reply({ content: "Earn an XP, voice, message, or casino achievement before equipping a title.", flags: MessageFlags.Ephemeral }).catch(() => undefined);
             return true;
         }
         await interaction.showModal(modal).catch(async () => {

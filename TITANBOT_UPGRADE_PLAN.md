@@ -1,0 +1,91 @@
+# TitanBot Upgrade Plan
+
+## Guardrails
+
+- [x] AP is locked. Do not modify commands, permissions, balances, thresholds, transactions, storage, logs, embeds, or shared mutation paths affecting AP.
+- [x] Preserve PMC, Pet, FN Token$, ticket, report, and other player data.
+- [x] Preserve existing working commands and backward compatibility.
+- [x] Use focused changes, no broad rewrites, safe migrations only, no silent economy changes.
+- [x] No GitHub push was performed.
+- [x] No production deployment was performed.
+
+## Audit Inventory
+
+- [x] Commands/events/UI: 100 registered slash commands, 109 reachable command paths, 82 interaction IDs covered by contract checks.
+- [x] Persistence: queued atomic JSON snapshots/backups plus transactional SQLite pets and durable quota/ticket stores.
+- [x] Core systems: PMC/raids, pets/followers, casinos/economy, tickets/reports/appeals, moderation, XP/roles, giveaways, communities, shops, cosmetics, feeds, owner/staff tools.
+- [x] Runtime: PM2 single process, startup/shutdown hooks, async boundaries, metrics, data checks, full runtime suites.
+- [x] AP boundary: `modPoints`, `addPoints`, `/points`, `/addpoints`, owner `modPoints` corrections, badge thresholds, and AP-based `/ban` authorization are locked.
+
+## Priority Roadmap
+
+### Batch 1 — Safe Integrity Guards
+
+- [x] Fail startup before Discord registration when the slash catalog exceeds 100 commands.
+- [x] Add an AP immutability contract that protects AP paths without changing behavior.
+- [x] Reject unsafe/non-integer casino wager values before settlement.
+- [x] Require ticket channel/guild access before allowing a user to watch a private ticket.
+
+### Batch 2 — Tickets & Reports
+
+- [x] Make transcript retention rollback-safe and restrict cleanup to committed, in-directory transcript paths.
+- [x] Keep report/ticket evidence limits explicit and preserve persisted structured references.
+- [x] Verified staff-only reopen authorization and hardened archived state behavior at the shared SLA boundary.
+- [x] Align archived-ticket SLA behavior and analytics category source.
+
+### Batch 3 — Economy & Casino Reliability
+
+- [x] Make invalid token helper amounts and unsafe balance changes fail explicitly with no state change.
+- [x] Settle quick, table, slot, crash, and interactive blackjack games through rollback-safe transactions.
+- [x] Make shop purchase/sale inventory and token changes transactional; preserve all current prices.
+
+### Batch 4 — Pets & Followers
+
+- [x] Compensate token debit/credit when pet trade completion is interrupted.
+- [x] Verify duplicate/stale battle and trade state transitions are rejected.
+- [x] Verified distinct FN Pet Trophy Room, Boss Trophy Case, and Follower: Sir Gru labels.
+- [x] No PMC/Pet progression resets or schema migrations.
+
+### Batch 5 — PMC / Raid
+
+- [x] Reject invalid, unowned, and wrong-kind raid loadouts.
+- [x] Preserve duplicate-claim protection beyond 500 reward receipts and reject unsafe rewards atomically.
+- [x] Command Hub goal routes provide presentation-only next-action guidance.
+- [x] Preserve 50,000 progression, prestige, milestones, and raid balance.
+
+### Batch 6 — UI / Operations
+
+- [x] Verified Home / Back / Refresh navigation is consistently applied to Command Hub workspaces.
+- [x] Add direct raid, pet, shop, daily, and casino goal routes from Command Hub.
+- [x] Verified readiness health reporting, backup recovery, retry, and shutdown flush tests.
+- [x] Kept the current PM2/VPS startup shape unchanged.
+
+## Important Findings
+
+- Startup over-limit slash catalogs now fail closed before registration: `src/bot.ts`.
+- Shutdown flush timeout and PM2 timeout are currently bounded differently: `src/bot.ts`, `ecosystem.config.cjs`.
+- Casino wager validation now rejects non-safe/non-integer amounts at the boundary: `src/bot/casino/ui.ts`.
+- Ticket watcher actions now require the ticket's own guild/channel: `src/bot/interactions/tickets.ts`.
+- Pet token transfer and pet trade completion span separate state systems and need interruption tests: `src/bot/core/pets.ts`.
+- Transcript retention now commits ticket deletion before removing a verified transcript path: `src/bot/tickets/store.ts`, `src/services/ticketTranscript.ts`.
+- Archived tickets no longer continue accruing resolution SLA breaches, while analytics uses persisted intake categories: `src/services/ticketState.ts`, `src/services/ticketAnalytics.ts`.
+- Token helpers and casino/shop transactions reject invalid or unsafe amounts without silently losing player state.
+- Pet trade payment is compensated when SQLite completion fails; stale battle/trade completion remains rejected.
+- Raid loadouts enforce owned gear slots, and universal reward receipts preserve durable duplicate protection.
+
+## Verification Record
+
+- [x] Baseline build/contract/data/runtime suite previously passed.
+- [x] Build passed after Batch 1.
+- [x] Contract, AP, regression, casino, and onboarding tests passed after Batch 1.
+- [x] Full runtime regression passed after Batch 1.
+- [x] AP contract verification passed: label, 1,000 threshold, badge levels, and `/points` remain unchanged.
+- [x] Build, contract checks, AP contract, focused ticket tests, and full runtime regression passed after Batch 2.
+- [x] Focused economy, casino, pet, raid, inventory, Command Hub, persistence, and health tests passed after Batches 3-6.
+- [x] Combined build, AP/contract/regression verification, and the full runtime suite passed after all six batches.
+
+## Deferred / Conflict Log
+
+- No AP changes, integrations, rewards, refactors, or schema changes permitted.
+- No payout table, token value, pet/PMC progression, or economy price changes in these safe batches.
+- No automatic GitHub push or deployment.

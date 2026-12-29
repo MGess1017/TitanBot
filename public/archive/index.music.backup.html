@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Titan Bot Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #0f172a;
+            --panel: #111827;
+            --panel-light: #1f2937;
+            --text: #e2e8f0;
+            --accent: #38bdf8;
+            --success: #22c55e;
+            --danger: #f97316;
+            --border: rgba(148, 163, 184, 0.18);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Inter, system-ui, sans-serif;
+            background: radial-gradient(circle at top, rgba(56, 189, 248, 0.12), transparent 35%), var(--bg);
+            color: var(--text);
+        }
+        header {
+            padding: 28px 32px;
+            background: linear-gradient(180deg, rgba(15,23,42,1) 0%, rgba(15,23,42,0.9) 100%);
+            border-bottom: 1px solid var(--border);
+        }
+        header h1 { margin: 0 0 6px; font-size: 2rem; }
+        header p { margin: 0; opacity: 0.76; }
+        main { padding: 24px 32px; display: grid; gap: 24px; max-width: 1280px; margin: auto; }
+        .grid-3 { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 22px;
+            box-shadow: 0 18px 45px rgba(15, 23, 42, 0.18);
+        }
+        .panel h2 { margin-top: 0; font-size: 1.1rem; letter-spacing: 0.01em; }
+        .panel p, .panel li { line-height: 1.7; }
+        .badge { display: inline-flex; gap: 6px; align-items: center; background: rgba(56,189,248,0.14); color: var(--accent); padding: 6px 10px; border-radius: 999px; font-size: 0.9rem; }
+        .field-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+        .stat { background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+        .stat strong { display: block; font-size: 1.6rem; margin-bottom: 6px; }
+        .small-label { opacity: 0.72; font-size: 0.92rem; }
+        .table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+        .table th, .table td { padding: 12px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+        .table th { opacity: 0.82; font-weight: 600; }
+        .table tbody tr:hover { background: rgba(255,255,255,0.03); }
+        .button { display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 999px; padding: 12px 18px; cursor: pointer; transition: transform 0.16s ease, background 0.16s ease; }
+        .button:hover { transform: translateY(-1px); }
+        .button-primary { background: #38bdf8; color: #0f172a; }
+        .button-secondary { background: #1d4ed8; }
+        .input-group { display: grid; gap: 12px; margin-top: 16px; }
+        input, select { width: 100%; padding: 12px 14px; background: #111827; color: var(--text); border: 1px solid var(--border); border-radius: 14px; }
+        .codebox { background: #0f172a; border: 1px solid var(--border); border-radius: 14px; padding: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; white-space: pre-wrap; }
+        .card-row { display: grid; gap: 20px; grid-template-columns: 1.2fr 0.8fr; }
+        @media (max-width: 820px) { .card-row { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Titan Bot Dashboard</h1>
+        <p>Live bot overview for XP, raids, shop, inventory, and server status.</p>
+    </header>
+    <main>
+        <section class="grid-3">
+            <article class="panel">
+                <h2>Server Stats</h2>
+                <div class="field-grid">
+                    <div class="stat"><strong id="stat-users">—</strong><span class="small-label">Tracked users</span></div>
+                    <div class="stat"><strong id="stat-xp">—</strong><span class="small-label">Total chat XP</span></div>
+                    <div class="stat"><strong id="stat-tokens">—</strong><span class="small-label">Total FN Token$</span></div>
+                </div>
+            </article>
+            <article class="panel">
+                <h2>Most Active Channels</h2>
+                <p id="activity-channel">Loading…</p>
+                <div class="codebox" id="activity-messages">Fetching recent messages…</div>
+            </article>
+        </section>
+
+        <section class="card-row">
+            <article class="panel">
+                <h2>XP Leaderboard</h2>
+                <table class="table">
+                    <thead><tr><th>#</th><th>User</th><th>XP</th><th>Prestige</th></tr></thead>
+                    <tbody id="leaderboard-body"><tr><td colspan="4">Loading…</td></tr></tbody>
+                </table>
+            </article>
+            <article class="panel">
+                <h2>Shop & Items</h2>
+                <div class="codebox" id="shop-items">Loading shop data…</div>
+            </article>
+        </section>
+
+        <section class="panel">
+            <h2>Dashboard Charts</h2>
+            <div style="display:grid; gap:20px;">
+                <canvas id="xpChart" height="180"></canvas>
+                <canvas id="tokenChart" height="180"></canvas>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>User Lookup</h2>
+            <div class="input-group">
+                <input id="userIdInput" placeholder="Enter user ID" />
+                <button class="button button-primary" id="userLookupBtn">Load user</button>
+            </div>
+            <div class="codebox" id="user-details">Search by user ID to inspect XP, inventory, and raids.</div>
+        </section>
+
+        <section class="panel">
+            <h2>Admin Tools</h2>
+            <div class="input-group">
+                <input id="adminSecretInput" type="password" placeholder="Admin secret token" />
+                <input id="adminUserIdInput" placeholder="Target user ID" />
+                <div style="display:grid; gap:12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
+                    <input id="adminTokenAmountInput" type="number" min="0" placeholder="Token amount" />
+                    <input id="adminXPAmountInput" type="number" min="0" placeholder="XP amount" />
+                    <input id="adminItemIdInput" placeholder="Item ID" />
+                    <input id="adminItemQtyInput" type="number" min="0" placeholder="Item qty" />
+                </div>
+                <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                    <button class="button button-secondary" id="refreshDashboardBtn">Refresh dashboard</button>
+                    <button class="button button-secondary" id="backupDashboardBtn">Force backup</button>
+                    <button class="button button-secondary" id="adminGrantTokensBtn">Grant tokens</button>
+                    <button class="button button-secondary" id="adminSetXPBtn">Set XP</button>
+                    <button class="button button-secondary" id="adminResetStreakBtn">Reset streak</button>
+                    <button class="button button-secondary" id="adminClearRaidBtn">Clear raids</button>
+                    <button class="button button-secondary" id="adminSetInventoryBtn">Set inventory</button>
+                </div>
+            </div>
+            <div class="codebox" id="admin-message">Enter the admin secret token and target user to use these actions.</div>
+        </section>
+
+        <section class="panel">
+            <h2>Quick Commands</h2>
+            <p>Use the bot in Discord with these commands:</p>
+            <ul>
+                <li><strong>/help</strong> / <strong>$help</strong></li>
+                <li><strong>/xp</strong>, <strong>/xpstats</strong>, <strong>/leaderboard</strong></li>
+                <li><strong>/daily</strong>, <strong>/balance</strong></li>
+                <li><strong>/raid</strong>, <strong>/raidhistory</strong></li>
+                <li><strong>/shop</strong>, <strong>/inventory</strong>, <strong>/buy</strong>, <strong>/sell</strong>, <strong>/opencrate</strong></li>
+                <li><strong>/dice</strong>, <strong>/roulette</strong>, <strong>/blackjack</strong>, <strong>/crash</strong></li>
+            </ul>
+        </section>
+    </main>
+
+    <script>
+        const leaderboardBody = document.getElementById("leaderboard-body");
+        const statUsers = document.getElementById("stat-users");
+        const statXP = document.getElementById("stat-xp");
+        const statTokens = document.getElementById("stat-tokens");
+        const activityChannel = document.getElementById("activity-channel");
+        const activityMessages = document.getElementById("activity-messages");
+        const shopItems = document.getElementById("shop-items");
+        const userDetails = document.getElementById("user-details");
+        const userIdInput = document.getElementById("userIdInput");
+        const userLookupBtn = document.getElementById("userLookupBtn");
+        const refreshDashboardBtn = document.getElementById("refreshDashboardBtn");
+        const backupDashboardBtn = document.getElementById("backupDashboardBtn");
+        const adminSecretInput = document.getElementById("adminSecretInput");
+        const adminUserIdInput = document.getElementById("adminUserIdInput");
+        const adminTokenAmountInput = document.getElementById("adminTokenAmountInput");
+        const adminXPAmountInput = document.getElementById("adminXPAmountInput");
+        const adminItemIdInput = document.getElementById("adminItemIdInput");
+        const adminItemQtyInput = document.getElementById("adminItemQtyInput");
+        const adminGrantTokensBtn = document.getElementById("adminGrantTokensBtn");
+        const adminSetXPBtn = document.getElementById("adminSetXPBtn");
+        const adminResetStreakBtn = document.getElementById("adminResetStreakBtn");
+        const adminClearRaidBtn = document.getElementById("adminClearRaidBtn");
+        const adminSetInventoryBtn = document.getElementById("adminSetInventoryBtn");
+        const adminMessage = document.getElementById("admin-message");
+
+        let xpChart;
+        let tokenChart;
+        let itemDefs = {};
+
+        async function fetchJSON(url) {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error("Fetch failed");
+            return await res.json();
+        }
+
+        function setItemDefs(items) {
+            itemDefs = items.reduce((map, item) => {
+                map[item.id] = item;
+                return map;
+            }, {});
+        }
+
+        function renderLeaderBoard(data) {
+            leaderboardBody.innerHTML = data.length
+                ? data.map((row, i) => `<tr><td>${i + 1}</td><td>${row.id}</td><td>${row.xp}</td><td>${row.prestige}</td></tr>`).join("")
+                : "<tr><td colspan='4'>No leaderboard data.</td></tr>";
+        }
+
+        function renderShop(items) {
+            setItemDefs(items);
+            shopItems.innerHTML = items.map(item =>
+                `• <strong>${item.name}</strong> (${item.id}) — ${item.price} ${item.rarity}<br><span style="opacity:.8">${item.desc}</span>`
+            ).join("<br><br>");
+        }
+
+        function renderActivity(data) {
+            activityChannel.textContent = `${data.guild} / ${data.channel}`;
+            activityMessages.innerHTML = data.messages
+                .map(m => `• <strong>${m.author}</strong>: ${m.content}`)
+                .join("<br>");
+        }
+
+        function renderCharts(users) {
+            const labels = users.map((u, i) => `#${i + 1}`);
+            const xpData = users.map(u => u.xp);
+            const tokenData = users.map(u => u.fnTokens || 0);
+
+            if (xpChart) xpChart.destroy();
+            if (tokenChart) tokenChart.destroy();
+
+            xpChart = new Chart(document.getElementById("xpChart"), {
+                type: "bar",
+                data: { labels, datasets: [{ label: "XP", data: xpData, backgroundColor: "#38bdf8" }] },
+                options: { responsive: true, plugins: { legend: { display: false } } }
+            });
+
+            tokenChart = new Chart(document.getElementById("tokenChart"), {
+                type: "bar",
+                data: { labels, datasets: [{ label: "Tokens", data: tokenData, backgroundColor: "#22c55e" }] },
+                options: { responsive: true, plugins: { legend: { display: false } } }
+            });
+        }
+
+        async function loadDashboard() {
+            try {
+                const [server, leaderboard, activity, shop] = await Promise.all([
+                    fetchJSON("/api/server"),
+                    fetchJSON("/api/leaderboard"),
+                    fetchJSON("/api/activity"),
+                    fetchJSON("/api/shop")
+                ]);
+                statUsers.textContent = server.users;
+                statXP.textContent = server.totalXP;
+                statTokens.textContent = server.totalTokens;
+                renderLeaderBoard(leaderboard);
+                renderShop(shop);
+                renderActivity(activity);
+                renderCharts(leaderboard);
+            } catch (error) {
+                console.error(error);
+                leaderboardBody.innerHTML = "<tr><td colspan='4'>Unable to load dashboard.</td></tr>";
+                shopItems.textContent = "Unable to load shop.";
+                activityMessages.textContent = "Unable to load recent activity.";
+            }
+        }
+
+        function formatInventory(inv) {
+            const entries = Object.entries(inv || {});
+            return entries.length
+                ? entries.map(([id, qty]) => `• ${qty}× ${itemDefs[id]?.name || id}`).join("<br>")
+                : "Empty";
+        }
+
+        async function loadUser() {
+            const userId = userIdInput.value.trim();
+            if (!userId) return;
+            userDetails.textContent = "Loading user...";
+            try {
+                const user = await fetchJSON(`/api/user/${encodeURIComponent(userId)}`);
+                const raidHistory = (user.raidHistory || []).slice(0, 5).map(entry => {
+                    const date = new Date(entry.timestamp).toLocaleString();
+                    const loot = entry.loot.length
+                        ? entry.loot.map(l => `${l.qty}× ${itemDefs[l.id]?.name || l.id}`).join(", ")
+                        : "None";
+                    return `• ${date} — ${entry.success ? "Success" : "Fail"} ${entry.tension} | Net ${entry.net} | Rxp +${entry.rxpGain} | Loot: ${loot}`;
+                }).join("<br>");
+
+                userDetails.innerHTML = `
+                    <strong>${userId}</strong><br>
+                    XP: ${user.xp} • Level ${getLevel(user.xp)}<br>
+                    Prestige: ${user.prestige}<br>
+                    Rxp: ${user.rxp}<br>
+                    Tokens: ${user.fnTokens}<br>
+                    Streak: ${user.dailyStreak}<br>
+                    Achievements: ${user.achievements?.length ? user.achievements.join(", ") : "None"}<br><br>
+                    <strong>Inventory</strong><br>${formatInventory(user.inventory)}<br><br>
+                    <strong>Recent raids</strong><br>${raidHistory || "No recent raids."}
+                `;
+            } catch {
+                userDetails.textContent = "User not found or unable to load.";
+            }
+        }
+
+        function getAdminHeaders() {
+            const secret = adminSecretInput.value.trim();
+            return {
+                "Content-Type": "application/json",
+                ...(secret ? { "x-admin-secret": secret } : {})
+            };
+        }
+
+        async function postAdmin(path, body = {}) {
+            const res = await fetch(`/api/admin/${path}`, {
+                method: "POST",
+                headers: getAdminHeaders(),
+                body: JSON.stringify(body)
+            });
+            if (!res.ok) {
+                const text = await res.text();
+                throw new Error(text || "Admin request failed");
+            }
+            return await res.json();
+        }
+
+        async function adminAction(path, body = {}) {
+            try {
+                const result = await postAdmin(path, body);
+                adminMessage.textContent = `✅ ${result.message || "Action completed."}`;
+                loadDashboard();
+                if (userIdInput.value.trim()) loadUser();
+            } catch (err) {
+                adminMessage.textContent = `❌ ${err.message}`;
+            }
+        }
+
+        refreshDashboardBtn.addEventListener("click", loadDashboard);
+        userLookupBtn.addEventListener("click", loadUser);
+        userIdInput.addEventListener("keydown", e => { if (e.key === "Enter") loadUser(); });
+
+        backupDashboardBtn.addEventListener("click", () => adminAction("backup"));
+
+        adminGrantTokensBtn.addEventListener("click", () => {
+            const userId = adminUserIdInput.value.trim();
+            const amount = parseInt(adminTokenAmountInput.value, 10);
+            if (!userId || Number.isNaN(amount)) {
+                return adminMessage.textContent = "Target user and valid token amount required.";
+            }
+            adminAction("grant-tokens", { userId, amount });
+        });
+
+        adminSetXPBtn.addEventListener("click", () => {
+            const userId = adminUserIdInput.value.trim();
+            const xp = parseInt(adminXPAmountInput.value, 10);
+            if (!userId || Number.isNaN(xp)) {
+                return adminMessage.textContent = "Target user and valid XP amount required.";
+            }
+            adminAction("set-xp", { userId, xp });
+        });
+
+        adminResetStreakBtn.addEventListener("click", () => {
+            const userId = adminUserIdInput.value.trim();
+            if (!userId) return adminMessage.textContent = "Target user required.";
+            adminAction("reset-streak", { userId });
+        });
+
+        adminClearRaidBtn.addEventListener("click", () => {
+            const userId = adminUserIdInput.value.trim();
+            if (!userId) return adminMessage.textContent = "Target user required.";
+            adminAction("clear-raid-history", { userId });
+        });
+
+        adminSetInventoryBtn.addEventListener("click", () => {
+            const userId = adminUserIdInput.value.trim();
+            const itemId = adminItemIdInput.value.trim();
+            const qty = parseInt(adminItemQtyInput.value, 10);
+            if (!userId || !itemId || Number.isNaN(qty)) {
+                return adminMessage.textContent = "Target user, item ID, and valid quantity required.";
+            }
+            adminAction("set-inventory", { userId, itemId, qty });
+        });
+
+        function getLevel(xp) {
+            if (xp >= 100000) return 6;
+            if (xp >= 50000) return 5;
+            if (xp >= 20000) return 4;
+            if (xp >= 10000) return 3;
+            if (xp >= 2500) return 2;
+            if (xp >= 1000) return 1;
+            return 0;
+        }
+
+        loadDashboard();
+        setInterval(loadDashboard, 60 * 1000);
+    </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // PMC badges, prestige badges, and tier visuals.
-import { ARMY_ICON_URL } from "../core/config";
+import { getBrandLogoAttachmentUrl } from "../ui/brand";
 
 type AccessPointBadge = {
     key: "elite" | "veteran" | "operator" | "recruit";
@@ -157,7 +157,7 @@ const PMC_TIER_VISUALS: PmcTierVisual[] = [
     {
         level: 0,
         label: "Field Recruit",
-        iconUrl: ARMY_ICON_URL,
+        iconUrl: getBrandLogoAttachmentUrl(),
         color: 0x0b1f3a
     }
 ];

@@ -3,6 +3,7 @@ require("ts-node/register/transpile-only");
 
 const { buildSlashCommands } = require("../src/commands/slashCatalog");
 const { RAID_MAP_CHOICES, RAID_CONDITIONS } = require("../src/raid/domain");
+const { MODERATOR_ACCESS_POINT_THRESHOLD } = require("../src/features/moderationCases");
 const { readBotSource } = require("./lib/bot-source");
 
 const source = readBotSource();
@@ -11,7 +12,6 @@ const adminCommands = [
   "addpoints",
   "timeout",
   "kick",
-  "ban",
   "setmodlog",
   "modconfig",
   "warn",
@@ -50,6 +50,24 @@ for (const name of adminCommands) {
   }
 }
 
+const banSlash = slashByName.get("ban");
+if (!banSlash || banSlash.default_member_permissions) {
+  failures.push("Slash command 'ban' must be runtime-authorized instead of hidden by Administrator default permission.");
+}
+const banReason = banSlash?.options?.find(option => option.name === "reason");
+if (!banReason?.required || banReason.max_length !== 500) {
+  failures.push("Slash command 'ban' must require a 1-500 character accountability reason.");
+}
+if (!/ban\s*:\s*async\s+interaction\s*=>\s*\{[\s\S]{0,1200}?authorizeModerationAction\(interaction,\s*target\.id,\s*"ban"\)/.test(source)) {
+  failures.push("Handler 'ban' is missing the AP-aware runtime authorization gate.");
+}
+if (MODERATOR_ACCESS_POINT_THRESHOLD !== 1_000) {
+  failures.push("AP moderation threshold must remain 1,000 Access Points.");
+}
+if (!/throw new Error\(`Slash command count \$\{slashCommands\.length\} exceeds Discord's 100-command guild limit\.`\)/.test(source)) {
+  failures.push("Startup must fail closed when the slash command catalog exceeds Discord's 100-command limit.");
+}
+
 const legacyPatterns = [
   { re: /setName\("setmodrole"\)/, label: "legacy setmodrole slash command" },
   { re: /\bsetmodrole\s*:\s*async\s+interaction\s*=>/, label: "legacy setmodrole handler" },
@@ -70,5 +88,5 @@ if (failures.length > 0) {
 }
 
 console.log("Regression verification passed.");
-console.log(`- Admin command guards checked: ${adminCommands.length}`);
+console.log(`- Admin command guards checked: ${adminCommands.length + 1}`);
 console.log(`- Legacy overlap checks: ${legacyPatterns.length}`);

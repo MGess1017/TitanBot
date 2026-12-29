@@ -4,30 +4,40 @@ import {
 } from "discord.js";
 import { FEATURE_TOGGLES, REWARD_SETTINGS, type FeatureToggle, type RewardSetting } from "./botSettings";
 import { OWNER_VALUE_FIELDS, type OwnerValueField, type OwnerValueOperation } from "../game/ownerControls";
+import {
+    BRAND_BANNERS, BRAND_COLOR_PRESETS, BRAND_EMOJIS, BRAND_LOGOS, DEFAULT_BRAND_DRAFT, type BrandDraft
+} from "./brandSettings";
+import {
+    getB3arBrandMark, getBrandLogoAttachmentUrl, getDigitalBannerUrl, getDigitalCommandTheme
+} from "../bot/ui/brand";
 
 export const OWNER_PANEL_TITLE = "FNTCORD | Owner Control";
 export const OWNER_PREFIX = "owner:";
-export type OwnerPage = "home" | "values" | "quotas" | "features" | "guardrails" | "reviews";
+export type OwnerPage = "home" | "values" | "quotas" | "features" | "guardrails" | "reviews" | "brand";
 export type OwnerWorkspace = {
     id: string; actorId: string; guildId: string; expiresAt: number; page: OwnerPage;
     targetId: string | null; field: OwnerValueField; operation: OwnerValueOperation;
     quotaUserId: string | null; quotaScope: "guild" | "member"; quotaAction: "ban" | "kick"; period: "day" | "week" | "month";
     feature: FeatureToggle; reward: RewardSetting;
     reviewPage?: number;
+    brandDraft?: BrandDraft;
 };
 
 export function ownerNavigation(workspace: OwnerWorkspace) {
     const button = (action: string, label: string) => new ButtonBuilder()
         .setCustomId(`${OWNER_PREFIX}${action}:${workspace.id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
-        button("home", "Home"), button("back", "Back"), button("refresh", "Refresh"), button("customize", "Customize")
+        button("home", "Home"), button("back", "Back"), button("refresh", "Refresh"), button("customize", "Brand Studio")
     );
 }
 
 export function buildOwnerLauncher() {
+    const theme = getDigitalCommandTheme("owner operations");
     return {
-        embeds: [new EmbedBuilder().setColor(0x9b59b6).setTitle(OWNER_PANEL_TITLE)
+        embeds: [new EmbedBuilder().setColor(theme.color).setTitle(OWNER_PANEL_TITLE)
             .setDescription("Owner-only player controls, moderation limits, and feature management.\nOpen a private workspace to begin.")
+            .setThumbnail(getBrandLogoAttachmentUrl())
+            .setImage(getDigitalBannerUrl(theme))
             .setFooter({ text: "FNTCORD / AUTHORIZED OWNERS ONLY" })],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(`${OWNER_PREFIX}start`).setLabel("Open Owner Control").setStyle(ButtonStyle.Primary)
@@ -38,12 +48,23 @@ export function buildOwnerLauncher() {
 
 export function buildOwnerWorkspace(workspace: OwnerWorkspace, summary: string, detailFields: Array<{ name: string; value: string }> = []) {
     const id = (action: string) => `${OWNER_PREFIX}${action}:${workspace.id}`;
-    const select = (action: string, placeholder: string, choices: Array<{ value: string; label: string }>, current?: string) =>
+    const select = (action: string, placeholder: string, choices: Array<{ value: string; label: string; description?: string }>, current?: string) =>
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder)
             .addOptions(choices.map(choice => ({ ...choice, default: choice.value === current }))));
-    const titles: Record<OwnerPage, string> = { home: "Owner Control", values: "Player Values", quotas: "Moderation Limits", features: "Feature Controls", guardrails: "Guardrails & History", reviews: "Store Review Log" };
-    const embed = new EmbedBuilder().setColor(0x9b59b6).setTitle(`FNTCORD | ${titles[workspace.page]}`)
+    const titles: Record<OwnerPage, string> = {
+        home: "Owner Control", values: "Player Values", quotas: "Moderation Limits",
+        features: "Feature Controls", guardrails: "Guardrails & History",
+        reviews: "Store Review Log", brand: "B3AR Brand Studio"
+    };
+    const brandDraft = workspace.brandDraft || { ...DEFAULT_BRAND_DRAFT };
+    const theme = getDigitalCommandTheme("owner operations", brandDraft);
+    const previewMark = workspace.page === "brand" ? getB3arBrandMark(brandDraft) : "";
+    const embed = new EmbedBuilder().setColor(theme.color)
+        .setTitle(`${previewMark ? `${previewMark} ` : ""}FNTCORD | ${titles[workspace.page]}`)
         .setDescription(summary).setFooter({ text: "PRIVATE / CHANGES REQUIRE CONFIRMATION / SESSION EXPIRES IN 15 MINUTES" });
+    if (workspace.page === "brand") {
+        embed.setThumbnail(getBrandLogoAttachmentUrl(brandDraft)).setImage(getDigitalBannerUrl(theme));
+    }
     if (detailFields.length) embed.addFields(detailFields.slice(0, 10));
     const components: Array<ReturnType<typeof select> | ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<UserSelectMenuBuilder>> = [];
     if (workspace.page === "home") {
@@ -51,7 +72,8 @@ export function buildOwnerWorkspace(workspace: OwnerWorkspace, summary: string, 
             { value: "values", label: "Player XP, FN Tokenz & Access Points" },
             { value: "quotas", label: "Ban / Kick Limits" }, { value: "features", label: "Feature & XP Rate Controls" },
             { value: "guardrails", label: "Guardrails & Recent History" },
-            { value: "reviews", label: "Store Fulfillment & Review Log" }
+            { value: "reviews", label: "Store Fulfillment & Review Log" },
+            { value: "brand", label: "B3AR Brand Studio" }
         ]));
     } else if (workspace.page === "values") {
         components.push(
@@ -63,9 +85,9 @@ export function buildOwnerWorkspace(workspace: OwnerWorkspace, summary: string, 
             )
         );
     } else if (workspace.page === "quotas") {
-        components.push(select("scope", "Limit scope", [{ value: "guild", label: "Default for each administrator" }, { value: "member", label: "Individual administrator override" }], workspace.quotaScope));
+        components.push(select("scope", "Limit scope", [{ value: "guild", label: "Default for each moderator" }, { value: "member", label: "Individual moderator override" }], workspace.quotaScope));
         if (workspace.quotaScope === "member") components.push(new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(
-            new UserSelectMenuBuilder().setCustomId(id("quota_user")).setPlaceholder("Choose an administrator").setMaxValues(1)
+            new UserSelectMenuBuilder().setCustomId(id("quota_user")).setPlaceholder("Choose an admin or 1,000 AP moderator").setMaxValues(1)
         ));
         components.push(select("quota_kind", "Action and calendar timeframe (UTC)", ["ban", "kick"].flatMap(action =>
             ["day", "week", "month"].map(period => ({ value: `${action}_${period}`, label: `${action === "ban" ? "Ban" : "Kick"} / per calendar ${period} (UTC)` }))
@@ -87,8 +109,36 @@ export function buildOwnerWorkspace(workspace: OwnerWorkspace, summary: string, 
             select("reward", "XP and cosmetic rate", Object.entries(REWARD_SETTINGS).map(([value, spec]) => ({ value, label: spec.label })), workspace.reward),
             new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(id("reward_edit")).setLabel("Set Rate").setStyle(ButtonStyle.Primary))
         );
+    } else if (workspace.page === "brand") {
+        components.push(
+            select("brand_logo", "Choose B3AR logo", BRAND_LOGOS.map(item => ({
+                value: item.id, label: item.name, description: item.description
+            })), brandDraft.logo),
+            select("brand_banner", "Choose animated FNT banner", BRAND_BANNERS.map(item => ({
+                value: item.id, label: item.name, description: item.description
+            })), brandDraft.banner),
+            select("brand_palette", "Choose a complete black/red palette", BRAND_COLOR_PRESETS.map(item => ({
+                value: item.id,
+                label: item.name,
+                description: `${item.primaryColor} • ${item.secondaryColor} • ${item.accentColor}`
+            })), BRAND_COLOR_PRESETS.find(item =>
+                item.primaryColor === brandDraft.primaryColor
+                && item.secondaryColor === brandDraft.secondaryColor
+                && item.accentColor === brandDraft.accentColor
+            )?.id),
+            select("brand_emoji", "Choose command emoji style", BRAND_EMOJIS.map(item => ({
+                value: item.id, label: `${item.preview} ${item.name}`
+            })), brandDraft.emoji),
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setCustomId(id("brand_colors")).setLabel("Exact Colors").setEmoji("🎨").setStyle(ButtonStyle.Primary),
+                new ButtonBuilder().setCustomId(id("brand_apply")).setLabel("Apply Brand").setStyle(ButtonStyle.Success),
+                new ButtonBuilder().setCustomId(id("brand_reset")).setLabel("Reset Black / Red").setStyle(ButtonStyle.Danger),
+                new ButtonBuilder().setCustomId(id("home")).setLabel("Owner Home").setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId(id("refresh")).setLabel("Refresh Preview").setStyle(ButtonStyle.Secondary)
+            )
+        );
     }
-    components.push(ownerNavigation(workspace));
+    if (workspace.page !== "brand") components.push(ownerNavigation(workspace));
     return { content: "", embeds: [embed], components, attachments: [], allowedMentions: { parse: [] as const } };
 }
 
@@ -110,10 +160,40 @@ export function buildOwnerModal(workspace: OwnerWorkspace, action: string, label
     );
 }
 
+export function buildBrandReasonModal(workspace: OwnerWorkspace, action: "brand_apply_modal" | "brand_reset_modal") {
+    return new ModalBuilder().setCustomId(`${OWNER_PREFIX}${action}:${workspace.id}`).setTitle("FNTCORD | Confirm Brand Update")
+        .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId("reason").setLabel("Reason for the brand change")
+                .setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(300)
+        ));
+}
+
+export function buildBrandColorModal(workspace: OwnerWorkspace) {
+    const draft = workspace.brandDraft || DEFAULT_BRAND_DRAFT;
+    const fields = [
+        ["primary", "Primary / command red (#RRGGBB)", draft.primaryColor],
+        ["secondary", "Secondary / blackout (#RRGGBB)", draft.secondaryColor],
+        ["accent", "Accent / deep red (#RRGGBB)", draft.accentColor]
+    ] as const;
+    return new ModalBuilder().setCustomId(`${OWNER_PREFIX}brand_colors_modal:${workspace.id}`).setTitle("FNTCORD | Brand Colors")
+        .addComponents(
+            ...fields.map(([id, label, value]) => new ActionRowBuilder<TextInputBuilder>().addComponents(
+                new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Short)
+                    .setRequired(true).setMaxLength(7).setValue(value)
+            )),
+            new ActionRowBuilder<TextInputBuilder>().addComponents(
+                new TextInputBuilder().setCustomId("reason").setLabel("Reason for the color change")
+                    .setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(300)
+            )
+        );
+}
+
 export function buildOwnerConfirmation(workspace: OwnerWorkspace, confirmationId: string, description: string) {
+    const theme = getDigitalCommandTheme("owner operations");
     return {
         content: "",
-        embeds: [new EmbedBuilder().setColor(0xf1c40f).setTitle("FNTCORD | Confirm Owner Change").setDescription(description)],
+        embeds: [new EmbedBuilder().setColor(theme.color).setTitle("FNTCORD | Confirm Owner Change").setDescription(description)
+            .setThumbnail(getBrandLogoAttachmentUrl())],
         components: [
             new ActionRowBuilder<ButtonBuilder>().addComponents(
                 new ButtonBuilder().setCustomId(`${OWNER_PREFIX}confirm:${workspace.id}:${confirmationId}`).setLabel("Confirm Change").setStyle(ButtonStyle.Danger),

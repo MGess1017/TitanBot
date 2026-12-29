@@ -1,9 +1,9 @@
 import { ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
-import { VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS, type ProgressAchievement } from "../game/achievements";
+import { CASINO_ACHIEVEMENTS, MESSAGE_ACHIEVEMENTS, VOICE_ACHIEVEMENTS, XP_ACHIEVEMENTS, type ProgressAchievement } from "../game/achievements";
 
 export const ACHIEVEMENT_TITLE_BUTTON_ID = "achievement_title_equip";
 
-const ALL_PROGRESS_ACHIEVEMENTS = [...XP_ACHIEVEMENTS, ...VOICE_ACHIEVEMENTS];
+const ALL_PROGRESS_ACHIEVEMENTS = [...XP_ACHIEVEMENTS, ...VOICE_ACHIEVEMENTS, ...MESSAGE_ACHIEVEMENTS, ...CASINO_ACHIEVEMENTS];
 
 export function resolveEarnedAchievementTitle(title: string, earnedIds: string[]): ProgressAchievement | null {
     const normalizedTitle = title.trim().toLowerCase();

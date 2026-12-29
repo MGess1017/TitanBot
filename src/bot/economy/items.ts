@@ -1,7 +1,7 @@
 // Buying, selling, crates, and consumable items.
 import {
     addXP, addTokens, addInventoryItem, canAffordTokens, ensureUser, getInventoryCount, removeInventoryItem,
-    removeTokens, savePoints
+    removeTokens, savePoints, withCasinoTransaction
 } from "../../utils";
 import { getVendorSellPrice, ITEM_DEFS, SHOP_ITEMS } from "../../game/catalog";
 import { getDynamicVendorPrice } from "../../game/gearEconomy";
@@ -84,26 +84,32 @@ export function buyItem(userId: string, itemId: string, qty: number): { error?: 
     const item = ITEM_DEFS[itemId];
     if (!item) return { error: "Item does not exist." };
     if (!SHOP_ITEMS.includes(itemId)) return { error: "This item is not sold by the vendor. Raid-only discoveries must be recovered in raids." };
-    if (qty < 1) return { error: "Quantity must be at least 1." };
+    if (!Number.isSafeInteger(qty) || qty < 1) return { error: "Quantity must be a positive whole number." };
     const cost = getDynamicVendorPrice(ensureUser(userId), itemId) * qty;
+    if (!Number.isSafeInteger(cost)) return { error: "Purchase total exceeds the supported safe range." };
     if (!canAffordTokens(userId, cost)) return { error: `You need ${cost} FN Token$.` };
 
-    removeTokens(userId, cost);
-    const total = addInventoryItem(userId, itemId, qty);
-    return { cost, total };
+    return withCasinoTransaction(userId, () => {
+        removeTokens(userId, cost);
+        const total = addInventoryItem(userId, itemId, qty);
+        return { cost, total };
+    });
 }
 
 export function sellItem(userId: string, itemId: string, qty: number): { error?: string; payout?: number; remaining?: number } {
     const item = ITEM_DEFS[itemId];
     if (!item) return { error: "Item does not exist." };
-    if (qty < 1) return { error: "Quantity must be at least 1." };
+    if (!Number.isSafeInteger(qty) || qty < 1) return { error: "Quantity must be a positive whole number." };
     const owned = getInventoryCount(userId, itemId);
     if (owned < qty) return { error: "Not enough item to sell." };
 
     const payout = getVendorSellPrice(itemId) * qty;
-    const remaining = removeInventoryItem(userId, itemId, qty);
-    addTokens(userId, payout);
-    return { payout, remaining };
+    if (!Number.isSafeInteger(payout)) return { error: "Sale total exceeds the supported safe range." };
+    return withCasinoTransaction(userId, () => {
+        const remaining = removeInventoryItem(userId, itemId, qty);
+        addTokens(userId, payout);
+        return { payout, remaining };
+    });
 }
 
 export function openCrate(userId: string, crateId: string): { error?: string; contents?: Array<{ id: string; qty: number }> } {

@@ -2,6 +2,8 @@ import path from "node:path";
 import { ChatInputCommandInteraction, DiscordAPIError, Guild, GuildMember, PermissionFlagsBits } from "discord.js";
 import { ModerationQuotaStore, type ModerationQuotaAction, type ModerationQuotaRequest } from "../../runtime/moderationQuotas";
 import { BOT_SRC_DIR } from "../core/paths";
+import { getPoints } from "../../utils";
+import { MODERATOR_ACCESS_POINT_THRESHOLD } from "../../features/moderationCases";
 
 export * from "../../runtime/moderationQuotas";
 
@@ -16,13 +18,29 @@ export function getModerationQuotaStore(): ModerationQuotaStore {
     return store;
 }
 
-export async function authorizeModerationAction(interaction: ChatInputCommandInteraction, targetId: string, action: ModerationQuotaAction):
-    Promise<{ error: string } | { guild: Guild; member: GuildMember }> {
+export async function authorizeModerationAction(
+    interaction: ChatInputCommandInteraction,
+    targetId: string,
+    action: ModerationQuotaAction,
+    accessPointOverride?: number
+):
+    Promise<{ error: string } | {
+        guild: Guild; member: GuildMember; actorMode: "administrator" | "access-points"; actorAccessPoints: number;
+    }> {
     if (!interaction.guild) return { error: "This command can only be used in a server." } as const;
     const guild = await interaction.guild.fetch().catch(() => null);
     if (!guild) return { error: "Unable to verify this server. No moderation action was taken." } as const;
     const actor = await guild.members.fetch({ user: interaction.user.id, force: true }).catch(() => null);
-    if (!actor?.permissions.has(PermissionFlagsBits.Administrator)) return { error: "Only administrators can run this command." } as const;
+    const actorAccessPoints = accessPointOverride ?? getPoints(interaction.user.id);
+    const administrator = Boolean(actor?.permissions.has(PermissionFlagsBits.Administrator));
+    const accessPointModerator = action === "ban" && actorAccessPoints >= MODERATOR_ACCESS_POINT_THRESHOLD;
+    if (!actor || (!administrator && !accessPointModerator)) {
+        return {
+            error: action === "ban"
+                ? `Only administrators or members with at least ${MODERATOR_ACCESS_POINT_THRESHOLD.toLocaleString()} Access Points can run this ban command.`
+                : "Only administrators can run this command."
+        } as const;
+    }
     if (targetId === actor.id) return { error: "You cannot target yourself." } as const;
     if (targetId === guild.ownerId) return { error: "You cannot target the server owner." } as const;
     const member = await guild.members.fetch({ user: targetId, force: true }).catch(() => null);
@@ -37,7 +55,12 @@ export async function authorizeModerationAction(interaction: ChatInputCommandInt
         || !(action === "ban" ? member.bannable : member.kickable)) {
         return { error: "The bot cannot moderate this member. Check the target's role hierarchy." } as const;
     }
-    return { guild, member } as const;
+    return {
+        guild,
+        member,
+        actorMode: administrator ? "administrator" as const : "access-points" as const,
+        actorAccessPoints
+    } as const;
 }
 
 /** Only an explicit Discord 4xx rejection proves no destructive request succeeded. */

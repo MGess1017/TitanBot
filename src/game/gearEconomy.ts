@@ -109,6 +109,16 @@ export function getDynamicVendorPrice(user: UserState, itemId: string, marketPre
 export function saveLoadout(user: UserState, name: string, weaponId: string | null, armorId: string | null, ammoId: string | null): GearOperationResult {
     const key = name.trim().toLowerCase().slice(0, 24);
     if (!key) return { error: "Loadout name is required." };
+    const invalidSlot = (itemId: string | null, kind: "weapon" | "armor"): boolean => {
+        if (itemId === null) return false;
+        const item = ITEM_DEFS[itemId];
+        return !item || item.kind !== kind || (user.inventory[itemId] || 0) < 1;
+    };
+    if (invalidSlot(weaponId, "weapon")) return { error: "Choose an owned weapon for this loadout." };
+    if (invalidSlot(armorId, "armor")) return { error: "Choose owned armor for this loadout." };
+    if (ammoId && ITEM_DEFS[ammoId] && (user.inventory[ammoId] || 0) < 1) {
+        return { error: "Choose owned ammo for this loadout." };
+    }
     user.gearLoadouts[key] = { weaponId, armorId, ammoId };
     return { changed: 1 };
 }

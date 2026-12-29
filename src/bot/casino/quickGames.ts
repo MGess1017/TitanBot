@@ -1,5 +1,5 @@
 // Coinflip, baccarat, hi-lo, keno, crash, and casino quick actions.
-import { addTokens, getTokens, removeTokens, recordGameResult } from "../../utils";
+import { addTokens, getTokens, removeTokens, recordGameResult, withCasinoTransaction } from "../../utils";
 import {
     BACCARAT_PAYOUTS, COINFLIP_PAYOUT, dealBaccaratRound, settleBaccaratBet, HILO_PAYOUTS, KENO_PAYOUTS,
     rollWinBonus
@@ -13,6 +13,10 @@ import { playBlackjack, playDice, playRoulette } from "./tableGames";
 import { buildCrashMeter, playSlots } from "./slots";
 
 export function playCoinflip(userId: string, bet: number, side: string): string {
+    return withCasinoTransaction(userId, () => settleCoinflip(userId, bet, side));
+}
+
+function settleCoinflip(userId: string, bet: number, side: string): string {
     const betError = validateCasinoBet(userId, bet);
     if (betError) return betError;
 
@@ -67,6 +71,10 @@ export function playCoinflip(userId: string, bet: number, side: string): string 
 }
 
 export function playBaccarat(userId: string, bet: number, side: string): string {
+    return withCasinoTransaction(userId, () => settleBaccarat(userId, bet, side));
+}
+
+function settleBaccarat(userId: string, bet: number, side: string): string {
     const betError = validateCasinoBet(userId, bet);
     if (betError) return betError;
 
@@ -156,6 +164,10 @@ export function playBaccarat(userId: string, bet: number, side: string): string 
 }
 
 export function playHiLo(userId: string, bet: number, call: string): string {
+    return withCasinoTransaction(userId, () => settleHiLo(userId, bet, call));
+}
+
+function settleHiLo(userId: string, bet: number, call: string): string {
     const betError = validateCasinoBet(userId, bet);
     if (betError) return betError;
 
@@ -245,6 +257,10 @@ export function playHiLo(userId: string, bet: number, call: string): string {
 }
 
 export function playKeno(userId: string, bet: number, picksRaw: string): string {
+    return withCasinoTransaction(userId, () => settleKeno(userId, bet, picksRaw));
+}
+
+function settleKeno(userId: string, bet: number, picksRaw: string): string {
     const numericTokens = (picksRaw.match(/\d+/g) || [])
         .map(part => Number.parseInt(part, 10))
         .filter(n => Number.isInteger(n) && n >= 1 && n <= 40);
@@ -328,9 +344,21 @@ export async function playCrash(userId: string, bet: number, target: number): Pr
     if (betError) return betError;
     if (!target || target < 1.05 || target > 10) return "Target multiplier must be between 1.05 and 10.0.";
 
+    const { resolveCrash } = await import("../../game/economy");
+    return withCasinoTransaction(userId, () => settleCrash(userId, bet, target, resolveCrash));
+}
+
+function settleCrash(
+    userId: string,
+    bet: number,
+    target: number,
+    resolveCrash: (bet: number, target: number) => { win: boolean; payout: number; crashPoint: string | number }
+): string {
+    const betError = validateCasinoBet(userId, bet);
+    if (betError) return betError;
     const walletBefore = getTokens(userId);
     removeTokens(userId, bet);
-    const result = (await import("../../game/economy")).resolveCrash(bet, target);
+    const result = resolveCrash(bet, target);
     if (result.win) {
         const lucky = rollWinBonus();
         const payout = Math.max(1, Math.floor(result.payout * lucky.multiplier));

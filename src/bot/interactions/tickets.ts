@@ -53,6 +53,14 @@ export async function handleTicketButtonInteraction(interaction: Interaction): P
             await interaction.reply({ content: "This ticket is no longer tracked.", flags: MessageFlags.Ephemeral }).catch(() => undefined);
             return true;
         }
+        if (!interaction.guild || ticket.guildId !== interaction.guild.id
+            || ticket.channelId !== interaction.channelId) {
+            await interaction.reply({
+                content: "You can only watch a ticket from its own private channel.",
+                flags: MessageFlags.Ephemeral
+            }).catch(() => undefined);
+            return true;
+        }
         const saved = addTicketWatcher(ticket, interaction.user.id);
         await interaction.reply({ content: saved ? `You are now watching ticket #${ticket.id}.` : "Unable to save watcher status. Please retry.", flags: MessageFlags.Ephemeral }).catch(() => undefined);
         return true;

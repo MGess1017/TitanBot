@@ -278,10 +278,11 @@ function buildCommandDefinitions(input: {
             .addStringOption(o => o.setName("choice").setDescription("red, black, green, odd, even, 0-36").setRequired(true)),
         new SlashCommandBuilder().setName("blackjack").setDescription("Play blackjack")
             .addIntegerOption(o => o.setName("bet").setDescription("Amount").setRequired(true))
-            .addStringOption(o => o.setName("style").setDescription("safe|aggressive").setRequired(false)
+            .addStringOption(o => o.setName("style").setDescription("interactive or automatic play style").setRequired(false)
                 .addChoices(
                     { name: "safe", value: "safe" },
-                    { name: "aggressive", value: "aggressive" }
+                    { name: "aggressive", value: "aggressive" },
+                    { name: "interactive", value: "interactive" }
                 )),
         new SlashCommandBuilder().setName("crash").setDescription("Play crash")
             .addIntegerOption(o => o.setName("bet").setDescription("Amount").setRequired(true))
@@ -321,9 +322,9 @@ function buildCommandDefinitions(input: {
         new SlashCommandBuilder().setName("kick").setDescription("Kick user")
             .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("User").setRequired(true)),
-        new SlashCommandBuilder().setName("ban").setDescription("Ban user")
-            .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-            .addUserOption(o => o.setName("user").setDescription("User").setRequired(true)),
+        new SlashCommandBuilder().setName("ban").setDescription("Ban a user with a required accountability reason")
+            .addUserOption(o => o.setName("user").setDescription("User").setRequired(true))
+            .addStringOption(o => o.setName("reason").setDescription("Required case reason and evidence summary").setRequired(true).setMaxLength(500)),
         new SlashCommandBuilder().setName("unban").setDescription("Unban user by ID")
             .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
             .addStringOption(o => o.setName("user_id").setDescription("User ID to unban").setRequired(true))
@@ -331,10 +332,30 @@ function buildCommandDefinitions(input: {
         new SlashCommandBuilder().setName("profile").setDescription("Open your FNT profile: progression, achievements, collections, and preferences")
             .addUserOption(o => o.setName("user").setDescription("View another member's profile").setRequired(false)),
         new SlashCommandBuilder().setName("pet").setDescription("Open your private pet sanctuary or view a selected player pet")
-            .addUserOption(o => o.setName("user").setDescription("View another member's selected pet").setRequired(false)),
+            .addUserOption(o => o.setName("user").setDescription("View another member's selected pet or inspect their recovery archive").setRequired(false))
+            .addBooleanOption(o => o.setName("recovery").setDescription("Staff only: open the protected pet recovery center").setRequired(false)),
         new SlashCommandBuilder().setName("fncredit").setDescription("Owner: view a private FN Credit member report")
             .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("Member to review").setRequired(true)),
+        new SlashCommandBuilder().setName("botmessage").setDescription("Server owner: send a plain-text DM or channel message")
+            .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+            .addStringOption(o => o.setName("message").setDescription("Message text (up to 2,000 characters)").setRequired(true).setMaxLength(2000))
+            .addUserOption(o => o.setName("user").setDescription("Send a DM to this user").setRequired(false))
+            .addStringOption(o => o.setName("user_id").setDescription("Send a DM to a user by Discord ID").setRequired(false))
+            .addChannelOption(o => o.setName("channel").setDescription("Send to a server text channel or thread").setRequired(false)
+                .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread)),
+        new SlashCommandBuilder().setName("banking").setDescription("Manage clan treasury and opt-in bank or wallet raids")
+            .addStringOption(o => o.setName("action").setDescription("Banking action").setRequired(true).addChoices(
+                { name: "View banking status", value: "status" },
+                { name: "Opt in personally", value: "personal_on" }, { name: "Opt out personally", value: "personal_off" },
+                { name: "Opt in clan", value: "clan_on" }, { name: "Opt out clan", value: "clan_off" },
+                { name: "Deposit to clan treasury", value: "deposit" }, { name: "Withdraw from clan treasury", value: "withdraw" },
+                { name: "Raid a bank", value: "bank_raid" }, { name: "Raid a player's wallet", value: "wallet_raid" }
+            ))
+            .addUserOption(o => o.setName("user").setDescription("Player target for a raid"))
+            .addStringOption(o => o.setName("clan_tag").setDescription("Target clan tag for a bank raid"))
+            .addIntegerOption(o => o.setName("amount").setDescription("Amount to deposit or withdraw").setMinValue(1))
+            .addBooleanOption(o => o.setName("as_clan").setDescription("Raid on behalf of your clan")),
         new SlashCommandBuilder().setName("health").setDescription("Admin: runtime and persistence diagnostics")
             .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
         new SlashCommandBuilder().setName("balancereport").setDescription("Admin: weekly raid economy telemetry snapshot")
@@ -366,9 +387,9 @@ function buildCommandDefinitions(input: {
         new SlashCommandBuilder().setName("reportintake").setDescription("Admin: file a formal user report")
             .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("User being reported").setRequired(true))
-            .addStringOption(o => o.setName("summary").setDescription("Short report summary").setRequired(true))
-            .addStringOption(o => o.setName("details").setDescription("Detailed report context").setRequired(false))
-            .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false)),
+            .addStringOption(o => o.setName("summary").setDescription("Short report summary").setRequired(true).setMaxLength(120))
+            .addStringOption(o => o.setName("details").setDescription("Detailed report context").setRequired(false).setMaxLength(900))
+            .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false).setMaxLength(500)),
         new SlashCommandBuilder().setName("ticketintake").setDescription("Open the private support ticket form"),
         new SlashCommandBuilder().setName("ticketforce").setDescription("Open a ticket and bypass duplicate/KB deflection checks")
             .addStringOption(o => o.setName("reason").setDescription("Short reason for your ticket").setRequired(true))

@@ -134,3 +134,19 @@ export async function exportTicketTranscript(input: {
         }
     };
 }
+
+export function removeTicketTranscript(transcriptPath: string | undefined, projectRootDir: string, transcriptDir: string): boolean {
+    if (!transcriptPath) return false;
+    const root = path.resolve(projectRootDir);
+    const transcripts = path.resolve(transcriptDir);
+    const target = path.resolve(root, transcriptPath);
+    const relativeToRoot = path.relative(root, target);
+    const relativeToTranscripts = path.relative(transcripts, target);
+    if (!relativeToRoot || relativeToRoot.startsWith("..") || path.isAbsolute(relativeToRoot)
+        || !relativeToTranscripts || relativeToTranscripts.startsWith("..") || path.isAbsolute(relativeToTranscripts)) {
+        return false;
+    }
+    if (!fs.existsSync(target)) return false;
+    fs.unlinkSync(target);
+    return true;
+}

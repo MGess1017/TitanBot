@@ -123,6 +123,14 @@ function runTicketSystemTests(): void {
     const overdue = getTicketSlaState(pendingTicket, now, strictThresholds);
     assert.equal(overdue.firstResponseOverdue, true);
     assert.equal(overdue.resolveOverdue, true);
+    const archivedTicket: TicketRecord = {
+        ...pendingTicket,
+        status: "archived",
+        archivedAt: pendingTicket.createdAt + 4_000
+    };
+    const archivedSla = getTicketSlaState(archivedTicket, now, strictThresholds);
+    assert.equal(archivedSla.firstResponseOverdue, true, "archived SLA keeps the state at archive time");
+    assert.equal(archivedSla.resolveOverdue, false, "archived cases do not continue breaching resolution SLA");
     const pausedTicket: TicketRecord = { ...pendingTicket, workflowStatus: "waiting_user", slaPausedAt: now - 20_000, slaPausedMs: 0 };
     const pausedSla = getTicketSlaState(pausedTicket, now, strictThresholds);
     assert.equal(pausedSla.firstResponseOverdue, false);

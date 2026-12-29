@@ -22,6 +22,8 @@ import {
 import {
     defaultInventoryMetadata, grantUniversalReward, normalizeInventoryMetadata, type InventoryMetadataState
 } from "./game/universalInventory";
+import type { BlackjackRound } from "./game/blackjack";
+import type { ClanBankState, PersonalRaidState } from "./game/bankingTypes";
 
 export type UserState = {
     ownerValueChanges?: OwnerValueChange[];
@@ -57,6 +59,7 @@ export type UserState = {
     fnTokens: number;
     bankTokens: number;
     bankUpdatedAt: number;
+    bankRaids?: Record<string, PersonalRaidState>;
     selectedCharacter: string | null;
     mapReputation: Record<string, MapReputationEntry>;
     bossProgress: Record<string, BossProgressEntry>;
@@ -74,6 +77,9 @@ export type UserState = {
     casinoLossToday: number;
     casinoJackpotContribution: number;
     casinoAchievements: string[];
+    blackjackRound?: BlackjackRound | null;
+    casinoHistory?: Array<{ timestamp: number; game: Exclude<GameStatKey, "raid">; outcome: "win" | "loss" | "push"; bet: number; payout: number }>;
+    casinoRecords?: { biggestWin: number; biggestPayout: number; biggestBet: number };
     xpRoleUnlocks: Array<{ xp: number; roleName: string; roleId: string; unlockedAt: number }>;
     raidHistory: Array<{
         timestamp: number;
@@ -321,6 +327,7 @@ function defaultGameStats(): Record<GameStatKey, GameStatEntry> {
 
 type PointsFileShape = {
     users: Record<string, UserState>;
+    clanBanks: Record<string, ClanBankState>;
 };
 
 const pointsFile = path.resolve(__dirname, "../src/data/points.json");
@@ -418,12 +425,19 @@ function parsePointsShape(raw: unknown): PointsFileShape | null {
 
     const candidate = raw as Partial<PointsFileShape>;
     if (candidate.users && typeof candidate.users === "object" && !Array.isArray(candidate.users)) {
-        return { users: candidate.users as Record<string, UserState> };
+        if (candidate.clanBanks !== undefined && (!candidate.clanBanks || typeof candidate.clanBanks !== "object" || Array.isArray(candidate.clanBanks))) return null;
+        const clanBanks = candidate.clanBanks || {};
+        for (const bank of Object.values(clanBanks)) {
+            if (!bank || typeof bank.guildId !== "string" || !Number.isSafeInteger(bank.balance) || bank.balance < 0
+                || typeof bank.enabled !== "boolean" || !Number.isSafeInteger(bank.bankReadyAt) || bank.bankReadyAt < 0
+                || !Array.isArray(bank.history) || (bank.transfers !== undefined && !Array.isArray(bank.transfers))) return null;
+        }
+        return { users: candidate.users as Record<string, UserState>, clanBanks };
     }
     if ("users" in raw) return null;
 
     // Backward-compat: old format used top-level object as user map.
-    return { users: raw as Record<string, UserState> };
+    return { users: raw as Record<string, UserState>, clanBanks: {} };
 }
 
 function readPointsFileFrom(filePath: string): PointsFileShape | null {
@@ -442,11 +456,16 @@ function writePointsFileAtomic(data: PointsFileShape): void {
 }
 
 function readPointsFile(): PointsFileShape {
-    return readJsonSnapshot(pointsFile, parsePointsShape, { users: {} });
+    return readJsonSnapshot(pointsFile, parsePointsShape, { users: {}, clanBanks: {} });
 }
 
 const store = readPointsFile();
 export const points: Record<string, UserState> = store.users;
+export const clanBanks: Record<string, ClanBankState> = store.clanBanks;
+
+function pointsSnapshot(): PointsFileShape {
+    return { users: points, clanBanks };
+}
 
 function shouldSkipPointsPersistence(): boolean {
     return process.env.RUNTIME_TEST_NO_POINTS_SAVE === "1";
@@ -464,7 +483,7 @@ export function savePoints(): void {
     }
     // Runtime tests can disable disk writes to avoid polluting live JSON stores.
     if (shouldSkipPointsPersistence()) return;
-    writePointsFileAtomic({ users: points });
+    writePointsFileAtomic(pointsSnapshot());
 }
 
 /** Owner corrections and their receipt are one durable snapshot; never use the monotonic XP grant path. */
@@ -496,7 +515,7 @@ export function applyOwnerValueChange(change: OwnerValueChange): void {
         }
         if (change.field === "bankTokens") user.bankUpdatedAt = Date.now();
         user.ownerValueChanges = [...(user.ownerValueChanges || []), change].slice(-50);
-        if (!shouldSkipPointsPersistence()) writeJsonSnapshotSync(pointsFile, { users: points });
+        if (!shouldSkipPointsPersistence()) writeJsonSnapshotSync(pointsFile, pointsSnapshot());
     } catch (error) {
         for (const key of Object.keys(user) as Array<keyof UserState>) if (!(key in previous)) delete user[key];
         Object.assign(user, previous);
@@ -506,6 +525,56 @@ export function applyOwnerValueChange(change: OwnerValueChange): void {
 
 export function getPointsSaveHealth(): ReturnType<typeof getJsonSaveHealth> {
     return getJsonSaveHealth(pointsFile);
+}
+
+export function withCasinoTransaction<T>(userId: string, operation: (user: UserState) => T): T {
+    if (pointsSaveBatchDepth > 0) throw new Error("Player data is in a batch update. Please retry shortly.");
+    const user = ensureUser(userId);
+    const previous = structuredClone(user);
+    pointsSaveBatchDepth++;
+    try {
+        const result = operation(user);
+        if (!shouldSkipPointsPersistence()) writeJsonSnapshotSync(pointsFile, pointsSnapshot());
+        pointsSaveBatchDirty = false;
+        return result;
+    } catch (error) {
+        for (const key of Object.keys(user) as Array<keyof UserState>) if (!(key in previous)) delete user[key];
+        Object.assign(user, previous);
+        pointsSaveBatchDirty = false;
+        throw error;
+    } finally {
+        pointsSaveBatchDepth--;
+    }
+}
+
+export function withBankTransaction<T>(userIds: string[], clanIds: string[], operation: () => T): T {
+    if (pointsSaveBatchDepth > 0) throw new Error("Player data is in a batch update. Please retry shortly.");
+    const usersBefore = new Map([...new Set(userIds)].map(id => [id, points[id] ? structuredClone(points[id]) : null]));
+    const banksBefore = new Map([...new Set(clanIds)].map(id => [id, clanBanks[id] ? structuredClone(clanBanks[id]) : null]));
+    pointsSaveBatchDepth++;
+    try {
+        const result = operation();
+        if (!shouldSkipPointsPersistence()) writeJsonSnapshotSync(pointsFile, pointsSnapshot());
+        pointsSaveBatchDirty = false;
+        return result;
+    } catch (error) {
+        for (const [id, previous] of usersBefore) {
+            if (!previous) delete points[id];
+            else if (!points[id]) points[id] = previous;
+            else {
+                for (const key of Object.keys(points[id]) as Array<keyof UserState>) if (!(key in previous)) delete points[id][key];
+                Object.assign(points[id], previous);
+            }
+        }
+        for (const [id, previous] of banksBefore) {
+            if (!previous) delete clanBanks[id];
+            else clanBanks[id] = previous;
+        }
+        pointsSaveBatchDirty = false;
+        throw error;
+    } finally {
+        pointsSaveBatchDepth--;
+    }
 }
 
 export function withDeferredPointsSave<T>(fn: () => T): T {
@@ -741,6 +810,8 @@ function grantProgressAchievements(user: UserState): ProgressAchievement[] {
     const cosmeticOwned = user.cosmetics.owned;
     const metrics: AchievementMetrics = {
         messages: user.progression.lifetime.messages,
+        casinoPlayed: GAME_STAT_KEYS.filter(key => key !== "raid").reduce((total, key) => total + user.gameStats[key].played, 0),
+        casinoWins: GAME_STAT_KEYS.filter(key => key !== "raid").reduce((total, key) => total + user.gameStats[key].wins, 0),
         commands: user.progression.lifetime.commands,
         helpedMembers: user.progression.lifetime.helpedMembers,
         events: user.progression.lifetime.events,
@@ -814,13 +885,27 @@ export function getBankTokens(userId: string): number {
 }
 
 export function canAffordTokens(userId: string, amount: number): boolean {
-    return getTokens(userId) >= Math.max(0, Math.floor(amount));
+    return Number.isSafeInteger(amount) && amount >= 0 && getTokens(userId) >= amount;
+}
+
+function requireTokenAmount(amount: number): number {
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+        throw new Error("Token amount must be a non-negative safe integer.");
+    }
+    return amount;
+}
+
+function requireSafeTokenBalance(balance: number): number {
+    if (!Number.isSafeInteger(balance) || balance < 0) {
+        throw new Error("Token balance exceeds the supported safe range.");
+    }
+    return balance;
 }
 
 export function addTokens(userId: string, amount: number): number {
+    const delta = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    const delta = Math.max(0, Math.floor(amount));
-    user.fnTokens += delta;
+    user.fnTokens = requireSafeTokenBalance(user.fnTokens + delta);
 
     if (delta >= TOKEN_SPIKE_THRESHOLD && shouldLogAnomaly(`token_spike:${userId}`)) {
         appendAnomalyEvent("token_spike", {
@@ -836,41 +921,48 @@ export function addTokens(userId: string, amount: number): number {
 }
 
 export function removeTokens(userId: string, amount: number): number {
+    const delta = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    user.fnTokens = Math.max(0, user.fnTokens - Math.max(0, Math.floor(amount)));
+    user.fnTokens = requireSafeTokenBalance(Math.max(0, user.fnTokens - delta));
     savePoints();
     return user.fnTokens;
 }
 
 export function depositToBank(userId: string, amount: number): { wallet: number; bank: number } {
+    const value = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    const value = Math.max(0, Math.floor(amount));
     const move = Math.min(user.fnTokens, value);
-    user.fnTokens -= move;
-    user.bankTokens += move;
+    const wallet = requireSafeTokenBalance(user.fnTokens - move);
+    const bank = requireSafeTokenBalance(user.bankTokens + move);
+    user.fnTokens = wallet;
+    user.bankTokens = bank;
     user.bankUpdatedAt = Date.now();
     savePoints();
     return { wallet: user.fnTokens, bank: user.bankTokens };
 }
 
 export function withdrawFromBank(userId: string, amount: number): { wallet: number; bank: number } {
+    const value = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    const value = Math.max(0, Math.floor(amount));
     const move = Math.min(user.bankTokens, value);
-    user.bankTokens -= move;
-    user.fnTokens += move;
+    const bank = requireSafeTokenBalance(user.bankTokens - move);
+    const wallet = requireSafeTokenBalance(user.fnTokens + move);
+    user.bankTokens = bank;
+    user.fnTokens = wallet;
     user.bankUpdatedAt = Date.now();
     savePoints();
     return { wallet: user.fnTokens, bank: user.bankTokens };
 }
 
 export function transferWalletTokens(fromUserId: string, toUserId: string, amount: number): { fromWallet: number; toWallet: number; moved: number } {
+    const value = requireTokenAmount(amount);
     const from = ensureUser(fromUserId);
     const to = ensureUser(toUserId);
-    const value = Math.max(0, Math.floor(amount));
     const moved = Math.min(from.fnTokens, value);
-    from.fnTokens -= moved;
-    to.fnTokens += moved;
+    const fromWallet = requireSafeTokenBalance(from.fnTokens - moved);
+    const toWallet = requireSafeTokenBalance(to.fnTokens + moved);
+    from.fnTokens = fromWallet;
+    to.fnTokens = toWallet;
 
     if (moved >= TOKEN_SPIKE_THRESHOLD && shouldLogAnomaly(`large_transfer:${fromUserId}:${toUserId}`)) {
         appendAnomalyEvent("large_wallet_transfer", {
@@ -1001,7 +1093,7 @@ export type PmcPrestigeTier = {
 };
 
 export const PMC_PRESTIGE_TIERS: PmcPrestigeTier[] = [
-    { rank: 0, numeral: "0", label: "Unprestiged", badge: "🪖" },
+    { rank: 0, numeral: "0", label: "Unprestiged", badge: "🐻‍❄️🎅" },
     { rank: 1, numeral: "I", label: "Veteran", badge: "🎖️" },
     { rank: 2, numeral: "II", label: "Elite Veteran", badge: "⚔️" },
     { rank: 3, numeral: "III", label: "Vanguard", badge: "🛡️" },
@@ -1192,15 +1284,19 @@ export function getInventoryCount(userId: string, itemId: string): number {
 }
 
 export function addInventoryItem(userId: string, itemId: string, qty: number): number {
+    if (!Number.isSafeInteger(qty) || qty < 0) throw new Error("Inventory quantity must be a non-negative whole number.");
     const user = ensureUser(userId);
-    user.inventory[itemId] = (user.inventory[itemId] || 0) + Math.max(0, Math.floor(qty));
+    const total = (user.inventory[itemId] || 0) + qty;
+    if (!Number.isSafeInteger(total)) throw new Error("Inventory quantity exceeds the supported safe range.");
+    user.inventory[itemId] = total;
     savePoints();
     return user.inventory[itemId];
 }
 
 export function removeInventoryItem(userId: string, itemId: string, qty: number): number {
+    if (!Number.isSafeInteger(qty) || qty < 0) throw new Error("Inventory quantity must be a non-negative whole number.");
     const user = ensureUser(userId);
-    const next = (user.inventory[itemId] || 0) - Math.max(0, Math.floor(qty));
+    const next = (user.inventory[itemId] || 0) - qty;
     if (next <= 0) {
         delete user.inventory[itemId];
         savePoints();
@@ -1234,6 +1330,14 @@ export function recordGameResult(
     user.gameStats[game] = entry;
     if (game !== "raid") {
         const net = cleanPayout - cleanBet;
+        const history = Array.isArray(user.casinoHistory) ? user.casinoHistory : [];
+        user.casinoHistory = [...history, { timestamp: Date.now(), game, outcome, bet: cleanBet, payout: cleanPayout }].slice(-50);
+        const records = user.casinoRecords || { biggestWin: 0, biggestPayout: 0, biggestBet: 0 };
+        user.casinoRecords = {
+            biggestWin: Math.max(records.biggestWin, net),
+            biggestPayout: Math.max(records.biggestPayout, cleanPayout),
+            biggestBet: Math.max(records.biggestBet, cleanBet)
+        };
         user.casinoJackpotContribution += Math.max(0, Math.floor(cleanBet * 0.01));
         user.casinoXP += Math.max(1, Math.floor(cleanBet / 10)) + (outcome === "win" ? 8 : 0);
         user.casinoVipLevel = Math.min(10, Math.floor(user.casinoXP / 5000));
@@ -1251,6 +1355,7 @@ export function recordGameResult(
         }
         if (entry.played === 1) user.casinoAchievements.push(`🎰 First ${game} session`);
         if (user.casinoStreak > 0 && user.casinoStreak % 10 === 0) user.casinoAchievements.push(`🔥 Casino win streak ${user.casinoStreak}`);
+        grantProgressAchievements(user);
     }
     savePoints();
     return entry;
