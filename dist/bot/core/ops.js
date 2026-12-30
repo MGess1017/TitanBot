@@ -286,6 +286,7 @@ async function runStartupPreflight() {
         config_1.TICKET_DATA_FILE,
         config_1.BALANCE_TELEMETRY_FILE,
         config_1.EVENT_LOG_FILE,
+        config_1.XP_HIGH_WATER_FILE,
         config_1.XP_ROLE_DATA_FILE
     ];
     for (const filePath of writablePaths) {

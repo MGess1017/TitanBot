@@ -9,6 +9,7 @@ const { XP_ROLE_TIERS } = require("../src/bot/xp/roles");
 const pointsFile = path.resolve(__dirname, "..", "src", "data", "points.json");
 const guildId = process.env.DISCORD_GUILD_ID || "1491266115933048914";
 const apply = process.argv.includes("--apply");
+const syncRoles = process.argv.includes("--sync-roles");
 
 function readPoints() {
     const raw = JSON.parse(fs.readFileSync(pointsFile, "utf8"));
@@ -54,35 +55,55 @@ async function main() {
     }
     console.log(JSON.stringify({
         apply,
+        syncRoles,
         memberCount: members.length,
         recoveryCount: updates.length,
         updates
     }, null, 2));
     if (!apply) return;
-    if (!updates.length) return;
-
-    const backup = `${pointsFile}.pre-xp-recovery-${Date.now()}.json`;
-    fs.copyFileSync(pointsFile, backup);
-    const now = Date.now();
-    for (const update of updates) {
-        const existing = users[update.id] && typeof users[update.id] === "object" ? users[update.id] : {};
-        existing.xp = update.after;
-        existing.xpRoleUnlocks = Array.isArray(existing.xpRoleUnlocks) ? existing.xpRoleUnlocks : [];
-        if (!existing.xpRoleUnlocks.some(entry => entry?.roleId === update.roleId)) {
-            existing.xpRoleUnlocks.push({
-                xp: update.after,
-                roleName: update.roleName,
-                roleId: update.roleId,
-                unlockedAt: now
-            });
+    if (updates.length) {
+        const backup = `${pointsFile}.pre-xp-recovery-${Date.now()}.json`;
+        fs.copyFileSync(pointsFile, backup);
+        const now = Date.now();
+        for (const update of updates) {
+            const existing = users[update.id] && typeof users[update.id] === "object" ? users[update.id] : {};
+            existing.xp = update.after;
+            existing.xpRoleUnlocks = Array.isArray(existing.xpRoleUnlocks) ? existing.xpRoleUnlocks : [];
+            if (!existing.xpRoleUnlocks.some(entry => entry?.roleId === update.roleId)) {
+                existing.xpRoleUnlocks.push({
+                    xp: update.after,
+                    roleName: update.roleName,
+                    roleId: update.roleId,
+                    unlockedAt: now
+                });
+            }
+            users[update.id] = existing;
         }
-        users[update.id] = existing;
+        if (wrapped) raw.users = users;
+        const temp = `${pointsFile}.${process.pid}.tmp`;
+        fs.writeFileSync(temp, JSON.stringify(raw, null, 2));
+        fs.renameSync(temp, pointsFile);
+        console.log(`Saved recovery to ${pointsFile}; original snapshot: ${backup}`);
     }
-    if (wrapped) raw.users = users;
-    const temp = `${pointsFile}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(raw, null, 2));
-    fs.renameSync(temp, pointsFile);
-    console.log(`Saved recovery to ${pointsFile}; original snapshot: ${backup}`);
+    if (syncRoles) {
+        const guildRoles = await rest.get(Routes.guildRoles(guildId));
+        const roleIds = new Set(guildRoles.map(role => role.id));
+        const managedTiers = XP_ROLE_TIERS.filter(tier => roleIds.has(tier.roleId));
+        let changed = 0;
+        for (const member of members) {
+            if (member.user.bot) continue;
+            const xp = Math.max(0, Math.floor(Number(users[member.user.id]?.xp) || 0));
+            const expected = managedTiers.filter(tier => xp >= tier.xp).pop();
+            const currentTierIds = managedTiers.filter(tier => member.roles.includes(tier.roleId)).map(tier => tier.roleId);
+            const nextTierIds = expected ? [expected.roleId] : [];
+            if ([...currentTierIds].sort().join(",") === [...nextTierIds].sort().join(",")) continue;
+            const managedSet = new Set(managedTiers.map(tier => tier.roleId));
+            const nextRoles = member.roles.filter(roleId => !managedSet.has(roleId)).concat(nextTierIds);
+            await rest.patch(Routes.guildMember(guildId, member.user.id), { body: { roles: nextRoles } });
+            changed++;
+        }
+        console.log(`Synchronized XP roles for ${changed} member(s).`);
+    }
 }
 
 main().catch(error => {

@@ -8,7 +8,7 @@ import { ALL_ACHIEVEMENTS, ALL_ACHIEVEMENT_BY_ID, CASINO_ACHIEVEMENTS, getNewPro
 import { RAID_CONDITIONS, RAID_MAP_CHOICES } from "../raid/domain";
 import { accrueVoiceXp, isVoiceXpEligible } from "./voiceXp";
 import {
-    addXP, ensureUser, getXPLevel, points, syncProgressAchievements,
+    addXP, ensureUser, getXPLevel, mergeXpHighWater, points, syncProgressAchievements,
     XP_LEVEL_CAP, XP_LEVEL_THRESHOLDS, XP_PROGRESSION_CAP
 } from "../utils";
 const { readBotSource } = require("../../scripts/lib/bot-source") as { readBotSource: () => string };
@@ -110,6 +110,24 @@ async function verifyThresholdRoleApplication(botSource: string): Promise<void> 
 }
 
 async function runXpRoleRecoveryTests(): Promise<void> {
+    const journalRecovery = {
+        version: 1 as const,
+        users: {
+            stale: { xp: 25_000, updatedAt: 20 },
+            corrected: { xp: 50_000, updatedAt: 10 },
+            current: { xp: 10_000, updatedAt: 30 }
+        }
+    };
+    const journalUsers = {
+        stale: { xp: 3_000, lastXP: 20, ownerValueChanges: [] },
+        corrected: { xp: 5_000, lastXP: 0, ownerValueChanges: [{ field: "xp", at: 40 }] },
+        current: { xp: 12_000, lastXP: 30, ownerValueChanges: [] }
+    } as any;
+    const restored = mergeXpHighWater(journalUsers, journalRecovery);
+    assert.equal(journalUsers.stale.xp, 25_000, "a stale disk XP snapshot must recover from the independent high-water journal");
+    assert.equal(journalUsers.corrected.xp, 5_000, "a newer owner XP correction must win over an older journal floor");
+    assert.equal(journalUsers.current.xp, 12_000, "the newer authoritative points XP must not be reduced by the journal");
+    assert.deepEqual(restored, [{ userId: "stale", before: 3_000, after: 25_000 }]);
     assert.equal(XP_LEVEL_CAP, 100);
     assert.equal(XP_LEVEL_THRESHOLDS.length, XP_LEVEL_CAP);
     assert.equal(XP_LEVEL_THRESHOLDS[0], 120_000);

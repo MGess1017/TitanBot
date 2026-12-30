@@ -11,40 +11,40 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0xdc2626;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-074",
-    title: "FNTCORD — Patch 074: XP Role Recovery & Raid Clarity",
-    intro: "XP tier roles now have an explicit live-role recovery safeguard, affected members were restored to verified role floors, and the raid/gear clarity improvements remain included.",
+    id: "fnt-patch-075",
+    title: "FNTCORD — Patch 075: Durable XP Protection & Historical Recovery",
+    intro: "December 16 leaderboard evidence was used to restore exact top-member XP totals, and Server XP now has an independent high-water journal that prevents stale restarts from lowering earned progression.",
     sections: [
         {
             name: "01 • XP Recovery",
             lines: [
-                "Affected human members were restored to at least the XP threshold of the tier role they still held on Discord.",
-                "Recovery skipped bots, preserved higher existing XP, and changed no Access Point balances or unrelated player fields."
+                "Ten leaderboard totals from December 16 were restored by exact verified value, while all later higher XP floors remained intact.",
+                "Recovery skipped bots and changed no Access Point balances or unrelated player fields."
             ]
         },
         {
             name: "02 • Repeatable Safeguard",
             lines: [
-                "A dry-run-first recovery command compares live role membership with disk and creates a backup before applying any repair.",
-                "The tool only raises missing XP to proven tier floors; it never lowers a member's XP."
+                "An independent XP high-water journal now reconciles stale points snapshots on startup and updates after earned XP gains.",
+                "The recovery command still dry-runs live role floors first, backs up before apply, and can synchronize tier roles after exact restoration."
             ]
         },
         {
             name: "03 • Owned Gear Picker",
             lines: [
-                "Repair, insure, craft, upgrade, dismantle and loadout flows can select owned items by display name.",
-                "Exact Item ID entry remains available as a compatibility fallback."
+                "Owned gear selection and phased raid planning/results from Patch 073 remain included.",
+                "No item, route, boss, reward or tactical record was removed."
             ]
         },
         {
             name: "04 • Clear Raid Paths",
             lines: [
-                "Raid intel and results now follow numbered planning, route, encounter, rewards and tactical phases.",
-                "No route choice, stat, boss detail, reward, progression or AP behavior was removed."
+                "Owner XP corrections remain authoritative through their durable receipts, so legitimate deliberate reductions still work.",
+                "The XP journal is isolated from AP, PMC XP, FN Token$, inventories, achievements and raid records."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 074 • XP Role Recovery & Raid Clarity"
+    footer: "FNTCORD • Patch 075 • Durable XP Protection & Historical Recovery"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

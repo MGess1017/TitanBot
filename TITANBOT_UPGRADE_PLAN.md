@@ -112,6 +112,9 @@
 - [x] Restored each affected member to the conservative minimum XP required by the highest role currently held.
 - [x] Preserved every higher existing XP value, skipped bot accounts, and verified zero AP or unrelated field changes.
 - [x] Created a pre-recovery `points.json` snapshot and added a dry-run-first repeatable recovery command.
+- [x] Restored exact December 16 leaderboard totals for GzaWizZ, FN LaW, CupOfIce, FN zThumps, pesticid3s, Kawasaki, Unknown Exit, Sciptling, LeKerm and Highkey FENT; existing later-higher floors were preserved.
+- [x] Added an XP-only high-water journal with startup stale-snapshot reconciliation and authoritative owner-correction handling.
+- [x] Added optional role synchronization to the recovery command for exact restored tier assignments.
 
 ## Important Findings
 

@@ -38,6 +38,7 @@ export const XP_ROLE_METRICS_FILE = path.resolve(BOT_SRC_DIR, "../src/data/xp-ro
 export const MAX_XP_ROLE_THRESHOLD = 500_000_000;
 export const POINTS_DATA_FILE = path.resolve(BOT_SRC_DIR, "../src/data/points.json");
 export const POINTS_BACKUP_FILE = `${POINTS_DATA_FILE}.bak`;
+export const XP_HIGH_WATER_FILE = path.resolve(BOT_SRC_DIR, "../src/data/xp-high-water.json");
 export const EVENT_LOG_FILE = path.resolve(BOT_SRC_DIR, "../src/data/events.jsonl");
 export const BALANCE_TELEMETRY_FILE = path.resolve(BOT_SRC_DIR, "../src/data/balance-telemetry.json");
 export const METRICS_DATA_FILE = path.resolve(BOT_SRC_DIR, "../src/data/runtime-metrics.json");

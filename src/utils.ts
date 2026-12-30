@@ -26,6 +26,10 @@ import type { BlackjackRound } from "./game/blackjack";
 import type { ClanBankState, PersonalRaidState } from "./game/bankingTypes";
 
 export const MIN_CASINO_LIMIT = 1;
+const xpHighWaterFile = path.resolve(__dirname, "../src/data/xp-high-water.json");
+
+export type XpHighWaterEntry = { xp: number; updatedAt: number };
+export type XpHighWaterSnapshot = { version: 1; users: Record<string, XpHighWaterEntry> };
 
 export type UserState = {
     ownerValueChanges?: OwnerValueChange[];
@@ -465,9 +469,56 @@ function readPointsFile(): PointsFileShape {
     return readJsonSnapshot(pointsFile, parsePointsShape, { users: {}, clanBanks: {} });
 }
 
+function parseXpHighWater(raw: unknown): XpHighWaterSnapshot | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const source = raw as Partial<XpHighWaterSnapshot>;
+    if (!source.users || typeof source.users !== "object" || Array.isArray(source.users)) return null;
+    const users: Record<string, XpHighWaterEntry> = {};
+    for (const [userId, value] of Object.entries(source.users)) {
+        if (!value || typeof value !== "object") continue;
+        const entry = value as Partial<XpHighWaterEntry>;
+        if (!Number.isSafeInteger(entry.xp) || Number(entry.xp) < 0) continue;
+        users[userId] = {
+            xp: Number(entry.xp),
+            updatedAt: Number.isSafeInteger(entry.updatedAt) ? Number(entry.updatedAt) : 0
+        };
+    }
+    return { version: 1, users };
+}
+
+function readXpHighWater(): XpHighWaterSnapshot {
+    return readJsonSnapshot(xpHighWaterFile, parseXpHighWater, { version: 1, users: {} });
+}
+
+export function mergeXpHighWater(
+    users: Record<string, UserState>,
+    journal: XpHighWaterSnapshot
+): Array<{ userId: string; before: number; after: number }> {
+    const recovered: Array<{ userId: string; before: number; after: number }> = [];
+    for (const [userId, user] of Object.entries(users)) {
+        const diskXp = Math.max(0, Math.floor(Number(user.xp) || 0));
+        const lastOwnerXpCorrection = Math.max(0, ...(user.ownerValueChanges || [])
+            .filter(change => change.field === "xp")
+            .map(change => change.at));
+        const journalEntry = journal.users[userId];
+        const ownerCorrectionIsNewer = lastOwnerXpCorrection > (journalEntry?.updatedAt || 0);
+        if (journalEntry && journalEntry.xp > diskXp && !ownerCorrectionIsNewer) {
+            recovered.push({ userId, before: diskXp, after: journalEntry.xp });
+            user.xp = journalEntry.xp;
+        }
+        journal.users[userId] = {
+            xp: ownerCorrectionIsNewer ? diskXp : Math.max(diskXp, journalEntry?.xp || 0, user.xp),
+            updatedAt: Math.max(lastOwnerXpCorrection, Number(user.lastXP) || 0, journalEntry?.updatedAt || 0)
+        };
+    }
+    return recovered;
+}
+
 const store = readPointsFile();
+const xpHighWater = readXpHighWater();
 export const points: Record<string, UserState> = store.users;
 export const clanBanks: Record<string, ClanBankState> = store.clanBanks;
+mergeXpHighWater(points, xpHighWater);
 
 function pointsSnapshot(): PointsFileShape {
     return { users: points, clanBanks };
@@ -475,6 +526,15 @@ function pointsSnapshot(): PointsFileShape {
 
 function shouldSkipPointsPersistence(): boolean {
     return process.env.RUNTIME_TEST_NO_POINTS_SAVE === "1";
+}
+
+function persistXpHighWater(userId: string, xp: number, authoritative = false): void {
+    if (shouldSkipPointsPersistence()) return;
+    const safeXp = Math.max(0, Math.floor(xp));
+    const existing = xpHighWater.users[userId];
+    if (!authoritative && existing && existing.xp >= safeXp) return;
+    xpHighWater.users[userId] = { xp: safeXp, updatedAt: Date.now() };
+    writeJsonSnapshotSync(xpHighWaterFile, xpHighWater);
 }
 
 let pointsSaveBatchDepth = 0;
@@ -487,6 +547,7 @@ export function savePoints(): void {
         deferredPointsSaves += 1;
         return;
     }
+
     // Runtime tests can disable disk writes to avoid polluting live JSON stores.
     if (shouldSkipPointsPersistence()) return;
     writePointsFileAtomic(pointsSnapshot());
@@ -521,7 +582,10 @@ export function applyOwnerValueChange(change: OwnerValueChange): void {
         }
         if (change.field === "bankTokens") user.bankUpdatedAt = Date.now();
         user.ownerValueChanges = [...(user.ownerValueChanges || []), change].slice(-50);
-        if (!shouldSkipPointsPersistence()) writeJsonSnapshotSync(pointsFile, pointsSnapshot());
+        if (!shouldSkipPointsPersistence()) {
+            writeJsonSnapshotSync(pointsFile, pointsSnapshot());
+            if (change.field === "xp") persistXpHighWater(change.targetId, change.after, true);
+        }
     } catch (error) {
         for (const key of Object.keys(user) as Array<keyof UserState>) if (!(key in previous)) delete user[key];
         Object.assign(user, previous);
@@ -881,6 +945,7 @@ export function syncProgressAchievements(userId: string): ProgressAchievement[] 
     const user = ensureUser(userId);
     const ownedBefore = user.cosmetics.owned.length;
     const unlocked = grantProgressAchievements(user);
+    persistXpHighWater(userId, user.xp);
     if (unlocked.length || user.cosmetics.owned.length !== ownedBefore) savePoints();
     return unlocked;
 }
@@ -1024,6 +1089,7 @@ export function addXP(userId: string, amount: number): number {
     points[userId].xp = Math.max(points[userId].xp, user.xp);
     points[userId].lastXP = Math.max(points[userId].lastXP, user.lastXP);
     grantProgressAchievements(user);
+    persistXpHighWater(userId, user.xp);
 
     savePoints();
     return user.xp;

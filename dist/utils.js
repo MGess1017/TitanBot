@@ -12,6 +12,7 @@ exports.getSirGruStats = getSirGruStats;
 exports.getSirGruRaidBonuses = getSirGruRaidBonuses;
 exports.ensureSirGruFollower = ensureSirGruFollower;
 exports.awardSirGruRaidXp = awardSirGruRaidXp;
+exports.mergeXpHighWater = mergeXpHighWater;
 exports.savePoints = savePoints;
 exports.applyOwnerValueChange = applyOwnerValueChange;
 exports.getPointsSaveHealth = getPointsSaveHealth;
@@ -79,6 +80,7 @@ const profileIdentity_1 = require("./game/profileIdentity");
 const playerProgression_1 = require("./game/playerProgression");
 const universalInventory_1 = require("./game/universalInventory");
 exports.MIN_CASINO_LIMIT = 1;
+const xpHighWaterFile = path_1.default.resolve(__dirname, "../src/data/xp-high-water.json");
 exports.FOLLOWER_SUPPORT_ROLES = {
     balanced: { label: "Balanced", description: "Standard support across all raid bonuses." },
     scout: { label: "Scout", description: "25% stronger follower extraction bonus; 25% less follower token bonus." },
@@ -355,14 +357,69 @@ function writePointsFileAtomic(data) {
 function readPointsFile() {
     return (0, jsonPersistence_1.readJsonSnapshot)(pointsFile, parsePointsShape, { users: {}, clanBanks: {} });
 }
+function parseXpHighWater(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+        return null;
+    const source = raw;
+    if (!source.users || typeof source.users !== "object" || Array.isArray(source.users))
+        return null;
+    const users = {};
+    for (const [userId, value] of Object.entries(source.users)) {
+        if (!value || typeof value !== "object")
+            continue;
+        const entry = value;
+        if (!Number.isSafeInteger(entry.xp) || Number(entry.xp) < 0)
+            continue;
+        users[userId] = {
+            xp: Number(entry.xp),
+            updatedAt: Number.isSafeInteger(entry.updatedAt) ? Number(entry.updatedAt) : 0
+        };
+    }
+    return { version: 1, users };
+}
+function readXpHighWater() {
+    return (0, jsonPersistence_1.readJsonSnapshot)(xpHighWaterFile, parseXpHighWater, { version: 1, users: {} });
+}
+function mergeXpHighWater(users, journal) {
+    const recovered = [];
+    for (const [userId, user] of Object.entries(users)) {
+        const diskXp = Math.max(0, Math.floor(Number(user.xp) || 0));
+        const lastOwnerXpCorrection = Math.max(0, ...(user.ownerValueChanges || [])
+            .filter(change => change.field === "xp")
+            .map(change => change.at));
+        const journalEntry = journal.users[userId];
+        const ownerCorrectionIsNewer = lastOwnerXpCorrection > (journalEntry?.updatedAt || 0);
+        if (journalEntry && journalEntry.xp > diskXp && !ownerCorrectionIsNewer) {
+            recovered.push({ userId, before: diskXp, after: journalEntry.xp });
+            user.xp = journalEntry.xp;
+        }
+        journal.users[userId] = {
+            xp: ownerCorrectionIsNewer ? diskXp : Math.max(diskXp, journalEntry?.xp || 0, user.xp),
+            updatedAt: Math.max(lastOwnerXpCorrection, Number(user.lastXP) || 0, journalEntry?.updatedAt || 0)
+        };
+    }
+    return recovered;
+}
 const store = readPointsFile();
+const xpHighWater = readXpHighWater();
 exports.points = store.users;
 exports.clanBanks = store.clanBanks;
+mergeXpHighWater(exports.points, xpHighWater);
 function pointsSnapshot() {
     return { users: exports.points, clanBanks: exports.clanBanks };
 }
 function shouldSkipPointsPersistence() {
     return process.env.RUNTIME_TEST_NO_POINTS_SAVE === "1";
+}
+function persistXpHighWater(userId, xp, authoritative = false) {
+    if (shouldSkipPointsPersistence())
+        return;
+    const safeXp = Math.max(0, Math.floor(xp));
+    const existing = xpHighWater.users[userId];
+    if (!authoritative && existing && existing.xp >= safeXp)
+        return;
+    xpHighWater.users[userId] = { xp: safeXp, updatedAt: Date.now() };
+    (0, jsonPersistence_1.writeJsonSnapshotSync)(xpHighWaterFile, xpHighWater);
 }
 let pointsSaveBatchDepth = 0;
 let pointsSaveBatchDirty = false;
@@ -416,8 +473,11 @@ function applyOwnerValueChange(change) {
         if (change.field === "bankTokens")
             user.bankUpdatedAt = Date.now();
         user.ownerValueChanges = [...(user.ownerValueChanges || []), change].slice(-50);
-        if (!shouldSkipPointsPersistence())
+        if (!shouldSkipPointsPersistence()) {
             (0, jsonPersistence_1.writeJsonSnapshotSync)(pointsFile, pointsSnapshot());
+            if (change.field === "xp")
+                persistXpHighWater(change.targetId, change.after, true);
+        }
     }
     catch (error) {
         for (const key of Object.keys(user))
@@ -818,6 +878,7 @@ function syncProgressAchievements(userId) {
     const user = ensureUser(userId);
     const ownedBefore = user.cosmetics.owned.length;
     const unlocked = grantProgressAchievements(user);
+    persistXpHighWater(userId, user.xp);
     if (unlocked.length || user.cosmetics.owned.length !== ownedBefore)
         savePoints();
     return unlocked;
@@ -942,6 +1003,7 @@ function addXP(userId, amount) {
     exports.points[userId].xp = Math.max(exports.points[userId].xp, user.xp);
     exports.points[userId].lastXP = Math.max(exports.points[userId].lastXP, user.lastXP);
     grantProgressAchievements(user);
+    persistXpHighWater(userId, user.xp);
     savePoints();
     return user.xp;
 }
