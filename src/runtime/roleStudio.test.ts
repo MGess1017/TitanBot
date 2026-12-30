@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-    buildRoleStudioHome, buildRoleStudioRegion, COUNTRY_ROLES, ROLE_STUDIO_REGIONS, SPECIAL_ROLES
+    buildRoleStudioHome, buildRoleStudioRegion, COUNTRY_ROLES, GAME_ROLES, ROLE_STUDIO_REGIONS, SPECIAL_ROLES
 } from "../features/roleStudio";
 
 const home = buildRoleStudioHome();
@@ -9,9 +9,13 @@ assert.equal(new Set(COUNTRY_ROLES.map(country => country.code)).size, COUNTRY_R
 assert.equal(SPECIAL_ROLES.length, 25, "the signal, identity and region catalog fits one Discord select menu");
 assert.equal(new Set(SPECIAL_ROLES.map(role => role.id)).size, SPECIAL_ROLES.length);
 assert.ok(SPECIAL_ROLES.some(role => role.id === "updates_ping"));
-assert.equal(home.components.length, 2);
+assert.equal(GAME_ROLES.length, 4);
+assert.equal(GAME_ROLES.find(role => role.id === "rob_run")?.color, 0x8b5cf6);
+assert.equal(GAME_ROLES.find(role => role.id === "escape_from_tarkov")?.name, "🎒 EFT");
+assert.equal(home.components.length, 3);
 assert.equal(home.components[1].components.length, 1);
 assert.equal(home.components[1].components[0].options.length, 25);
+assert.equal(home.components[2].components[0].options.length, 4);
 
 for (const region of ROLE_STUDIO_REGIONS) {
     const countries = COUNTRY_ROLES.filter(country => country.region === region.id);

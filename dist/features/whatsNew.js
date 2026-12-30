@@ -11,40 +11,40 @@ const discord_js_1 = require("discord.js");
 const brand_1 = require("../bot/ui/brand");
 exports.WHATS_NEW_COLOR = 0xdc2626;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-076",
-    title: "FNTCORD — Patch 076: Pet Sanctuary Full Recovery",
-    intro: "The complete production pet sanctuary was recovered from the verified VPS SQLite snapshot, merged with newer eggs, and protected against any future empty-store backup overwrite.",
+    id: "fnt-patch-077",
+    title: "FNTCORD — Patch 077: Game Identity Signals",
+    intro: "Signal Studio now includes cosmetic game identity roles for Rob Run, EFT / Escape from Tarkov, Valorant and CSGO in the permanent role channel.",
     sections: [
         {
-            name: "01 • Full Pet Recovery",
+            name: "01 • Cosmetic Game Roles",
             lines: [
-                "Restored 209 pets, 72 prior eggs, 479 archive records, 309 ancestry records, trades, battles, hatchery settings, showcase state and cosmetics.",
-                "Merged the two newest post-reset eggs, bringing the restored sanctuary to 209 pets and 74 eggs without duplication."
+                "Choose Rob Run, EFT, Valorant or CSGO directly from the Signal Studio game selector.",
+                "Every game role is reversible, unhoisted, unmentionable and cosmetic only."
             ]
         },
         {
-            name: "02 • Reset Prevention",
+            name: "02 • Rob Run Purple",
             lines: [
-                "Pet startup now refuses to continue when an empty active store is paired with a non-empty pet backup.",
-                "Backups now fail closed instead of replacing a healthy non-empty pet database with an empty snapshot."
+                "Rob Run uses the requested purple role color while retaining the FNT game identity style.",
+                "Selecting a game again removes it at any time."
             ]
         },
         {
-            name: "03 • Verified Favorites",
+            name: "03 • Dedicated Game Studio",
             lines: [
-                "Rimefang Beast and the selected-pet, recent-pet, collection, showcase and hatchery state were restored from the authoritative VPS database.",
-                "The recovery preserves newer eggs by ID and keeps the SQLite integrity check at OK."
+                "Game roles use a dedicated selector, preserving all 25 existing signal and identity roles without removing anything.",
+                "The existing permanent Signal Studio panel updates in channel 1578327971503149157."
             ]
         },
         {
-            name: "04 • Recovery Tooling",
+            name: "04 • Safety",
             lines: [
-                "A dry-run-first pet recovery command validates source/current integrity and reports all table counts before apply.",
-                "Pet and XP protection remain isolated from AP, FN Token$, PMC XP and unrelated player data."
+                "Game roles do not change permissions, AP, XP, rewards, raids, tokens, inventory or moderation authority.",
+                "Role creation and toggling remain audited and Discord-authorized."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 076 • Pet Sanctuary Full Recovery"
+    footer: "FNTCORD • Patch 077 • Game Identity Signals"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     const theme = (0, brand_1.getDigitalCommandTheme)("holiday announcement");

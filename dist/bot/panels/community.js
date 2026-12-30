@@ -65,6 +65,22 @@ async function upsertSelfRoleSelectorForGuild(guild) {
         if (role)
             (0, audit_1.appendAuditEvent)("role_studio_special_created", { guildId: guild.id, roleId: role.id, key: definition.id });
     }
+    for (const definition of roleStudio_1.GAME_ROLES) {
+        if (guild.roles.cache.some(role => role.name === definition.name))
+            continue;
+        const role = await guild.roles.create({
+            name: definition.name,
+            color: definition.color,
+            hoist: false,
+            mentionable: false,
+            reason: `FNT Role Studio: provision cosmetic game role ${definition.description}`
+        }).catch(error => {
+            console.warn(`[roleStudio] Could not provision ${definition.name}:`, error);
+            return null;
+        });
+        if (role)
+            (0, audit_1.appendAuditEvent)("role_studio_game_created", { guildId: guild.id, roleId: role.id, key: definition.id });
+    }
     const payload = (0, roleStudio_1.buildRoleStudioHome)();
     const storedMessageId = (0, store_1.getGuildPanelMessageId)(guild.id, "roleSelector");
     if (storedMessageId) {
@@ -146,6 +162,21 @@ async function handleRoleStudioInteraction(interaction) {
                     hoist: false,
                     mentionable: false,
                     reason: `FNT Role Studio selection: ${definition.id}`
+                }), definition.name);
+            return true;
+        }
+        if (interaction.customId === roleStudio_1.ROLE_STUDIO_GAME_ID && interaction.isStringSelectMenu()) {
+            const definition = roleStudio_1.GAME_ROLES.find(role => role.id === interaction.values[0]);
+            if (!definition)
+                throw new Error("That cosmetic game role is unavailable.");
+            await guildRoleToggle(interaction, guild => guild.roles.cache.find(role => role.name === definition.name)
+                ? Promise.resolve(guild.roles.cache.find(role => role.name === definition.name))
+                : guild.roles.create({
+                    name: definition.name,
+                    color: definition.color,
+                    hoist: false,
+                    mentionable: false,
+                    reason: `FNT Role Studio cosmetic game selection: ${definition.id}`
                 }), definition.name);
             return true;
         }

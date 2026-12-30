@@ -8,6 +8,7 @@ export const ROLE_STUDIO_PREFIX = "rolestudio:";
 export const ROLE_STUDIO_HOME_ID = `${ROLE_STUDIO_PREFIX}home`;
 export const ROLE_STUDIO_REGION_ID = `${ROLE_STUDIO_PREFIX}region`;
 export const ROLE_STUDIO_SPECIAL_ID = `${ROLE_STUDIO_PREFIX}special`;
+export const ROLE_STUDIO_GAME_ID = `${ROLE_STUDIO_PREFIX}game`;
 export const ROLE_STUDIO_COUNTRY_ID = `${ROLE_STUDIO_PREFIX}country`;
 export const ROLE_STUDIO_PAGE_PREFIX = `${ROLE_STUDIO_PREFIX}page:`;
 
@@ -66,6 +67,13 @@ export const SPECIAL_ROLES: SpecialRoleDefinition[] = [
     ,{ id: "region_oceania", name: "🌊 Oceania Region", emoji: "🌊", color: 0x14b8a6, description: "Broad regional identity for Oceania" }
 ];
 
+export const GAME_ROLES: SpecialRoleDefinition[] = [
+    { id: "rob_run", name: "🟪 Rob Run", emoji: "🎮", color: 0x8b5cf6, description: "Play Rob Run with the community" },
+    { id: "escape_from_tarkov", name: "🎒 EFT", emoji: "🎒", color: 0x4b5563, description: "Play Escape from Tarkov with the community" },
+    { id: "valorant", name: "🎯 Valorant", emoji: "🎯", color: 0xef4444, description: "Play Valorant with the community" },
+    { id: "csgo", name: "🔫 CSGO", emoji: "🔫", color: 0xf59e0b, description: "Play CSGO with the community" }
+];
+
 export function flagFromCode(code: string): string {
     return [...code.toUpperCase()].map(letter => String.fromCodePoint(127397 + letter.charCodeAt(0))).join("");
 }
@@ -102,7 +110,8 @@ export function buildRoleStudioHome(): RoleStudioPayload {
         .addFields(
             { name: "🌍 Country Flags", value: `${COUNTRY_ROLES.length} country roles across five regional studios. Roles appear only after someone selects them, protecting server capacity.`, inline: false },
             { name: "🔔 Signal Profiles", value: "Choose only the ping types you want: updates, announcements, events, raids, LFG, giveaways, tournaments, creators, or patch notes.", inline: false },
-            { name: "✨ FNT Identity", value: "Competitive, casual, night owl, creator, developer, music, collector, squad leader, mentor, and more.", inline: false }
+            { name: "✨ FNT Identity", value: "Competitive, casual, night owl, creator, developer, music, collector, squad leader, mentor, and more.", inline: false },
+            { name: "🎮 Game Signals", value: "Toggle Rob Run, EFT / Escape from Tarkov, Valorant, or CSGO. These roles are cosmetic identity only.", inline: false }
         )
         .setFooter({ text: "FNTCORD / ROLE STUDIO / CHOOSE YOUR OWN IDENTITY" })
         .setTimestamp();
@@ -121,6 +130,15 @@ export function buildRoleStudioHome(): RoleStudioPayload {
             new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
                 new StringSelectMenuBuilder().setCustomId(ROLE_STUDIO_SPECIAL_ID).setPlaceholder("Toggle an FNT signal or identity role")
                     .addOptions(SPECIAL_ROLES.slice(0, 25).map(role => ({
+                        label: role.name.slice(0, 100),
+                        value: role.id,
+                        emoji: role.emoji,
+                        description: role.description.slice(0, 100)
+                    })))
+            ).toJSON(),
+            new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                new StringSelectMenuBuilder().setCustomId(ROLE_STUDIO_GAME_ID).setPlaceholder("Toggle a game you play")
+                    .addOptions(GAME_ROLES.map(role => ({
                         label: role.name.slice(0, 100),
                         value: role.id,
                         emoji: role.emoji,

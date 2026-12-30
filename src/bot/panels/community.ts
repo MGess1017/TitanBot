@@ -11,6 +11,7 @@ import { getGuildPanelMessageId, setGuildPanelMessageId } from "../moderation/st
 import { brandLiveEmbed } from "../ui/embeds";
 import {
     buildRoleStudioHome, buildRoleStudioRegion, COUNTRY_ROLES, countryRoleName, ROLE_STUDIO_COUNTRY_ID,
+    GAME_ROLES, ROLE_STUDIO_GAME_ID,
     ROLE_STUDIO_HOME_ID, ROLE_STUDIO_PAGE_PREFIX, ROLE_STUDIO_REGION_ID, ROLE_STUDIO_SPECIAL_ID,
     ROLE_STUDIO_PREFIX, SPECIAL_ROLES, type CountryRoleDefinition
 } from "../../features/roleStudio";
@@ -73,6 +74,20 @@ export async function upsertSelfRoleSelectorForGuild(guild: Guild): Promise<void
             return null;
         });
         if (role) appendAuditEvent("role_studio_special_created", { guildId: guild.id, roleId: role.id, key: definition.id });
+    }
+    for (const definition of GAME_ROLES) {
+        if (guild.roles.cache.some(role => role.name === definition.name)) continue;
+        const role = await guild.roles.create({
+            name: definition.name,
+            color: definition.color,
+            hoist: false,
+            mentionable: false,
+            reason: `FNT Role Studio: provision cosmetic game role ${definition.description}`
+        }).catch(error => {
+            console.warn(`[roleStudio] Could not provision ${definition.name}:`, error);
+            return null;
+        });
+        if (role) appendAuditEvent("role_studio_game_created", { guildId: guild.id, roleId: role.id, key: definition.id });
     }
     const payload = buildRoleStudioHome();
     const storedMessageId = getGuildPanelMessageId(guild.id, "roleSelector");
@@ -157,6 +172,20 @@ export async function handleRoleStudioInteraction(interaction: Interaction): Pro
                     hoist: false,
                     mentionable: false,
                     reason: `FNT Role Studio selection: ${definition.id}`
+                }), definition.name);
+            return true;
+        }
+        if (interaction.customId === ROLE_STUDIO_GAME_ID && interaction.isStringSelectMenu()) {
+            const definition = GAME_ROLES.find(role => role.id === interaction.values[0]);
+            if (!definition) throw new Error("That cosmetic game role is unavailable.");
+            await guildRoleToggle(interaction, guild => guild.roles.cache.find(role => role.name === definition.name)
+                ? Promise.resolve(guild.roles.cache.find(role => role.name === definition.name)!)
+                : guild.roles.create({
+                    name: definition.name,
+                    color: definition.color,
+                    hoist: false,
+                    mentionable: false,
+                    reason: `FNT Role Studio cosmetic game selection: ${definition.id}`
                 }), definition.name);
             return true;
         }
