@@ -13,7 +13,17 @@ export const BRAND_LOGOS = [
     { id: "bloodline-chief", name: "Bloodline Chief", description: "Deep-crimson pulse and close command crop" },
     { id: "snowstorm-vanguard", name: "Snowstorm Vanguard", description: "Bright snow over black tactical armor" },
     { id: "crimson-extraction", name: "Crimson Extraction", description: "Action-focused crop and red target glow" },
-    { id: "nightfall-santa", name: "Nightfall Santa", description: "Near-black profile with crisp red outline" }
+    { id: "nightfall-santa", name: "Nightfall Santa", description: "Near-black profile with crisp red outline" },
+    { id: "new-year-operator", name: "New Year Operator", description: "Gold, blue and white animated midnight fireworks" },
+    { id: "crimson-cupid", name: "Crimson Cupid", description: "Animated rose hearts around the tactical B3AR" },
+    { id: "lucky-warden", name: "Lucky Warden", description: "Floating green clovers and spring command glow" },
+    { id: "spring-sentinel", name: "Spring Sentinel", description: "Soft violet and cyan animated spring petals" },
+    { id: "service-guardian", name: "Service Guardian", description: "Red, white and blue stars for remembrance service" },
+    { id: "liberty-vanguard", name: "Liberty Vanguard", description: "Animated patriotic fireworks around B3AR" },
+    { id: "forge-operator", name: "Forge Operator", description: "Gold and ember sparks for Labor Day operations" },
+    { id: "hallow-warden", name: "Hallow Warden", description: "Orange, violet and green animated night spirits" },
+    { id: "honor-guard", name: "Honor Guard", description: "Gold and crimson animated service stars" },
+    { id: "harvest-chief", name: "Harvest Chief", description: "Warm animated autumn leaves and harvest gold" }
 ] as const;
 export type BrandLogoId = typeof BRAND_LOGOS[number]["id"];
 
@@ -27,7 +37,8 @@ export const BRAND_BANNERS = [
     { id: "royal-gold", name: "FNT Royal Gold", description: "Gold lightning and premium tactical motion" },
     { id: "winter-white", name: "FNT Winter White", description: "White snow, steel highlights and running B3AR" },
     { id: "neon-pink", name: "FNT Neon Pink", description: "Pink neon energy with black/red tactical armor" },
-    { id: "stealth-crimson", name: "FNT Stealth Crimson", description: "Dark stealth runner with deep crimson lightning" }
+    { id: "stealth-crimson", name: "FNT Stealth Crimson", description: "Dark stealth runner with deep crimson lightning" },
+    { id: "firework-finale", name: "FNT Firework Finale", description: "Layered midnight fireworks, gold command frame and animated New Year presentation" }
 ] as const;
 export type BrandBannerId = typeof BRAND_BANNERS[number]["id"];
 
@@ -140,43 +151,43 @@ type CalendarParts = { year: number; month: number; day: number };
 
 const HOLIDAY_DRAFTS: Record<BrandHolidayId, Omit<BrandHoliday, "id" | "startsAt" | "endsAt">> = {
     "new-year": { name: "New Year Fireworks", description: "Royal gold, electric light and midnight celebration styling.", draft: {
-        logo: "midnight-warden", banner: "royal-gold", emoji: "fireworks",
+        logo: "new-year-operator", banner: "firework-finale", emoji: "fireworks",
         primaryColor: "#FACC15", secondaryColor: "#090713", accentColor: "#0EA5E9"
     } },
     valentines: { name: "Valentine's Command", description: "Neon rose, crimson glow and celebration accents.", draft: {
-        logo: "bloodline-chief", banner: "neon-pink", emoji: "heart",
+        logo: "crimson-cupid", banner: "neon-pink", emoji: "heart",
         primaryColor: "#EC4899", secondaryColor: "#16060F", accentColor: "#9D174D"
     } },
     "st-patricks": { name: "Lucky Ops", description: "Tactical green and clover-circuit presentation.", draft: {
-        logo: "shadow-ops", banner: "toxic-green", emoji: "clover",
+        logo: "lucky-warden", banner: "toxic-green", emoji: "clover",
         primaryColor: "#22C55E", secondaryColor: "#041008", accentColor: "#166534"
     } },
     easter: { name: "Spring Signal", description: "Soft violet, frost white and spring command accents.", draft: {
-        logo: "winter-watch", banner: "frost-cyan", emoji: "egg",
+        logo: "spring-sentinel", banner: "frost-cyan", emoji: "egg",
         primaryColor: "#A855F7", secondaryColor: "#0A0712", accentColor: "#67E8F9"
     } },
     "memorial-day": { name: "Memorial Honor", description: "Respectful service colors with a restrained tactical finish.", draft: {
-        logo: "crimson-guard", banner: "stealth-crimson", emoji: "medal",
+        logo: "service-guardian", banner: "stealth-crimson", emoji: "medal",
         primaryColor: "#DC2626", secondaryColor: "#050505", accentColor: "#1D4ED8"
     } },
     "independence-day": { name: "Freedom Protocol", description: "Red, white and blue fireworks presentation.", draft: {
-        logo: "redline-elite", banner: "plasma-blue", emoji: "flag",
+        logo: "liberty-vanguard", banner: "firework-finale", emoji: "flag",
         primaryColor: "#EF4444", secondaryColor: "#050A14", accentColor: "#38BDF8"
     } },
     "labor-day": { name: "Labor Day Ops", description: "Steel, crimson and gold operational styling.", draft: {
-        logo: "crimson-extraction", banner: "royal-gold", emoji: "gear",
+        logo: "forge-operator", banner: "royal-gold", emoji: "gear",
         primaryColor: "#F59E0B", secondaryColor: "#0B0B0B", accentColor: "#991B1B"
     } },
     halloween: { name: "Nightfall Ops", description: "Void-purple shadows, ember orange and night-watch details.", draft: {
-        logo: "nightfall-santa", banner: "void-purple", emoji: "pumpkin",
+        logo: "hallow-warden", banner: "void-purple", emoji: "pumpkin",
         primaryColor: "#F97316", secondaryColor: "#0B0714", accentColor: "#7E22CE"
     } },
     "veterans-day": { name: "Veterans Honor", description: "Gold service details with a disciplined crimson command frame.", draft: {
-        logo: "bloodline-chief", banner: "royal-gold", emoji: "medal",
+        logo: "honor-guard", banner: "royal-gold", emoji: "medal",
         primaryColor: "#FACC15", secondaryColor: "#090909", accentColor: "#991B1B"
     } },
     thanksgiving: { name: "Harvest Operations", description: "Warm ember, harvest gold and autumn command colors.", draft: {
-        logo: "frostbite-operator", banner: "ember-orange", emoji: "harvest",
+        logo: "harvest-chief", banner: "ember-orange", emoji: "harvest",
         primaryColor: "#F97316", secondaryColor: "#130805", accentColor: "#A16207"
     } },
     christmas: { name: "Tactical Christmas", description: "Winter white, signal red and approved Santa command styling.", draft: {

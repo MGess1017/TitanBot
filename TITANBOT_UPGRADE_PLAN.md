@@ -79,6 +79,14 @@
 - [x] Expose Holiday Brand Studio directly in the private Command Hub dashboard for configured owners only.
 - [x] Keep automatic and manual theme changes presentation-only, with no AP, reward, odds or progression changes.
 
+### Batch 9 — Seasonal B3AR Art Collection
+
+- [x] Add ten optimized animated seasonal B3AR logo/GIF variants covering major holiday windows.
+- [x] Add a dedicated 24-frame New Year / Independence Day fireworks banner with layered animated bursts and trails.
+- [x] Map each automatic holiday window to its matching mascot, banner, emoji and palette.
+- [x] Document the distinct effect of palette, logo and banner controls directly in Patch 071.
+- [x] Keep every generated mascot below Discord's 256 KB animated emoji limit and make art regeneration deterministic.
+
 ## Important Findings
 
 - Startup over-limit slash catalogs now fail closed before registration: `src/bot.ts`.
@@ -106,6 +114,7 @@
 - [x] Full `npm run verify:all` passed after Batch 7 on 2026-12-30, including build, AP/command contracts, data integrity, premium checks, preflight and every runtime test group.
 - [x] Full `npm run verify:all` passed after Batch 8 on 2026-12-30, including holiday date, owner automation and Command Hub integration checks.
 - [x] PM2 remained online beyond the 20-second minimum uptime after the credential-corrected restart.
+- [x] Full `npm run verify:all` passed after the Batch 9 seasonal-art collection on 2026-12-30.
 - [ ] Live boot smoke is blocked by the locally configured Discord token being rejected as invalid; no credential or production change was attempted.
 
 ## Deferred / Conflict Log

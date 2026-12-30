@@ -11,40 +11,40 @@ const discord_js_1 = require("discord.js");
 const brand_1 = require("../bot/ui/brand");
 exports.WHATS_NEW_COLOR = 0xdc2626;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-070",
-    title: "FNTCORD — Patch 070: Adaptive Holiday Command System",
-    intro: "TitanBot now rotates through major-holiday command themes automatically, adds immediate New Year fireworks styling, and gives authorized owners a private Command Hub route to preview, pause or manually override the active brand.",
+    id: "fnt-patch-071",
+    title: "FNTCORD — Patch 071: B3AR Seasonal Art Collection",
+    intro: "Brand Studio now carries a full seasonal B3AR mascot collection and a dedicated multi-layer animated fireworks finale, with each major-holiday calendar window selecting its matching mascot and banner automatically.",
     sections: [
         {
-            name: "01 • Automatic Holiday Themes",
+            name: "01 • Seasonal B3AR Collection",
             lines: [
-                "New Year, Valentine's, St. Patrick's, Easter, Memorial Day, Independence Day, Labor Day, Halloween, Veterans Day, Thanksgiving and Christmas windows rotate automatically.",
-                "Christmas styling ends before the New Year window, so fireworks colors and presentation activate immediately for December 26-January 5."
+                "New Year, Valentine, clover, spring, service, liberty, labor, Halloween, honor and harvest B3AR GIF profiles are now available in Brand Studio.",
+                "Every seasonal mascot is optimized below Discord's custom emoji size cap while retaining animated particles, glow and the tactical FNT identity."
             ]
         },
         {
-            name: "02 • Owner Brand Studio",
+            name: "02 • Firework Finale",
             lines: [
-                "Configured owners can open Holiday Brand Studio directly from the private Command Hub dashboard.",
-                "The owner sees the active and upcoming holiday, can pause automation, or apply controlled logo, banner, color and emoji overrides."
+                "The New Year and Independence Day windows use a dedicated 24-frame fireworks banner with layered bursts, trails and a premium command frame.",
+                "Fireworks animate behind the FNT NEW YEAR FIREWORKS title instead of replacing the banner with a flat color."
             ]
         },
         {
-            name: "03 • Previous Endgame Batch",
+            name: "03 • Automatic Matching",
             lines: [
-                "Casino protection, durable round receipts, raid content briefs, PMC endgame goals and profile comparison are included.",
-                "Pet training streaks, Sir Gru mission summaries and compact shared UI states are also included."
+                "Major-holiday automation selects the matching seasonal logo, banner, emoji and palette together.",
+                "Owners can still pause automation or select any bundled seasonal GIF manually from Command Hub Brand Studio."
             ]
         },
         {
-            name: "04 • Safety & Compatibility",
+            name: "04 • Brand Controls Explained",
             lines: [
-                "Legacy brand files migrate safely to automatic mode; all new presets use bundled controlled assets and validated colors.",
-                "Holiday styling changes presentation only and does not affect AP, rewards, odds, prestige, level progression or existing records."
+                "The palette selector changes the global primary, secondary and accent colors; the logo selector changes B3AR; the banner selector changes the animated command background.",
+                "Seasonal art changes presentation only and does not affect AP, rewards, odds, prestige, level progression or records."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 070 • Adaptive Holiday Command System"
+    footer: "FNTCORD • Patch 071 • B3AR Seasonal Art Collection"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     const theme = (0, brand_1.getDigitalCommandTheme)("holiday announcement");

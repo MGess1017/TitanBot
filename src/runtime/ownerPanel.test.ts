@@ -114,7 +114,8 @@ async function main() {
         }
         validatePayload(features.buildOwnerLauncher());
         assert.ok(brandSettings.BRAND_LOGOS.length >= 12);
-        assert.equal(brandSettings.BRAND_BANNERS.length, 10);
+        assert.equal(brandSettings.BRAND_BANNERS.length, 11);
+        assert.ok(brandSettings.BRAND_LOGOS.length >= 22, "seasonal B3AR GIFs must remain owner-selectable");
         assert.ok(brandSettings.BRAND_COLOR_PRESETS.length >= 25);
         assert.ok(brandSettings.BRAND_COLOR_PRESETS.length >= 16);
         assert.ok(brandSettings.BRAND_EMOJIS.length >= 16);

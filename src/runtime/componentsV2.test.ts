@@ -43,10 +43,10 @@ assert.deepEqual(converted.allowedMentions, { parse: [] });
 const mascotDirectory = path.resolve(__dirname, "..", "..", "assets", "mascot");
 const mascotGif = fs.statSync(path.join(mascotDirectory, B3AR_SANTA_ATTACHMENT_NAME));
 const animatedBannerFiles = fs.readdirSync(mascotDirectory)
-    .filter(name => /^fnt-(lightning-run|plasma-blue|void-purple|toxic-green|ember-orange|frost-cyan|royal-gold|winter-white|neon-pink|stealth-crimson)\.gif$/.test(name));
+    .filter(name => /^fnt-(lightning-run|plasma-blue|void-purple|toxic-green|ember-orange|frost-cyan|royal-gold|winter-white|neon-pink|stealth-crimson|firework-finale)\.gif$/.test(name));
 assert.ok(mascotGif.size > 0 && mascotGif.size < 256 * 1024,
     "the animated B3AR emoji must fit Discord's custom emoji size limit");
-assert.equal(animatedBannerFiles.length, 10, "Brand Studio must ship exactly ten animated banner GIFs");
+assert.equal(animatedBannerFiles.length, 11, "Brand Studio must ship eleven animated banner GIFs");
 for (const filename of animatedBannerFiles) {
     const file = fs.readFileSync(path.join(mascotDirectory, filename));
     assert.equal(file.subarray(0, 6).toString("ascii"), "GIF89a");
@@ -54,13 +54,15 @@ for (const filename of animatedBannerFiles) {
         `${filename} must fit a standard Discord upload`);
 }
 assert.ok(BRAND_LOGOS.length >= 12, "Owner Brand Studio must provide at least twelve logo profiles");
-assert.equal(BRAND_BANNERS.length, 10, "Owner Brand Studio must provide exactly ten animated banner families");
+assert.equal(BRAND_BANNERS.length, 11, "Owner Brand Studio must provide the fireworks banner family");
 assert.ok(BRAND_COLOR_PRESETS.length >= 16, "Owner Brand Studio must provide at least sixteen palettes");
 assert.ok(BRAND_EMOJIS.length >= 16, "Owner Brand Studio must provide at least sixteen emoji choices");
 assert.ok(listBrandHolidays(Date.UTC(2026, 11, 30), "UTC").length >= 11, "major holiday schedule must include the annual themes");
 assert.equal(new Set(listBrandHolidays(Date.UTC(2026, 11, 30), "UTC").map(item => item.id)).size, 11,
     "automatic branding must cover the complete major-holiday set");
 assert.equal(getActiveBrandHoliday(Date.UTC(2026, 11, 30), "UTC")?.id, "new-year", "New Year fireworks must supersede Christmas after December 25");
+assert.equal(getActiveBrandHoliday(Date.UTC(2026, 11, 30), "UTC")?.draft.logo, "new-year-operator");
+assert.equal(getActiveBrandHoliday(Date.UTC(2026, 11, 30), "UTC")?.draft.banner, "firework-finale");
 assert.equal(getActiveBrandHoliday(Date.UTC(2026, 11, 25), "UTC")?.id, "christmas");
 for (const logo of BRAND_LOGOS.map(item => `b3ar-${item.id}.gif`)) {
     assert.ok(fs.statSync(path.join(mascotDirectory, logo)).size < 256 * 1024,
@@ -99,8 +101,14 @@ async function assertNoCoolColor(file: Buffer, label: string): Promise<void> {
 }
 
 void (async () => {
-    for (const logo of BRAND_LOGOS.map(item => `b3ar-${item.id}.png`)) {
+    const seasonalLogoIds = new Set(["new-year-operator", "crimson-cupid", "lucky-warden", "spring-sentinel", "service-guardian", "liberty-vanguard", "forge-operator", "hallow-warden", "honor-guard", "harvest-chief"]);
+    for (const logo of BRAND_LOGOS.filter(item => !seasonalLogoIds.has(item.id)).map(item => `b3ar-${item.id}.png`)) {
         await assertNoCoolColor(fs.readFileSync(path.join(mascotDirectory, logo)), logo);
+    }
+    for (const logo of seasonalLogoIds) {
+        const png = await loadImage(fs.readFileSync(path.join(mascotDirectory, `b3ar-${logo}.png`)));
+        assert.equal(png.width, 192);
+        assert.equal(png.height, 192);
     }
     for (const banner of BRAND_BANNERS) {
         const draft = { ...DEFAULT_BRAND_DRAFT, banner: banner.id };

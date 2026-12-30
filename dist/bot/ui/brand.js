@@ -30,7 +30,8 @@ const ANIMATED_BANNER_FILES = {
     "royal-gold": "fnt-royal-gold.gif",
     "winter-white": "fnt-winter-white.gif",
     "neon-pink": "fnt-neon-pink.gif",
-    "stealth-crimson": "fnt-stealth-crimson.gif"
+    "stealth-crimson": "fnt-stealth-crimson.gif",
+    "firework-finale": "fnt-firework-finale.gif"
 };
 const LOGO_FILES = Object.fromEntries(brandSettings_1.BRAND_LOGOS.map(item => [item.id, `b3ar-${item.id}.gif`]));
 exports.B3AR_SANTA_ATTACHMENT_NAME = "b3ar-santa.gif";
