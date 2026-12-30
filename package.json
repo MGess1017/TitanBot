@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node dist/bot.js",
     "start:src": "ts-node src/bot.ts",
+    "restore:pets": "node scripts/restore-pet-sqlite.js",
     "recover:xp-roles": "node scripts/recover-xp-from-live-roles.js",
     "generate:brand-assets": "node scripts/generate-seasonal-brand-assets.js",
     "import:brand-skins": "node scripts/import-seasonal-brand-sheet.js",

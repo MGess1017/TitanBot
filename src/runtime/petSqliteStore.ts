@@ -85,6 +85,7 @@ export class PetStore {
                 }
                 this.migrate(filePath);
             }
+            this.assertNoSilentPetReset();
             if (!fs.existsSync(marker)) {
                 const handle = fs.openSync(marker, "wx");
                 try {
@@ -108,6 +109,7 @@ export class PetStore {
         const destination = `${this.databasePath}.bak`;
         const temporary = `${this.databasePath}.${randomUUID()}.backup.tmp`;
         try {
+            this.assertNoBackupDemotion(destination);
             this.db.prepare("VACUUM INTO ?").run(temporary);
             const handle = fs.openSync(temporary, "r+");
             try {
@@ -119,6 +121,44 @@ export class PetStore {
             fs.renameSync(temporary, destination);
         } finally {
             if (fs.existsSync(temporary)) fs.rmSync(temporary);
+        }
+    }
+
+    private countRecords(database: DatabaseSync, table: string): number {
+        return Number(database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()?.count || 0);
+    }
+
+    private assertNoSilentPetReset(): void {
+        const backupPath = `${this.databasePath}.bak`;
+        if (!fs.existsSync(backupPath)) return;
+        const currentPets = this.countRecords(this.db, "pets");
+        const currentArchive = this.countRecords(this.db, "pet_asset_archive");
+        if (currentPets > 0 || currentArchive > 0) return;
+        const backup = new DatabaseSync(backupPath, { readOnly: true });
+        try {
+            if (this.countRecords(backup, "pets") > 0 || this.countRecords(backup, "pet_asset_archive") > 0) {
+                throw new Error(
+                    "Pet database reset detected: the active store is empty while a backup contains pet records. "
+                    + "Restore pets.sqlite from a verified backup before starting the bot."
+                );
+            }
+        } finally {
+            backup.close();
+        }
+    }
+
+    private assertNoBackupDemotion(destination: string): void {
+        if (!fs.existsSync(destination)) return;
+        if (this.countRecords(this.db, "pets") > 0) return;
+        const backup = new DatabaseSync(destination, { readOnly: true });
+        try {
+            const backupHasPets = this.countRecords(backup, "pets") > 0
+                || this.countRecords(backup, "pet_asset_archive") > 0;
+            if (backupHasPets) {
+                throw new Error("Refusing to replace a non-empty pet backup with an empty active store.");
+            }
+        } finally {
+            backup.close();
         }
     }
 

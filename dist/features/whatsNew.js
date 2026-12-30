@@ -11,40 +11,40 @@ const discord_js_1 = require("discord.js");
 const brand_1 = require("../bot/ui/brand");
 exports.WHATS_NEW_COLOR = 0xdc2626;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-075",
-    title: "FNTCORD — Patch 075: Durable XP Protection & Historical Recovery",
-    intro: "December 16 leaderboard evidence was used to restore exact top-member XP totals, and Server XP now has an independent high-water journal that prevents stale restarts from lowering earned progression.",
+    id: "fnt-patch-076",
+    title: "FNTCORD — Patch 076: Pet Sanctuary Full Recovery",
+    intro: "The complete production pet sanctuary was recovered from the verified VPS SQLite snapshot, merged with newer eggs, and protected against any future empty-store backup overwrite.",
     sections: [
         {
-            name: "01 • XP Recovery",
+            name: "01 • Full Pet Recovery",
             lines: [
-                "Ten leaderboard totals from December 16 were restored by exact verified value, while all later higher XP floors remained intact.",
-                "Recovery skipped bots and changed no Access Point balances or unrelated player fields."
+                "Restored 209 pets, 72 prior eggs, 479 archive records, 309 ancestry records, trades, battles, hatchery settings, showcase state and cosmetics.",
+                "Merged the two newest post-reset eggs, bringing the restored sanctuary to 209 pets and 74 eggs without duplication."
             ]
         },
         {
-            name: "02 • Repeatable Safeguard",
+            name: "02 • Reset Prevention",
             lines: [
-                "An independent XP high-water journal now reconciles stale points snapshots on startup and updates after earned XP gains.",
-                "The recovery command still dry-runs live role floors first, backs up before apply, and can synchronize tier roles after exact restoration."
+                "Pet startup now refuses to continue when an empty active store is paired with a non-empty pet backup.",
+                "Backups now fail closed instead of replacing a healthy non-empty pet database with an empty snapshot."
             ]
         },
         {
-            name: "03 • Owned Gear Picker",
+            name: "03 • Verified Favorites",
             lines: [
-                "Owned gear selection and phased raid planning/results from Patch 073 remain included.",
-                "No item, route, boss, reward or tactical record was removed."
+                "Rimefang Beast and the selected-pet, recent-pet, collection, showcase and hatchery state were restored from the authoritative VPS database.",
+                "The recovery preserves newer eggs by ID and keeps the SQLite integrity check at OK."
             ]
         },
         {
-            name: "04 • Clear Raid Paths",
+            name: "04 • Recovery Tooling",
             lines: [
-                "Owner XP corrections remain authoritative through their durable receipts, so legitimate deliberate reductions still work.",
-                "The XP journal is isolated from AP, PMC XP, FN Token$, inventories, achievements and raid records."
+                "A dry-run-first pet recovery command validates source/current integrity and reports all table counts before apply.",
+                "Pet and XP protection remain isolated from AP, FN Token$, PMC XP and unrelated player data."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 075 • Durable XP Protection & Historical Recovery"
+    footer: "FNTCORD • Patch 076 • Pet Sanctuary Full Recovery"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     const theme = (0, brand_1.getDigitalCommandTheme)("holiday announcement");

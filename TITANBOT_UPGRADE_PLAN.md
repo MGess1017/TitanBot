@@ -116,6 +116,14 @@
 - [x] Added an XP-only high-water journal with startup stale-snapshot reconciliation and authoritative owner-correction handling.
 - [x] Added optional role synchronization to the recovery command for exact restored tier assignments.
 
+### Emergency Recovery — Pet SQLite Sanctuary
+
+- [x] Stopped PM2 before pet recovery and identified an empty local 4 KB database paired with a valid 237 KB but already-overwritten backup.
+- [x] Recovered the authoritative VPS snapshot containing 209 pets, 72 prior eggs, 479 archive entries, 309 ancestors, battles, trades, hatchery settings, showcase state and cosmetic progress.
+- [x] Merged both newer local post-reset eggs by ID, producing 209 pets and 74 eggs without duplication.
+- [x] Verified the restored Rimefang Beast, selected pets, recent pets, collection claims, hatchery state and SQLite integrity.
+- [x] Added fail-closed pet startup/backup demotion guards and a dry-run-first recovery command with atomic archive plus WAL/SHM preservation.
+
 ## Important Findings
 
 - Startup over-limit slash catalogs now fail closed before registration: `src/bot.ts`.

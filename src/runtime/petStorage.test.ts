@@ -59,6 +59,13 @@ try {
     }
     store.backup();
     assert.ok(fs.existsSync(`${store.databasePath}.bak.previous`), "backup rotation must preserve the previous backup");
+    const emptyGuardFile = path.join(directory, "empty-guard.json");
+    fs.writeFileSync(emptyGuardFile, JSON.stringify({ schemaVersion: 2, selectedPetIds: {}, pets: [], eggs: [], battles: [], trades: [] }));
+    const guarded = new PetStore(emptyGuardFile);
+    guarded.close();
+    fs.copyFileSync(store.databasePath, `${guarded.databasePath}.bak`);
+    assert.throws(() => new PetStore(emptyGuardFile), /reset detected/i,
+        "a fresh empty active store must never replace a backup containing live pets");
     store.upgradeIncubator(userId, 1);
     assert.equal(store.incubator(userId).tier, "augmented");
     store.updateHatcherySettings(userId, {
