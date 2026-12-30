@@ -6,8 +6,8 @@
 - [x] Preserve PMC, Pet, FN Token$, ticket, report, and other player data.
 - [x] Preserve existing working commands and backward compatibility.
 - [x] Use focused changes, no broad rewrites, safe migrations only, no silent economy changes.
-- [x] No GitHub push was performed.
-- [x] No production deployment was performed.
+- [x] Explicit GitHub push completed on 2026-12-30 at `4949f75` after full verification and owner authorization.
+- [x] Explicit PM2 deployment completed on 2026-12-30; Discord login, slash registration and brand asset startup checks passed.
 
 ## Audit Inventory
 
@@ -104,12 +104,14 @@
 - [x] Combined build, AP/contract/regression verification, and the full runtime suite passed after all six batches.
 - [x] Final strict health verification passed build, contracts, AP, data integrity, premium regression, and every runtime test group on 2026-12-29.
 - [x] Full `npm run verify:all` passed after Batch 7 on 2026-12-30, including build, AP/command contracts, data integrity, premium checks, preflight and every runtime test group.
+- [x] Full `npm run verify:all` passed after Batch 8 on 2026-12-30, including holiday date, owner automation and Command Hub integration checks.
+- [x] PM2 remained online beyond the 20-second minimum uptime after the credential-corrected restart.
 - [ ] Live boot smoke is blocked by the locally configured Discord token being rejected as invalid; no credential or production change was attempted.
 
 ## Deferred / Conflict Log
 
 - No AP changes, integrations, rewards, refactors, or schema changes permitted.
 - No payout table, token value, pet/PMC progression, or economy price changes in these safe batches.
-- No automatic GitHub push or deployment.
+- No automatic GitHub push or deployment was performed; the verified push and PM2 restart were explicit owner-authorized actions.
 - Discord live login verification requires a valid local `DISCORD_TOKEN`; the strict preflight and code-level boot path were otherwise verified.
 - Batch 7 raid and PMC additions are presentation/derived-record features only; no loot, XP, AP, prestige, level-cap, or token calculations changed.
