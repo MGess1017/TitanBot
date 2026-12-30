@@ -11,40 +11,40 @@ const discord_js_1 = require("discord.js");
 const brand_1 = require("../bot/ui/brand");
 exports.WHATS_NEW_COLOR = 0xdc2626;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-072",
-    title: "FNTCORD — Patch 072: Living B3AR Seasonal Skins",
-    intro: "Seasonal B3AR art now includes genuinely redesigned outfits and headgear, richer animated particles, seven expanded seasonal color spectrums, and a live owner dashboard readout for the active bot skin.",
+    id: "fnt-patch-073",
+    title: "FNTCORD — Patch 073: Clear Raid Paths & Stash Selection",
+    intro: "Gear actions can now start from owned inventory selections instead of item IDs, while raid planning and results are reorganized into clear numbered phases that preserve every existing calculation and detail.",
     sections: [
         {
-            name: "01 • Real Seasonal Outfits",
+            name: "01 • Owned Gear Picker",
             lines: [
-                "New Year, Valentine, clover, spring, Memorial, liberty, labor, Halloween, Veterans and harvest skins now change headgear, armor, accessories and lighting.",
-                "The Santa hat is reserved for the Christmas collection; non-Christmas themes no longer reuse the Santa silhouette."
+                "Repair, insure, upgrade and dismantle now open a private selector listing owned items by display name.",
+                "Loadout creation selects owned weapons and armor first; exact Item ID entry remains available as a compatibility fallback."
             ]
         },
         {
-            name: "02 • Living Animation",
+            name: "02 • Simple Raid Planning",
             lines: [
-                "B3AR seasonal skins now breathe subtly while theme-matched particles, glow, sparks, petals, stars, clovers and hearts move around the mascot.",
-                "New Year and Independence Day also use the dedicated 24-frame fireworks finale banner."
+                "Raid intel is split into Mission Plan, Route Forecast, Current Condition, Your Loadout and Daily Tactical Layer.",
+                "Risk wording is clearer: safer exits, balanced routes and high-risk reward paths now say exactly what changes."
             ]
         },
         {
-            name: "03 • Expanded Color Systems",
+            name: "03 • Clear Raid Outcomes",
             lines: [
-                "Seven richer palettes add Midnight Spectrum, Rose Nebula, Emerald Luck, Spring Aurora, Liberty Spectrum, Haunted Neon and Harvest Aurora.",
-                "Automatic themes now combine their matching outfit, banner, emoji and multi-color seasonal presentation."
+                "Results now follow Mission Outcome, Path Taken, Encounter, Rewards, Recovered Loot, Unlocks and Tactical Details.",
+                "No raid fact, stat, route choice, boss detail, reward, or record was removed—only reorganized."
             ]
         },
         {
-            name: "04 • Command Hub Live Status",
+            name: "04 • Backward Compatibility",
             lines: [
-                "Authorized owners see the active bot theme, current B3AR outfit and automatic/manual mode directly on My Dashboard.",
-                "Palette changes colors, logo changes the mascot outfit, and banner changes the animated background; progression and AP remain untouched."
+                "Existing slash command names, item IDs, loadout storage and raid balance calculations remain unchanged.",
+                "The new visual flow is presentation-only and AP, progression, prices and odds remain untouched."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 072 • Living B3AR Seasonal Skins"
+    footer: "FNTCORD • Patch 073 • Clear Raid Paths & Stash Selection"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     const theme = (0, brand_1.getDigitalCommandTheme)("holiday announcement");

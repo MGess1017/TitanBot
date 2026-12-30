@@ -106,34 +106,33 @@ exports.raidEconomyCommands = {
         const effectiveConditionSuccess = previewBonus.error || !previewBonus.negatedCondition ? condition.successDelta : 0;
         const effectiveConditionToken = previewBonus.error || !previewBonus.negatedCondition ? condition.tokenMultiplierDelta : 0;
         const effectiveConditionXp = previewBonus.error || !previewBonus.negatedCondition ? condition.xpMultiplier : 1;
-        return [
-            `Map Intel: ${mapCfg.label} (${mapCfg.difficulty})`,
-            mapCfg.description,
-            `Loot Tier: ${mapCfg.lootTier} | Recommended Tension: ${mapCfg.recommendedTension}`,
-            `Map Base Success Delta: ${(mapCfg.successDelta * 100).toFixed(1)}%`,
-            `Map Token Delta: ${(mapCfg.tokenMultiplierDelta * 100).toFixed(1)}%`,
-            `Map Raid XP Multiplier: ${mapCfg.xpMultiplier.toFixed(2)}x`,
-            `Territory Rank: ${mapReputationProgress.tier.label} • ${mapReputation.points} REP • ${(0, views_1.formatMapReputationBar)(mapReputationProgress.progressPct)}`,
-            `Mastery Perks: +${(mapReputationProgress.tier.successBonus * 100).toFixed(1)}% extraction | +${(mapReputationProgress.tier.tokenBonus * 100).toFixed(1)}% tokens | +${(mapReputationProgress.tier.bossKillBonus * 100).toFixed(1)}% boss kill`,
-            `Boss Spawn Chance: ${(mapCfg.bossSpawnChance * 100).toFixed(1)}% | Favored Boss: ${mapCfg.bossName} | Rotation Pool: ${RaidDomain.RAID_BOSS_ROSTER.length} bosses`,
-            `Projected Low: ${lowProj.successPct}% success | ~${lowProj.tokenMultiplier.toFixed(2)}x token multiplier | XP ${lowProj.xpBand[0]}-${lowProj.xpBand[1]} | EV@100 ${lowProj.expectedNetAt100 >= 0 ? `+${lowProj.expectedNetAt100}` : lowProj.expectedNetAt100} tokens | Boss kit ~${lowProj.bossKitDropChancePct}% | Boss bonus XP ~${lowProj.expectedBossBonusXp}`,
-            `Projected Medium: ${medProj.successPct}% success | ~${medProj.tokenMultiplier.toFixed(2)}x token multiplier | XP ${medProj.xpBand[0]}-${medProj.xpBand[1]} | EV@100 ${medProj.expectedNetAt100 >= 0 ? `+${medProj.expectedNetAt100}` : medProj.expectedNetAt100} tokens | Boss kit ~${medProj.bossKitDropChancePct}% | Boss bonus XP ~${medProj.expectedBossBonusXp}`,
-            `Projected High: ${highProj.successPct}% success | ~${highProj.tokenMultiplier.toFixed(2)}x token multiplier | XP ${highProj.xpBand[0]}-${highProj.xpBand[1]} | EV@100 ${highProj.expectedNetAt100 >= 0 ? `+${highProj.expectedNetAt100}` : highProj.expectedNetAt100} tokens | Boss kit ~${highProj.bossKitDropChancePct}% | Boss bonus XP ~${highProj.expectedBossBonusXp}`,
-            "",
-            `Raid Intel Trigger: ${condition.label}`,
-            condition.description,
-            `Base Trigger Success Delta: ${(condition.successDelta * 100).toFixed(1)}% | Effective: ${(effectiveConditionSuccess * 100).toFixed(1)}%`,
-            `Base Trigger Token Delta: ${(condition.tokenMultiplierDelta * 100).toFixed(1)}% | Effective: ${(effectiveConditionToken * 100).toFixed(1)}%`,
-            `Base Trigger Raid XP Multiplier: ${condition.xpMultiplier.toFixed(2)}x | Effective: ${effectiveConditionXp.toFixed(2)}x`,
-            "",
-            `Daily Tactical Brief: ${contentBrief.rotation.label} • ${contentBrief.rotation.weather}`,
-            `Field Objective: ${contentBrief.rotation.objective}`,
-            `Rare Contact: ${contentBrief.rareEncounter}`,
-            `Squad Challenge: ${contentBrief.rotation.challenge}`,
-            "Content briefs are presentation-only and do not alter raid odds or rewards.",
-            "",
-            details
-        ].join("\n");
+        return (0, payloads_1.buildRaidIntelPayload)({
+            mapLabel: `${mapCfg.label} • ${mapCfg.difficulty}`,
+            description: mapCfg.description,
+            recommendedTension: mapCfg.recommendedTension,
+            planLines: [
+                `Loot tier: ${mapCfg.lootTier}`,
+                `Map: success ${(mapCfg.successDelta * 100).toFixed(1)}% • tokens ${(mapCfg.tokenMultiplierDelta * 100).toFixed(1)}% • raid XP ${mapCfg.xpMultiplier.toFixed(2)}x`,
+                `Territory: ${mapReputationProgress.tier.label} • ${mapReputation.points} REP • ${(0, views_1.formatMapReputationBar)(mapReputationProgress.progressPct)}`,
+                `Mastery: +${(mapReputationProgress.tier.successBonus * 100).toFixed(1)}% extraction • +${(mapReputationProgress.tier.tokenBonus * 100).toFixed(1)}% tokens • +${(mapReputationProgress.tier.bossKillBonus * 100).toFixed(1)}% boss kill`,
+                `Boss risk: ${(mapCfg.bossSpawnChance * 100).toFixed(1)}% spawn • favored ${mapCfg.bossName} • ${RaidDomain.RAID_BOSS_ROSTER.length}-boss rotation`
+            ],
+            forecastLines: [lowProj, medProj, highProj].map(proj => `${proj.successPct}% extract • ${proj.tokenMultiplier.toFixed(2)}x tokens • ${proj.xpBand[0]}-${proj.xpBand[1]} XP • EV@100 ${proj.expectedNetAt100 >= 0 ? "+" : ""}${proj.expectedNetAt100} • boss kit ${proj.bossKitDropChancePct}% / bonus XP ${proj.expectedBossBonusXp}`),
+            conditionLines: [
+                `${condition.label}: ${condition.description}`,
+                `Extraction: ${(condition.successDelta * 100).toFixed(1)}% base → ${(effectiveConditionSuccess * 100).toFixed(1)}% with loadout`,
+                `Tokens: ${(condition.tokenMultiplierDelta * 100).toFixed(1)}% base → ${(effectiveConditionToken * 100).toFixed(1)}% with loadout`,
+                `Raid XP: ${condition.xpMultiplier.toFixed(2)}x base → ${effectiveConditionXp.toFixed(2)}x with loadout`
+            ],
+            dailyLines: [
+                `${contentBrief.rotation.label} • ${contentBrief.rotation.weather}`,
+                `Objective: ${contentBrief.rotation.objective}`,
+                `Rare contact: ${contentBrief.rareEncounter}`,
+                `Squad challenge: ${contentBrief.rotation.challenge}`,
+                "Presentation only: no odds or rewards changed."
+            ],
+            loadoutLines: details.split("\n")
+        });
     },
     raid: async (interaction) => {
         (0, telemetry_1.trackRaidCommandUsage)("raid");

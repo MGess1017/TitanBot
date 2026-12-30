@@ -8,7 +8,10 @@ import { ITEM_DEFS } from "../../game/catalog";
 import {
     CRAFT_RECIPES, craftItem, dismantleGear, insureGear, repairGear, saveLoadout, upgradeGear
 } from "../../game/gearEconomy";
-import { GEAR_UI_IDS } from "../../game/payloads";
+import {
+    buildGearLoadoutPickerPayload, buildGearPickerPayload, GEAR_ID_FALLBACK_PREFIX,
+    GEAR_LOADOUT_CONTINUE_ID, GEAR_LOADOUT_PICKER_PREFIX, GEAR_PICKER_PREFIX, GEAR_UI_IDS
+} from "../../game/payloads";
 import { REPORT_LOG_CHANNEL_ID } from "../core/config";
 import { client } from "../core/client";
 import { createAndPostGiveaway, sendGiveawayLog } from "../giveaways/giveaways";
@@ -27,6 +30,8 @@ import { createTicketChannel } from "../tickets/channels";
 import { isTicketTopic } from "../../services/ticketExperience";
 import { getTicketDraft, saveTicketDraft } from "../tickets/drafts";
 
+const gearLoadoutDrafts = new Map<string, { weapon?: string | null; armor?: string | null; ammo?: string | null }>();
+
 /** Ticket, report, gear, and giveaway forms plus ticket satisfaction ratings. */
 export async function handleFormInteraction(interaction: Interaction): Promise<boolean> {
     if (interaction.isChatInputCommand() && (interaction.commandName === "ticketintake"
@@ -43,7 +48,74 @@ export async function handleFormInteraction(interaction: Interaction): Promise<b
 
     if (interaction.isButton() && Object.values(GEAR_UI_IDS).includes(interaction.customId as typeof GEAR_UI_IDS[keyof typeof GEAR_UI_IDS])) {
         const action = Object.entries(GEAR_UI_IDS).find(([, id]) => id === interaction.customId)?.[0];
-        if (action) await interaction.showModal(buildGearActionModal(action)).catch(() => undefined);
+        if (action === "loadout") {
+            await interaction.reply({
+                ...buildGearLoadoutPickerPayload({ inventory: ensureUser(interaction.user.id).inventory }),
+                flags: MessageFlags.Ephemeral
+            }).catch(() => undefined);
+        } else if (action) {
+            await interaction.reply({
+                ...buildGearPickerPayload({ action: action as keyof typeof GEAR_UI_IDS, inventory: ensureUser(interaction.user.id).inventory }),
+                flags: MessageFlags.Ephemeral
+            }).catch(() => undefined);
+        }
+        return true;
+    }
+
+    if (interaction.isButton() && interaction.customId.startsWith(GEAR_ID_FALLBACK_PREFIX)) {
+        await interaction.showModal(buildGearActionModal(interaction.customId.slice(GEAR_ID_FALLBACK_PREFIX.length))).catch(() => undefined);
+        return true;
+    }
+
+    if (interaction.isButton() && interaction.customId === GEAR_LOADOUT_CONTINUE_ID) {
+        await interaction.showModal(buildGearActionModal("loadout", gearLoadoutDrafts.get(interaction.user.id))).catch(() => undefined);
+        return true;
+    }
+
+    if (interaction.isStringSelectMenu?.() && interaction.customId.startsWith(GEAR_LOADOUT_PICKER_PREFIX)) {
+        const slot = interaction.customId.slice(GEAR_LOADOUT_PICKER_PREFIX.length);
+        if (slot !== "weapon" && slot !== "armor") {
+            await interaction.reply({ content: "That loadout selector is invalid.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        const user = ensureUser(interaction.user.id);
+        const itemId = interaction.values[0];
+        if (!(user.inventory[itemId] || 0) || ITEM_DEFS[itemId]?.kind !== slot) {
+            await interaction.reply({ content: `That ${slot} is no longer owned. Reopen the loadout picker.`, flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        gearLoadoutDrafts.set(interaction.user.id, { ...(gearLoadoutDrafts.get(interaction.user.id) || {}), [slot]: itemId });
+        const draft = gearLoadoutDrafts.get(interaction.user.id)!;
+        await interaction.update({
+            ...buildGearLoadoutPickerPayload({ inventory: user.inventory, selectedWeaponId: draft.weapon, selectedArmorId: draft.armor }),
+            allowedMentions: { parse: [] }
+        });
+        return true;
+    }
+
+    if (interaction.isStringSelectMenu?.() && interaction.customId.startsWith(GEAR_PICKER_PREFIX)) {
+        const action = interaction.customId.slice(GEAR_PICKER_PREFIX.length) as keyof typeof GEAR_UI_IDS;
+        const itemId = interaction.values[0];
+        const item = ITEM_DEFS[itemId];
+        const user = ensureUser(interaction.user.id);
+        if (!item || (action !== "craft" && !(user.inventory[itemId] || 0))) {
+            await interaction.reply({ content: "That item is no longer in your inventory. Refresh the stash and choose again.", flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        const result = action === "repair" ? repairGear(user, itemId)
+            : action === "insure" ? insureGear(user, itemId)
+                : action === "upgrade" ? upgradeGear(user, itemId)
+                    : action === "dismantle" ? dismantleGear(user, itemId)
+                    : action === "craft" ? (() => {
+                        const recipe = CRAFT_RECIPES.find(entry => entry.outputId === itemId);
+                        return recipe ? craftItem(user, recipe) : { error: "That recipe is no longer available." };
+                    })()
+                        : { error: "That gear action is not supported by the owned-item picker." };
+        savePoints();
+        await interaction.reply({
+            content: result.error || `**${item.name}** ${action} completed${result.cost ? ` for ${result.cost} FN Token$` : ""}.`,
+            flags: MessageFlags.Ephemeral
+        }).catch(() => undefined);
         return true;
     }
 
@@ -53,6 +125,7 @@ export async function handleFormInteraction(interaction: Interaction): Promise<b
         let result: { error?: string; changed?: number; cost?: number; recovered?: boolean } | null = null;
         if (action === "loadout") {
             result = saveLoadout(user, interaction.fields.getTextInputValue("name"), interaction.fields.getTextInputValue("weapon") || null, interaction.fields.getTextInputValue("armor") || null, interaction.fields.getTextInputValue("ammo") || null);
+            if (!result.error) gearLoadoutDrafts.delete(interaction.user.id);
         } else if (action === "craft") {
             const recipe = CRAFT_RECIPES.find(entry => entry.outputId === interaction.fields.getTextInputValue("item").trim().toLowerCase());
             const recipeExamples = CRAFT_RECIPES.slice(0, 8).map(entry => entry.outputId).join(", ");

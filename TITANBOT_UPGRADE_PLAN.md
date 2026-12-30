@@ -96,6 +96,15 @@
 - [x] Keep Christmas Santa styling seasonal-only and reserve the Santa hat for the Christmas window.
 - [x] Full `npm run verify:all` passed after the living-skin and palette expansion on 2026-12-30.
 
+### Batch 11 — Raid UX & Owned Gear Selection
+
+- [x] Add private owned-item selectors for Repair, Insure, Craft, Upgrade and Dismantle, preserving exact Item ID fallback.
+- [x] Add owned weapon and armor selectors to the Loadout workflow while retaining name/ID compatibility in the final form.
+- [x] Restructure `/raidintel` into five labeled planning sections without removing any map, forecast, condition, mastery, loadout or tactical data.
+- [x] Restructure raid route decisions around safe, high-risk and current-route outcomes.
+- [x] Restructure final raid reports into seven numbered phases while preserving outcome, route, boss, reward, loot, unlock and tactical details.
+- [x] Full `npm run verify:all` passed after the owned gear picker and raid UX restructure on 2026-12-30.
+
 ## Important Findings
 
 - Startup over-limit slash catalogs now fail closed before registration: `src/bot.ts`.

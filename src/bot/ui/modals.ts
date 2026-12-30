@@ -128,14 +128,20 @@ export function buildRaidItemGiveawayModal(): ModalBuilder {
         );
 }
 
-export function buildGearActionModal(action: string): ModalBuilder {
+export function buildGearActionModal(action: string, loadoutDraft?: { weapon?: string | null; armor?: string | null; ammo?: string | null }): ModalBuilder {
     const modal = new ModalBuilder().setCustomId(`${GEAR_MODAL_PREFIX}${action}`).setTitle(`Gear ${action}`);
     if (action === "loadout") {
+        const optionalItem = (id: string, label: string, value?: string | null) => {
+            const input = new TextInputBuilder().setCustomId(id).setLabel(label)
+                .setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(80);
+            if (value) input.setValue(value);
+            return input;
+        };
         return modal.addComponents(
             new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId("name").setLabel("Loadout name").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(24)),
-            new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId("weapon").setLabel("Weapon ID (optional)").setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(80)),
-            new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId("armor").setLabel("Armor ID (optional)").setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(80)),
-            new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId("ammo").setLabel("Ammo ID (optional)").setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(80))
+            new ActionRowBuilder<TextInputBuilder>().addComponents(optionalItem("weapon", "Weapon name or ID (optional)", loadoutDraft?.weapon)),
+            new ActionRowBuilder<TextInputBuilder>().addComponents(optionalItem("armor", "Armor name or ID (optional)", loadoutDraft?.armor)),
+            new ActionRowBuilder<TextInputBuilder>().addComponents(optionalItem("ammo", "Ammo name or ID (optional)", loadoutDraft?.ammo))
         );
     }
     const label = action === "craft" ? "Recipe output ID" : "Item ID";

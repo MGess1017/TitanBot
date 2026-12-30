@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.GEAR_UI_IDS = exports.RAID_ENCOUNTER_IDS = exports.RAID_RESULT_ACTION_IDS = void 0;
+exports.GEAR_LOADOUT_CONTINUE_ID = exports.GEAR_LOADOUT_PICKER_PREFIX = exports.GEAR_ID_FALLBACK_PREFIX = exports.GEAR_PICKER_PREFIX = exports.GEAR_UI_IDS = exports.RAID_ENCOUNTER_IDS = exports.RAID_RESULT_ACTION_IDS = void 0;
 exports.buildBossRosterPayload = buildBossRosterPayload;
+exports.buildGearPickerPayload = buildGearPickerPayload;
+exports.buildGearLoadoutPickerPayload = buildGearLoadoutPickerPayload;
 exports.rarityBadge = rarityBadge;
 exports.getSellableInventoryOptions = getSellableInventoryOptions;
 exports.buildSellPickerPayload = buildSellPickerPayload;
@@ -10,6 +12,7 @@ exports.buildShopPayload = buildShopPayload;
 exports.buildTradeActionPayload = buildTradeActionPayload;
 exports.buildCrateOpenPayload = buildCrateOpenPayload;
 exports.buildConsumableUsePayload = buildConsumableUsePayload;
+exports.buildRaidIntelPayload = buildRaidIntelPayload;
 exports.buildRaidResultPayload = buildRaidResultPayload;
 exports.buildBossIntelPayload = buildBossIntelPayload;
 exports.buildRareRouteDecisionPayload = buildRareRouteDecisionPayload;
@@ -20,6 +23,7 @@ const catalog_1 = require("./catalog");
 const bossPortraits_1 = require("./bossPortraits");
 const combat_1 = require("../raid/combat");
 const domain_1 = require("../raid/domain");
+const gearEconomy_1 = require("./gearEconomy");
 exports.RAID_RESULT_ACTION_IDS = {
     inventory: "raid_result_inventory",
     history: "raid_result_history",
@@ -78,6 +82,86 @@ exports.GEAR_UI_IDS = {
     dismantle: "gear_dismantle",
     loadout: "gear_loadout"
 };
+exports.GEAR_PICKER_PREFIX = "gear_pick:";
+exports.GEAR_ID_FALLBACK_PREFIX = "gear_id:";
+exports.GEAR_LOADOUT_PICKER_PREFIX = "gear_loadout_pick:";
+exports.GEAR_LOADOUT_CONTINUE_ID = "gear_loadout_continue";
+function buildGearPickerPayload(input) {
+    const actionLabel = input.action[0].toUpperCase() + input.action.slice(1);
+    let candidates = Object.entries(input.inventory)
+        .map(([id, quantity]) => ({ id, quantity: Math.max(0, Math.floor(Number(quantity) || 0)), item: catalog_1.ITEM_DEFS[id] }))
+        .filter(entry => entry.quantity > 0 && entry.item);
+    if (input.action === "upgrade" || input.action === "repair" || input.action === "insure") {
+        candidates = candidates.filter(entry => entry.item?.kind === "weapon" || entry.item?.kind === "armor");
+    }
+    else if (input.action === "dismantle") {
+        candidates = candidates.filter(entry => entry.item?.kind === "weapon" || entry.item?.kind === "armor");
+    }
+    else if (input.action === "craft") {
+        candidates = gearEconomy_1.CRAFT_RECIPES.map(recipe => ({
+            id: recipe.outputId,
+            quantity: Math.max(0, Math.floor(Number(input.inventory[recipe.outputId] || 0))),
+            item: catalog_1.ITEM_DEFS[recipe.outputId]
+        })).filter(entry => Boolean(entry.item));
+    }
+    candidates.sort((left, right) => left.item.name.localeCompare(right.item.name));
+    const embed = new discord_js_1.EmbedBuilder()
+        .setColor(0x7c3aed)
+        .setTitle(`Gear ${actionLabel} • Choose an Item`)
+        .setDescription(candidates.length
+        ? input.action === "craft"
+            ? "Choose a recipe output by display name. Required materials are checked when you submit."
+            : "Choose by display name from your owned inventory. The item ID is handled automatically."
+        : "No owned item can use this action yet. Use the ID fallback only if you know the exact catalog item.")
+        .addFields({
+        name: "Stash Summary",
+        value: candidates.length
+            ? candidates.slice(0, 8).map(entry => `${entry.item.name} ×${entry.quantity}`).join("\n")
+            : input.action === "craft" ? "Recipe catalog unavailable." : "No eligible inventory entries."
+    });
+    const components = [];
+    if (candidates.length) {
+        const visible = candidates.slice(0, 25);
+        components.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder()
+            .setCustomId(`${exports.GEAR_PICKER_PREFIX}${input.action}`)
+            .setPlaceholder(`Select owned ${input.action === "craft" ? "output" : "gear"}`)
+            .addOptions(visible.map(entry => ({
+            label: entry.item.name.slice(0, 100),
+            value: entry.id,
+            description: `${entry.item.kind || "item"} • owned ×${entry.quantity}`.slice(0, 100)
+        })))).toJSON());
+    }
+    components.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(`${exports.GEAR_ID_FALLBACK_PREFIX}${input.action}`)
+        .setLabel("Enter Item ID Instead").setStyle(discord_js_1.ButtonStyle.Secondary)).toJSON());
+    return { embed: embed.toJSON(), components };
+}
+function buildGearLoadoutPickerPayload(input) {
+    const options = (kind) => Object.entries(input.inventory)
+        .map(([id, quantity]) => ({ id, quantity: Math.max(0, Math.floor(Number(quantity) || 0)), item: catalog_1.ITEM_DEFS[id] }))
+        .filter(entry => entry.quantity > 0 && entry.item?.kind === kind)
+        .sort((left, right) => left.item.name.localeCompare(right.item.name))
+        .slice(0, 25)
+        .map(entry => ({
+        label: entry.item.name.slice(0, 100),
+        value: entry.id,
+        description: `Owned ×${entry.quantity}`.slice(0, 100),
+        default: (kind === "weapon" ? input.selectedWeaponId : input.selectedArmorId) === entry.id
+    }));
+    const weaponOptions = options("weapon");
+    const armorOptions = options("armor");
+    const embed = new discord_js_1.EmbedBuilder()
+        .setColor(0x2563eb)
+        .setTitle("Save Loadout • Select Owned Gear")
+        .setDescription("Pick a weapon and armor by display name, then continue to name and save the loadout. Existing IDs remain available as an exact fallback in the final form.")
+        .addFields({ name: "Owned Weapons", value: weaponOptions.length ? weaponOptions.slice(0, 5).map(option => option.label).join("\n") : "No owned weapons." }, { name: "Owned Armor", value: armorOptions.length ? armorOptions.slice(0, 5).map(option => option.label).join("\n") : "No owned armor." });
+    const components = [];
+    if (weaponOptions.length)
+        components.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder().setCustomId(`${exports.GEAR_LOADOUT_PICKER_PREFIX}weapon`).setPlaceholder("Select owned weapon").addOptions(weaponOptions)).toJSON());
+    if (armorOptions.length)
+        components.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder().setCustomId(`${exports.GEAR_LOADOUT_PICKER_PREFIX}armor`).setPlaceholder("Select owned armor").addOptions(armorOptions)).toJSON());
+    components.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(exports.GEAR_LOADOUT_CONTINUE_ID).setLabel("Name & Save Loadout").setStyle(discord_js_1.ButtonStyle.Primary)).toJSON());
+    return { embed: embed.toJSON(), components };
+}
 function kindLabel(kind) {
     const key = String(kind || "resource");
     if (key === "weapon")
@@ -413,6 +497,21 @@ function buildConsumableUsePayload(input) {
     });
     return JSON.stringify({ embed: embed.toJSON() });
 }
+function buildRaidIntelPayload(input) {
+    const compact = (lines) => lines.filter(Boolean).join("\n").slice(0, 1024);
+    const forecast = input.forecastLines.map((line, index) => `**${["Low", "Medium", "High"][index] || `Route ${index + 1}`}:** ${line}`);
+    const embed = new discord_js_1.EmbedBuilder()
+        .setColor(0x0ea5e9)
+        .setTitle(`Raid Plan • ${input.mapLabel}`)
+        .setDescription([
+        input.description,
+        `**Recommended:** ${input.recommendedTension}`,
+        "Read left to right: Plan → Route forecast → Live condition → Your loadout."
+    ].join("\n").slice(0, 4096))
+        .addFields({ name: "1 • Mission Plan", value: compact(input.planLines), inline: false }, { name: "2 • Route Forecast", value: compact(forecast), inline: false }, { name: "3 • Current Condition", value: compact(input.conditionLines), inline: false }, { name: "4 • Your Loadout", value: compact(input.loadoutLines), inline: false }, { name: "5 • Daily Tactical Layer", value: compact(input.dailyLines), inline: false })
+        .setFooter({ text: "All values are preview information. Use /raid to enter the live route and decision flow." });
+    return JSON.stringify({ embed: embed.toJSON() });
+}
 function buildRaidResultPayload(input) {
     const { result, mapCfg, fallbackTension, armyIconUrl } = input;
     const [tensionLabel, conditionLabel] = (result.tension || fallbackTension).split(" | ");
@@ -454,50 +553,61 @@ function buildRaidResultPayload(input) {
     ].join("\n"))
         .setThumbnail(result.bossSpawned ? (0, bossPortraits_1.getBossPortraitUrl)(result.bossName || mapCfg.bossName) || armyIconUrl : armyIconUrl)
         .addFields({
-        name: "Outcome",
+        name: "1 • Mission Outcome",
         value: [
-            `${result.success ? "Extracted" : "Failed"} • ${result.successChance || 0}% chance`,
+            `${result.success ? "✅ EXTRACTED" : "❌ RAID FAILED"} • ${result.successChance || 0}% calculated chance`,
             result.pmcPrestige ? `PMC Prestige ${result.pmcPrestige}` : null,
-            result.approachLabel ? `Approach: ${result.approachLabel}` : null,
-            result.extractionRouteLabel ? `Route: ${result.extractionRouteLabel}` : null,
-            result.objectiveOutcome ? `Objective: ${result.objectiveOutcome.slice(0, 120)}` : null,
-            result.mapEventLabel ? `Event: ${result.mapEventLabel}` : null
+            result.selectedWeaponName || result.selectedArmorName
+                ? `Loadout: ${[result.selectedWeaponName, result.selectedArmorName].filter(Boolean).join(" / ")}`
+                : null
         ].filter(Boolean).join("\n"),
         inline: false
     }, {
-        name: "Rewards",
+        name: "2 • Path Taken",
+        value: [
+            `Approach: ${result.approachLabel || "Balanced"}`,
+            `Decision: ${result.branchDecisionLabel || "Original route"}`,
+            result.extractionRouteLabel ? `Rare route: ${result.extractionRouteLabel}` : "Rare route: none",
+            result.objectiveOutcome ? `Objective: ${result.objectiveOutcome.slice(0, 180)}` : "Objective: none",
+            result.mapEventLabel ? `Map event: ${result.mapEventLabel}` : "Map event: none",
+            result.loadoutSetLabel ? `Loadout synergy: ${result.loadoutSetLabel}` : null
+        ].filter(Boolean).join("\n"),
+        inline: false
+    }, {
+        name: "3 • Encounter",
+        value: result.bossSpawned ? [
+            `${result.bossName || mapCfg.bossName} • ${result.bossDefeated ? "Defeated" : "Survived / disengaged"}`,
+            result.bossDefeated && result.bossBonusXp ? `Boss XP: +${result.bossBonusXp}` : null,
+            !result.bossDefeated && result.bossKillChance ? `Takedown chance: ${result.bossKillChance}%` : null,
+            result.bossCurrentPhase ? `Final phase: ${result.bossCurrentPhase}` : null,
+            result.bossPhasesReached ? `Phases reached: ${result.bossPhasesReached}/${result.bossPhaseNames?.length || "?"}` : null,
+            result.bossTraitLabels?.length ? `Traits: ${result.bossTraitLabels.slice(0, 3).join(" • ")}` : null,
+            result.bossCounteredTraits?.length ? `Countered: ${result.bossCounteredTraits.slice(0, 3).join(" • ")}` : null,
+            result.bossHpMax ? `Boss HP: ${result.bossHpRemaining ?? result.bossHpMax}/${result.bossHpMax}` : null,
+            result.pmcHpMax ? `PMC HP: ${result.pmcHpRemaining ?? result.pmcHpMax}/${result.pmcHpMax}` : null,
+            result.sirGruSupportRole ? `Sir Gru: ${result.sirGruSupportRole}` : null
+        ].filter(Boolean).join("\n") : "No boss contact. The PMC followed the selected route and resolved extraction normally.",
+        inline: false
+    }, {
+        name: "4 • Rewards",
         value: [
             `Net: ${signedNet} FN Token$`,
             `Raid XP: +${result.rxpGain || 0}`,
             result.mapReputationGain ? `Map REP: +${result.mapReputationGain}` : null,
-            `Loot: ${lootEntries.reduce((total, entry) => total + entry.qty, 0)} items • value ${lootEntries.reduce((total, entry) => total + (0, catalog_1.getVendorSellPrice)(entry.id) * entry.qty, 0).toLocaleString()} FN Token$`
+            `Loot: ${lootEntries.reduce((total, entry) => total + entry.qty, 0)} items • value ${lootEntries.reduce((total, entry) => total + (0, catalog_1.getVendorSellPrice)(entry.id) * entry.qty, 0).toLocaleString()} FN Token$`,
+            result.newGearNames?.length ? `New gear: ${result.newGearNames.slice(0, 3).join(", ")}` : null
         ].filter(Boolean).join("\n"),
         inline: true
     }, {
-        name: "Boss Engagement",
-        value: result.bossSpawned ? [
-            `${result.bossName || mapCfg.bossName} • ${result.bossDefeated ? "Defeated" : "Still active"}`,
-            result.bossDefeated && result.bossBonusXp ? `Boss XP: +${result.bossBonusXp}` : null,
-            !result.bossDefeated && result.bossKillChance ? `Takedown chance: ${result.bossKillChance}%` : null,
-            result.bossHpMax ? `Boss HP: ${result.bossHpRemaining ?? result.bossHpMax}/${result.bossHpMax}` : null,
-            result.pmcHpMax ? `PMC HP: ${result.pmcHpRemaining ?? result.pmcHpMax}/${result.pmcHpMax}` : null,
-            result.bossHeartUnlockedName ? `Heart unlocked: ${result.bossHeartUnlockedName}` : null
-        ].filter(Boolean).join("\n") : "No boss detected",
-        inline: false
-    }, {
-        name: "Recovered Loot",
+        name: "5 • Recovered Loot",
         value: lootRows.join("\n") || "No loot secured",
         inline: false
-    }, ...(result.newGearNames?.length ? [{
-            name: "New Gear",
-            value: result.newGearNames.slice(0, 3).join(", ").slice(0, 300),
-            inline: false
-        }] : []), ...(notableEvents.length ? [{
-            name: "Unlocks",
+    }, ...(notableEvents.length ? [{
+            name: "6 • Unlocks",
             value: notableEvents.slice(0, 3).join("\n").slice(0, 500),
             inline: false
         }] : []), ...(result.tacticalBrief || result.rareEncounter || result.cooperativeChallenge ? [{
-            name: "Operation Brief",
+            name: "7 • Tactical Details",
             value: [
                 result.tacticalBrief ? `Rotation: ${result.tacticalBrief}` : null,
                 result.rareEncounter ? `Rare contact: ${result.rareEncounter}` : null,
@@ -556,12 +666,12 @@ function buildBossIntelPayload(input) {
 function buildRareRouteDecisionPayload(input) {
     const embed = new discord_js_1.EmbedBuilder()
         .setColor(0xf59e0b)
-        .setTitle("Rare Extraction Route Discovered")
-        .setDescription(`${input.route.label} • ${input.mapLabel}\n${input.route.description}`.slice(0, 400))
-        .addFields({ name: "Access", value: `[M] ${input.requiredItemName} • retained after use.`, inline: true }, { name: "Route Effects", value: [
-            `Hidden Exit: +${Math.round(input.route.safeSuccessBonus * 100)}% extract / -6% tokens`,
-            `Cache: -${Math.round(input.route.cacheSuccessPenalty * 100)}% extract / +${Math.round(input.route.cacheTokenBonus * 100)}% tokens / +${input.route.cacheBonusRolls} loot`,
-            "Stay Course: no route modifiers"
+        .setTitle("Route Decision • Rare Exit Discovered")
+        .setDescription(`${input.route.label} • ${input.mapLabel}\n${input.route.description}\nChoose the safer exit, the high-risk cache, or keep the original route.`.slice(0, 500))
+        .addFields({ name: "Access", value: `[M] ${input.requiredItemName} • retained after use.`, inline: true }, { name: "Choose Your Risk", value: [
+            `SAFE EXIT → +${Math.round(input.route.safeSuccessBonus * 100)}% extract • -6% tokens`,
+            `RISKY CACHE → -${Math.round(input.route.cacheSuccessPenalty * 100)}% extract • +${Math.round(input.route.cacheTokenBonus * 100)}% tokens • +${input.route.cacheBonusRolls} loot`,
+            "CURRENT ROUTE → no route changes"
         ].join("\n"), inline: false })
         .setFooter({ text: "20 seconds • timeout keeps the original route" });
     const row = new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(exports.RAID_ENCOUNTER_IDS.hiddenExit).setLabel("Take Hidden Exit").setStyle(discord_js_1.ButtonStyle.Success), new discord_js_1.ButtonBuilder().setCustomId(exports.RAID_ENCOUNTER_IDS.routeCache).setLabel("Breach Cache").setStyle(discord_js_1.ButtonStyle.Danger), new discord_js_1.ButtonBuilder().setCustomId(exports.RAID_ENCOUNTER_IDS.stayCourse).setLabel("Stay Course").setStyle(discord_js_1.ButtonStyle.Secondary));
@@ -628,15 +738,15 @@ function buildBossBattlePayload(input) {
 function buildRaidBranchDecisionPayload(input) {
     const embed = new discord_js_1.EmbedBuilder()
         .setColor(0x0ea5e9)
-        .setTitle("Raid Decision")
-        .setDescription(`${input.mapLabel} • ${input.tension} tension`)
+        .setTitle("Route Decision • Choose Your Priority")
+        .setDescription(`${input.mapLabel} • ${input.tension} tension\nEach route changes the same raid; nothing is skipped.`)
         .addFields({
-        name: "Choices",
+        name: "What Changes",
         value: [
-            "Secure: +3% extraction / -4% tokens",
-            "Push: -3% extraction / +6% tokens / +1 loot",
+            "SAFE PERIMETER → +3% extraction / -4% tokens",
+            "HIGH-RISK PUSH → -3% extraction / +6% tokens / +1 loot",
             ...domain_1.RAID_TACTICAL_OBJECTIVES.map(objective => `${objective.label}: ${objective.description}`),
-            `Stay: keep ${input.tension} plan`
+            `STAY COURSE → keep the original ${input.tension} plan`
         ].join("\n").slice(0, 900),
         inline: false
     })

@@ -98,10 +98,17 @@ function buildRaidItemGiveawayModal() {
         .setTitle("Raid Item Giveaway")
         .addComponents(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId(ids_1.GIVEAWAY_IDS.raidItemId).setLabel("Raid Item ID").setStyle(discord_js_1.TextInputStyle.Short).setRequired(true).setMaxLength(80).setPlaceholder("mythic_crate, fn_coin, reactor_blade")), new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId(ids_1.GIVEAWAY_IDS.raidItemQty).setLabel("Quantity Per Winner").setStyle(discord_js_1.TextInputStyle.Short).setRequired(true).setMaxLength(10).setPlaceholder("1")), new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId(ids_1.GIVEAWAY_IDS.raidDuration).setLabel("Duration").setStyle(discord_js_1.TextInputStyle.Short).setRequired(true).setMaxLength(20).setPlaceholder("30m, 6h, 2d")), new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId(ids_1.GIVEAWAY_IDS.raidWinners).setLabel("Winner Count").setStyle(discord_js_1.TextInputStyle.Short).setRequired(true).setMaxLength(10).setPlaceholder("1")), new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId(ids_1.GIVEAWAY_IDS.raidDescription).setLabel("Description").setStyle(discord_js_1.TextInputStyle.Paragraph).setRequired(false).setMaxLength(400).setPlaceholder("Optional context or event blurb")));
 }
-function buildGearActionModal(action) {
+function buildGearActionModal(action, loadoutDraft) {
     const modal = new discord_js_1.ModalBuilder().setCustomId(`${ids_1.GEAR_MODAL_PREFIX}${action}`).setTitle(`Gear ${action}`);
     if (action === "loadout") {
-        return modal.addComponents(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId("name").setLabel("Loadout name").setStyle(discord_js_1.TextInputStyle.Short).setRequired(true).setMaxLength(24)), new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId("weapon").setLabel("Weapon ID (optional)").setStyle(discord_js_1.TextInputStyle.Short).setRequired(false).setMaxLength(80)), new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId("armor").setLabel("Armor ID (optional)").setStyle(discord_js_1.TextInputStyle.Short).setRequired(false).setMaxLength(80)), new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId("ammo").setLabel("Ammo ID (optional)").setStyle(discord_js_1.TextInputStyle.Short).setRequired(false).setMaxLength(80)));
+        const optionalItem = (id, label, value) => {
+            const input = new discord_js_1.TextInputBuilder().setCustomId(id).setLabel(label)
+                .setStyle(discord_js_1.TextInputStyle.Short).setRequired(false).setMaxLength(80);
+            if (value)
+                input.setValue(value);
+            return input;
+        };
+        return modal.addComponents(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId("name").setLabel("Loadout name").setStyle(discord_js_1.TextInputStyle.Short).setRequired(true).setMaxLength(24)), new discord_js_1.ActionRowBuilder().addComponents(optionalItem("weapon", "Weapon name or ID (optional)", loadoutDraft?.weapon)), new discord_js_1.ActionRowBuilder().addComponents(optionalItem("armor", "Armor name or ID (optional)", loadoutDraft?.armor)), new discord_js_1.ActionRowBuilder().addComponents(optionalItem("ammo", "Ammo name or ID (optional)", loadoutDraft?.ammo)));
     }
     const label = action === "craft" ? "Recipe output ID" : "Item ID";
     return modal.addComponents(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId("item").setLabel(label).setStyle(discord_js_1.TextInputStyle.Short).setRequired(true).setMaxLength(80)));

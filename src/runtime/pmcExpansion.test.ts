@@ -50,8 +50,8 @@ try {
     }
     const report = JSON.parse(buildRaidResultPayload({ result: { success: true, objectiveOutcome: "Rescue Patrol: complete", mapEventDetails: "Relay opened.", loadoutSetLabel: "Cinderline", newGearNames: ["Cinderline Carbine"], loot: [{ id: "collector_titan_vault_core", qty: 1 }] }, mapCfg: RaidDomain.RAID_MAPS.obsidian_spire, fallbackTension: "high", armyIconUrl: "https://example.com/army.png" }));
     assert.ok(!report.embed.fields.some((field: { name: string }) => field.name === "Field Report"));
-    assert.ok(report.embed.fields.find((field: { name: string }) => field.name === "New Gear")?.value.includes("Cinderline Carbine"));
-    assert.ok(report.embed.fields.find((field: { name: string }) => field.name === "Rewards").value.includes("55,000,000"));
+    assert.ok(report.embed.fields.find((field: { name: string }) => field.name === "4 • Rewards")?.value.includes("Cinderline Carbine"));
+    assert.ok(report.embed.fields.find((field: { name: string }) => field.name === "4 • Rewards").value.includes("55,000,000"));
     assert.equal(Catalog.RAID_FIELD_GEAR.filter(item => item.kind === "weapon").length, 6);
     assert.equal(Catalog.RAID_FIELD_GEAR.filter(item => item.kind === "armor").length, 6);
     for (const item of Catalog.RAID_FIELD_GEAR) {

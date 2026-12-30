@@ -21,6 +21,7 @@ const ids_1 = require("../ui/ids");
 const channels_1 = require("../tickets/channels");
 const ticketExperience_1 = require("../../services/ticketExperience");
 const drafts_1 = require("../tickets/drafts");
+const gearLoadoutDrafts = new Map();
 /** Ticket, report, gear, and giveaway forms plus ticket satisfaction ratings. */
 async function handleFormInteraction(interaction) {
     if (interaction.isChatInputCommand() && (interaction.commandName === "ticketintake"
@@ -35,8 +36,71 @@ async function handleFormInteraction(interaction) {
     }
     if (interaction.isButton() && Object.values(payloads_1.GEAR_UI_IDS).includes(interaction.customId)) {
         const action = Object.entries(payloads_1.GEAR_UI_IDS).find(([, id]) => id === interaction.customId)?.[0];
-        if (action)
-            await interaction.showModal((0, modals_1.buildGearActionModal)(action)).catch(() => undefined);
+        if (action === "loadout") {
+            await interaction.reply({
+                ...(0, payloads_1.buildGearLoadoutPickerPayload)({ inventory: (0, utils_1.ensureUser)(interaction.user.id).inventory }),
+                flags: discord_js_1.MessageFlags.Ephemeral
+            }).catch(() => undefined);
+        }
+        else if (action) {
+            await interaction.reply({
+                ...(0, payloads_1.buildGearPickerPayload)({ action: action, inventory: (0, utils_1.ensureUser)(interaction.user.id).inventory }),
+                flags: discord_js_1.MessageFlags.Ephemeral
+            }).catch(() => undefined);
+        }
+        return true;
+    }
+    if (interaction.isButton() && interaction.customId.startsWith(payloads_1.GEAR_ID_FALLBACK_PREFIX)) {
+        await interaction.showModal((0, modals_1.buildGearActionModal)(interaction.customId.slice(payloads_1.GEAR_ID_FALLBACK_PREFIX.length))).catch(() => undefined);
+        return true;
+    }
+    if (interaction.isButton() && interaction.customId === payloads_1.GEAR_LOADOUT_CONTINUE_ID) {
+        await interaction.showModal((0, modals_1.buildGearActionModal)("loadout", gearLoadoutDrafts.get(interaction.user.id))).catch(() => undefined);
+        return true;
+    }
+    if (interaction.isStringSelectMenu?.() && interaction.customId.startsWith(payloads_1.GEAR_LOADOUT_PICKER_PREFIX)) {
+        const slot = interaction.customId.slice(payloads_1.GEAR_LOADOUT_PICKER_PREFIX.length);
+        if (slot !== "weapon" && slot !== "armor") {
+            await interaction.reply({ content: "That loadout selector is invalid.", flags: discord_js_1.MessageFlags.Ephemeral });
+            return true;
+        }
+        const user = (0, utils_1.ensureUser)(interaction.user.id);
+        const itemId = interaction.values[0];
+        if (!(user.inventory[itemId] || 0) || catalog_1.ITEM_DEFS[itemId]?.kind !== slot) {
+            await interaction.reply({ content: `That ${slot} is no longer owned. Reopen the loadout picker.`, flags: discord_js_1.MessageFlags.Ephemeral });
+            return true;
+        }
+        gearLoadoutDrafts.set(interaction.user.id, { ...(gearLoadoutDrafts.get(interaction.user.id) || {}), [slot]: itemId });
+        const draft = gearLoadoutDrafts.get(interaction.user.id);
+        await interaction.update({
+            ...(0, payloads_1.buildGearLoadoutPickerPayload)({ inventory: user.inventory, selectedWeaponId: draft.weapon, selectedArmorId: draft.armor }),
+            allowedMentions: { parse: [] }
+        });
+        return true;
+    }
+    if (interaction.isStringSelectMenu?.() && interaction.customId.startsWith(payloads_1.GEAR_PICKER_PREFIX)) {
+        const action = interaction.customId.slice(payloads_1.GEAR_PICKER_PREFIX.length);
+        const itemId = interaction.values[0];
+        const item = catalog_1.ITEM_DEFS[itemId];
+        const user = (0, utils_1.ensureUser)(interaction.user.id);
+        if (!item || (action !== "craft" && !(user.inventory[itemId] || 0))) {
+            await interaction.reply({ content: "That item is no longer in your inventory. Refresh the stash and choose again.", flags: discord_js_1.MessageFlags.Ephemeral });
+            return true;
+        }
+        const result = action === "repair" ? (0, gearEconomy_1.repairGear)(user, itemId)
+            : action === "insure" ? (0, gearEconomy_1.insureGear)(user, itemId)
+                : action === "upgrade" ? (0, gearEconomy_1.upgradeGear)(user, itemId)
+                    : action === "dismantle" ? (0, gearEconomy_1.dismantleGear)(user, itemId)
+                        : action === "craft" ? (() => {
+                            const recipe = gearEconomy_1.CRAFT_RECIPES.find(entry => entry.outputId === itemId);
+                            return recipe ? (0, gearEconomy_1.craftItem)(user, recipe) : { error: "That recipe is no longer available." };
+                        })()
+                            : { error: "That gear action is not supported by the owned-item picker." };
+        (0, utils_1.savePoints)();
+        await interaction.reply({
+            content: result.error || `**${item.name}** ${action} completed${result.cost ? ` for ${result.cost} FN Token$` : ""}.`,
+            flags: discord_js_1.MessageFlags.Ephemeral
+        }).catch(() => undefined);
         return true;
     }
     if (interaction.isModalSubmit() && interaction.customId.startsWith(ids_1.GEAR_MODAL_PREFIX)) {
@@ -45,6 +109,8 @@ async function handleFormInteraction(interaction) {
         let result = null;
         if (action === "loadout") {
             result = (0, gearEconomy_1.saveLoadout)(user, interaction.fields.getTextInputValue("name"), interaction.fields.getTextInputValue("weapon") || null, interaction.fields.getTextInputValue("armor") || null, interaction.fields.getTextInputValue("ammo") || null);
+            if (!result.error)
+                gearLoadoutDrafts.delete(interaction.user.id);
         }
         else if (action === "craft") {
             const recipe = gearEconomy_1.CRAFT_RECIPES.find(entry => entry.outputId === interaction.fields.getTextInputValue("item").trim().toLowerCase());

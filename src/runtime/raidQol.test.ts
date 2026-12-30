@@ -150,9 +150,9 @@ assert.match(progressIntel.embed.fields.at(-1).value, /4\/6 kills • Best strea
 assert.match(progressIntel.embed.fields.at(-1).value, /Heart 1\/3 • Intel 1\/5/);
 const resultInput = { mapCfg: { key: "plagued_cemetary", label: "Cemetery", bossName: "The Grave Warden", lootTier: "Low" }, fallbackTension: "medium", armyIconUrl: "https://example.com/army.png" };
 const result = JSON.parse(buildRaidResultPayload({ ...resultInput, result: { loot: [{ id: "scrap", qty: 2 }, { id: "scrap", qty: 3 }, { id: "chaos_staff", qty: 1 }] } }));
-assert.match(result.embed.fields.find((field: { name: string }) => field.name === "Rewards").value, /Net: \+0 FN Token/);
-assert.match(result.embed.fields.find((field: { name: string }) => field.name === "Rewards").value, /Loot: 6 items/);
-const lootField = result.embed.fields.find((field: { name: string }) => field.name === "Recovered Loot").value;
+assert.match(result.embed.fields.find((field: { name: string }) => field.name === "4 • Rewards").value, /Net: \+0 FN Token/);
+assert.match(result.embed.fields.find((field: { name: string }) => field.name === "4 • Rewards").value, /Loot: 6 items/);
+const lootField = result.embed.fields.find((field: { name: string }) => field.name === "5 • Recovered Loot").value;
 assert.ok(lootField.indexOf(ITEM_DEFS.chaos_staff.name) < lootField.indexOf(ITEM_DEFS.scrap.name));
 assert.match(lootField, /5x/);
 const contentResult = JSON.parse(buildRaidResultPayload({ ...resultInput, result: {
@@ -160,12 +160,12 @@ const contentResult = JSON.parse(buildRaidResultPayload({ ...resultInput, result
     rareEncounter: dayBrief.rareEncounter,
     cooperativeChallenge: dayBrief.rotation.challenge
 } }));
-assert.match(contentResult.embed.fields.find((field: { name: string }) => field.name === "Operation Brief").value, /Squad challenge/);
+assert.match(contentResult.embed.fields.find((field: { name: string }) => field.name === "7 • Tactical Details").value, /Squad challenge/);
 assert.ok(result.components[0].components.some((button: { custom_id: string }) => button.custom_id === `${RAID_RESULT_ACTION_IDS.mastery}:plagued_cemetary`));
 assert.ok(result.components[0].components.some((button: { custom_id: string }) => button.custom_id === RAID_RESULT_ACTION_IDS.supplies));
 const largeResult = JSON.parse(buildRaidResultPayload({ ...resultInput, result: { loot: Object.keys(ITEM_DEFS).map(id => ({ id, qty: 1 })) } }));
 assertDiscordEmbed(largeResult.embed);
-assert.match(largeResult.embed.fields.find((field: { name: string }) => field.name === "Recovered Loot").value, /more stacks in inventory/);
+assert.match(largeResult.embed.fields.find((field: { name: string }) => field.name === "5 • Recovered Loot").value, /more stacks in inventory/);
 const bossResult = JSON.parse(buildRaidResultPayload({ ...resultInput, result: { bossSpawned: true, bossName: "Sister Vell" } }));
 assert.equal(bossResult.bossPortraitName, "Sister Vell");
 assert.equal(bossResult.embed.thumbnail.url, getBossPortraitUrl("Sister Vell"));

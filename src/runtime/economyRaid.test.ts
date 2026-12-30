@@ -43,7 +43,7 @@ import { getRouteAccessItemDropChance } from "../raid/runtime";
 import { getBossPortraitUrl } from "../game/bossPortraits";
 import { buyItem, sellItem } from "../bot/economy/items";
 import { CRAFT_RECIPES, craftItem, createAuctionListing, dismantleGear, getDynamicVendorPrice, calculateDynamicLootValue, getGearDurability, insureGear, placeAuctionBid, repairGear, resolveGearLoss, saveLoadout, upgradeGear } from "../game/gearEconomy";
-import { buildBossBattlePayload, buildRaidBranchDecisionPayload, buildRaidResultPayload, buildRareRouteDecisionPayload, buildShopPayload, GEAR_UI_IDS, RAID_ENCOUNTER_IDS, RAID_RESULT_ACTION_IDS } from "../game/payloads";
+import { buildBossBattlePayload, buildGearLoadoutPickerPayload, buildGearPickerPayload, buildRaidBranchDecisionPayload, buildRaidIntelPayload, buildRaidResultPayload, buildRareRouteDecisionPayload, buildShopPayload, GEAR_ID_FALLBACK_PREFIX, GEAR_LOADOUT_CONTINUE_ID, GEAR_PICKER_PREFIX, GEAR_UI_IDS, RAID_ENCOUNTER_IDS, RAID_RESULT_ACTION_IDS } from "../game/payloads";
 import {
     BOSS_TRAITS,
     MAP_REPUTATION_TIERS,
@@ -315,6 +315,34 @@ function runEconomyAndRaidTests(): void {
         const shopPayload = JSON.parse(buildShopPayload({ shopItemIds: SHOP_ITEMS, inventory: points[userA].inventory, wallet: points[userA].fnTokens }));
         assert.deepEqual(shopPayload.components[0].components.map((component: { custom_id: string }) => component.custom_id), Object.values(GEAR_UI_IDS).slice(0, 5));
         assert.equal(shopPayload.components[1].components[0].custom_id, GEAR_UI_IDS.loadout);
+        const upgradePicker = buildGearPickerPayload({
+            action: "upgrade",
+            inventory: { pulse_rifle: 1, repair_kit: 3, upgrade_core: 2 }
+        });
+        assert.equal(upgradePicker.components[0].components[0].custom_id, `${GEAR_PICKER_PREFIX}upgrade`);
+        assert.equal(upgradePicker.components[0].components[0].options[0].label, ITEM_DEFS.pulse_rifle.name);
+        assert.doesNotMatch(JSON.stringify(upgradePicker), /repair_kit/);
+        assert.equal(upgradePicker.components[1].components[0].custom_id, `${GEAR_ID_FALLBACK_PREFIX}upgrade`);
+        const loadoutPicker = buildGearLoadoutPickerPayload({
+            inventory: { pulse_rifle: 1, field_vest: 1, repair_kit: 3 },
+            selectedWeaponId: "pulse_rifle"
+        });
+        assert.match(JSON.stringify(loadoutPicker.components), /Select owned weapon/);
+        assert.match(JSON.stringify(loadoutPicker.components), /Select owned armor/);
+        assert.ok(loadoutPicker.components.some(row => row.components.some((component: { custom_id: string }) => component.custom_id === GEAR_LOADOUT_CONTINUE_ID)));
+        const intel = JSON.parse(buildRaidIntelPayload({
+            mapLabel: "Cemetery • Hard",
+            description: "Focused route preview.",
+            recommendedTension: "medium",
+            planLines: ["Loot tier: Mid", "Boss spawn: 20%"],
+            forecastLines: ["75% extract", "65% extract", "55% extract"],
+            conditionLines: ["Fog: reduced visibility"],
+            dailyLines: ["Objective: Secure relay"],
+            loadoutLines: ["Reactor Blade / Voidscale Regalia"]
+        }));
+        assert.deepEqual(intel.embed.fields.map((field: { name: string }) => field.name), [
+            "1 • Mission Plan", "2 • Route Forecast", "3 • Current Condition", "4 • Your Loadout", "5 • Daily Tactical Layer"
+        ]);
         assert.equal(discoverRareExtractionRoute({ mapKey: "plagued_cemetary", tension: "high", reputationLevel: 4, inventory: {}, random: () => 0 }), null);
         const discoveredRoute = discoverRareExtractionRoute({ mapKey: "plagued_cemetary", tension: "high", reputationLevel: 4, inventory: { boneway_key: 1 }, random: () => 0 });
         assert.equal(discoveredRoute?.key, "catacomb_smuggler");
@@ -460,11 +488,11 @@ function runEconomyAndRaidTests(): void {
             fallbackTension: "medium",
             armyIconUrl: "https://example.com/army.png"
         }));
-        assert.ok(premiumRaidPayload.embed.fields.some((field: { name: string }) => field.name === "Boss Engagement"));
+        assert.ok(premiumRaidPayload.embed.fields.some((field: { name: string }) => field.name === "3 • Encounter"));
         assert.ok(!premiumRaidPayload.embed.fields.some((field: { name: string }) => field.name === "Follower Support"));
-        assert.ok(premiumRaidPayload.embed.fields.find((field: { name: string }) => field.name === "Outcome")?.value.includes("PMC Prestige 3"));
-        assert.ok(premiumRaidPayload.embed.fields.find((field: { name: string }) => field.name === "Outcome")?.value.includes("Catacomb Smuggler Exit"));
-        assert.ok(premiumRaidPayload.embed.fields.find((field: { name: string }) => field.name === "Unlocks")?.value.includes("Map rank: Pathfinder"));
+        assert.ok(premiumRaidPayload.embed.fields.find((field: { name: string }) => field.name === "1 • Mission Outcome")?.value.includes("PMC Prestige 3"));
+        assert.ok(premiumRaidPayload.embed.fields.find((field: { name: string }) => field.name === "2 • Path Taken")?.value.includes("Catacomb Smuggler Exit"));
+        assert.ok(premiumRaidPayload.embed.fields.find((field: { name: string }) => field.name === "6 • Unlocks")?.value.includes("Map rank: Pathfinder"));
         assert.ok(premiumRaidPayload.components[0].components.some((component: { custom_id: string }) => component.custom_id === RAID_RESULT_ACTION_IDS.mastery));
         const botSource = readBotSource();
         assert.match(botSource, /const totalTurns = Math\.max\(6, Math\.min\(8, phaseCount \+ 4\)\)/);
