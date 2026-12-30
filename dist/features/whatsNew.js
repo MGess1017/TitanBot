@@ -11,40 +11,40 @@ const discord_js_1 = require("discord.js");
 const brand_1 = require("../bot/ui/brand");
 exports.WHATS_NEW_COLOR = 0xdc2626;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-073",
-    title: "FNTCORD — Patch 073: Clear Raid Paths & Stash Selection",
-    intro: "Gear actions can now start from owned inventory selections instead of item IDs, while raid planning and results are reorganized into clear numbered phases that preserve every existing calculation and detail.",
+    id: "fnt-patch-074",
+    title: "FNTCORD — Patch 074: XP Role Recovery & Raid Clarity",
+    intro: "XP tier roles now have an explicit live-role recovery safeguard, affected members were restored to verified role floors, and the raid/gear clarity improvements remain included.",
     sections: [
         {
-            name: "01 • Owned Gear Picker",
+            name: "01 • XP Recovery",
             lines: [
-                "Repair, insure, upgrade and dismantle now open a private selector listing owned items by display name.",
-                "Loadout creation selects owned weapons and armor first; exact Item ID entry remains available as a compatibility fallback."
+                "Affected human members were restored to at least the XP threshold of the tier role they still held on Discord.",
+                "Recovery skipped bots, preserved higher existing XP, and changed no Access Point balances or unrelated player fields."
             ]
         },
         {
-            name: "02 • Simple Raid Planning",
+            name: "02 • Repeatable Safeguard",
             lines: [
-                "Raid intel is split into Mission Plan, Route Forecast, Current Condition, Your Loadout and Daily Tactical Layer.",
-                "Risk wording is clearer: safer exits, balanced routes and high-risk reward paths now say exactly what changes."
+                "A dry-run-first recovery command compares live role membership with disk and creates a backup before applying any repair.",
+                "The tool only raises missing XP to proven tier floors; it never lowers a member's XP."
             ]
         },
         {
-            name: "03 • Clear Raid Outcomes",
+            name: "03 • Owned Gear Picker",
             lines: [
-                "Results now follow Mission Outcome, Path Taken, Encounter, Rewards, Recovered Loot, Unlocks and Tactical Details.",
-                "No raid fact, stat, route choice, boss detail, reward, or record was removed—only reorganized."
+                "Repair, insure, craft, upgrade, dismantle and loadout flows can select owned items by display name.",
+                "Exact Item ID entry remains available as a compatibility fallback."
             ]
         },
         {
-            name: "04 • Backward Compatibility",
+            name: "04 • Clear Raid Paths",
             lines: [
-                "Existing slash command names, item IDs, loadout storage and raid balance calculations remain unchanged.",
-                "The new visual flow is presentation-only and AP, progression, prices and odds remain untouched."
+                "Raid intel and results now follow numbered planning, route, encounter, rewards and tactical phases.",
+                "No route choice, stat, boss detail, reward, progression or AP behavior was removed."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 073 • Clear Raid Paths & Stash Selection"
+    footer: "FNTCORD • Patch 074 • XP Role Recovery & Raid Clarity"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
     const theme = (0, brand_1.getDigitalCommandTheme)("holiday announcement");

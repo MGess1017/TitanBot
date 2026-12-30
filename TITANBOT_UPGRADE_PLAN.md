@@ -105,6 +105,14 @@
 - [x] Restructure final raid reports into seven numbered phases while preserving outcome, route, boss, reward, loot, unlock and tactical details.
 - [x] Full `npm run verify:all` passed after the owned gear picker and raid UX restructure on 2026-12-30.
 
+### Emergency Recovery — XP Role Floors
+
+- [x] Stopped PM2 before recovery to prevent concurrent writes.
+- [x] Verified 25 human members had live Discord XP tier roles while disk XP had fallen to zero.
+- [x] Restored each affected member to the conservative minimum XP required by the highest role currently held.
+- [x] Preserved every higher existing XP value, skipped bot accounts, and verified zero AP or unrelated field changes.
+- [x] Created a pre-recovery `points.json` snapshot and added a dry-run-first repeatable recovery command.
+
 ## Important Findings
 
 - Startup over-limit slash catalogs now fail closed before registration: `src/bot.ts`.
