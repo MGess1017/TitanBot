@@ -25,6 +25,8 @@ const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
 const moderationQuotas_1 = require("../../runtime/moderationQuotas");
 const paths_1 = require("../core/paths");
+const utils_1 = require("../../utils");
+const moderationCases_1 = require("../../features/moderationCases");
 __exportStar(require("../../runtime/moderationQuotas"), exports);
 let store;
 let storePath;
@@ -36,15 +38,23 @@ function getModerationQuotaStore() {
     }
     return store;
 }
-async function authorizeModerationAction(interaction, targetId, action) {
+async function authorizeModerationAction(interaction, targetId, action, accessPointOverride) {
     if (!interaction.guild)
         return { error: "This command can only be used in a server." };
     const guild = await interaction.guild.fetch().catch(() => null);
     if (!guild)
         return { error: "Unable to verify this server. No moderation action was taken." };
     const actor = await guild.members.fetch({ user: interaction.user.id, force: true }).catch(() => null);
-    if (!actor?.permissions.has(discord_js_1.PermissionFlagsBits.Administrator))
-        return { error: "Only administrators can run this command." };
+    const actorAccessPoints = accessPointOverride ?? (0, utils_1.getPoints)(interaction.user.id);
+    const administrator = Boolean(actor?.permissions.has(discord_js_1.PermissionFlagsBits.Administrator));
+    const accessPointModerator = action === "ban" && actorAccessPoints >= moderationCases_1.MODERATOR_ACCESS_POINT_THRESHOLD;
+    if (!actor || (!administrator && !accessPointModerator)) {
+        return {
+            error: action === "ban"
+                ? `Only administrators or members with at least ${moderationCases_1.MODERATOR_ACCESS_POINT_THRESHOLD.toLocaleString()} Access Points can run this ban command.`
+                : "Only administrators can run this command."
+        };
+    }
     if (targetId === actor.id)
         return { error: "You cannot target yourself." };
     if (targetId === guild.ownerId)
@@ -63,7 +73,12 @@ async function authorizeModerationAction(interaction, targetId, action) {
         || !(action === "ban" ? member.bannable : member.kickable)) {
         return { error: "The bot cannot moderate this member. Check the target's role hierarchy." };
     }
-    return { guild, member };
+    return {
+        guild,
+        member,
+        actorMode: administrator ? "administrator" : "access-points",
+        actorAccessPoints
+    };
 }
 /** Only an explicit Discord 4xx rejection proves no destructive request succeeded. */
 function isDefiniteModerationRejection(error) {

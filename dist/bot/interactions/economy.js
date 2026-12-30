@@ -11,8 +11,20 @@ const embeds_1 = require("../ui/embeds");
 const items_1 = require("../economy/items");
 const ui_1 = require("../casino/ui");
 const quickGames_1 = require("../casino/quickGames");
+const rouletteTable_1 = require("../../features/rouletteTable");
 /** Casino quick actions and the sell menu. */
 async function handleEconomyInteraction(interaction) {
+    if (interaction.isButton() && interaction.customId.startsWith("casino_profile:")) {
+        const ownerId = interaction.customId.slice("casino_profile:".length);
+        if (ownerId !== interaction.user.id) {
+            await interaction.reply({ content: "This casino profile belongs to another player.", flags: discord_js_1.MessageFlags.Ephemeral });
+        }
+        else {
+            (0, utils_1.syncProgressAchievements)(ownerId);
+            await interaction.reply({ embeds: [(0, ui_1.buildCasinoProfilePayload)(ownerId)], flags: discord_js_1.MessageFlags.Ephemeral });
+        }
+        return true;
+    }
     if (interaction.isButton() && interaction.customId.startsWith(`${ids_1.CASINO_UI_IDS.prefix}:`)) {
         const parsedAction = (0, ui_1.parseCasinoActionCustomId)(interaction.customId);
         if (!parsedAction) {
@@ -41,7 +53,20 @@ async function handleEconomyInteraction(interaction) {
                 const embed = (0, embeds_1.embedFromPayload)(actionResult.gameKey, parsedPayload.embed, interaction.user);
                 await interaction.reply({ embeds: [(0, embeds_1.embedFromText)(actionResult.gameKey, "🎲 Resolving table outcome...", interaction.user)], flags: discord_js_1.MessageFlags.Ephemeral }).catch(() => undefined);
                 await new Promise(resolve => setTimeout(resolve, 450));
-                await interaction.editReply({ embeds: [embed], components: Array.isArray(parsedPayload.components) ? parsedPayload.components : [] }).catch(() => undefined);
+                let image = null;
+                if (typeof parsedPayload.roulettePocket === "string" && typeof parsedPayload.rouletteChoice === "string") {
+                    try {
+                        image = new discord_js_1.AttachmentBuilder((0, rouletteTable_1.renderRouletteTable)(parsedPayload.roulettePocket, parsedPayload.rouletteChoice), { name: "roulette-result.png" });
+                        embed.image = { url: "attachment://roulette-result.png" };
+                    }
+                    catch (error) {
+                        console.error("[roulette] Could not render result image:", error);
+                    }
+                }
+                await interaction.editReply({ content: parsedPayload.roulettePocket && !image ? "The roulette image could not be displayed; the recorded result is shown below." : "",
+                    embeds: [embed], components: Array.isArray(parsedPayload.components) ? parsedPayload.components : [], files: image ? [image] : [] }).catch(error => {
+                    console.error("[casino] Could not display game result:", error);
+                });
                 return true;
             }
         }

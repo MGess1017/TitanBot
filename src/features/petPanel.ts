@@ -6,7 +6,7 @@ import {
     PET_HATCHERY_SLOT_COUNT, PET_CARD_EFFECTS, PET_CARD_STYLES, PET_RARITIES, PET_SPECIES_BY_ID, PET_STAGE_MS,
     canBreedPet, defaultPetHatcherySettings, getPetAbility,
     comparePets, getPetBattleRecord, getPetBattleStats, getPetCardStyle, getPetEggSaleValue, getPetImprintProgress,
-    getPetLevel, getPetMutationProfile,
+    getPetLevel, getPetMutationProfile, getPetTrainingSummary,
     getPetPhysicalAttributeDefinitions, getPetRarityAccent, getPetSex, getPetStage, getPetValuation,
     type OwnedPet, type PetBattleStats, type PetCardStyleId, type PetEgg, type PetEggSaleQuote, type PetCollectionProgress,
     type PetAssetArchiveEntry, type PetHatcherySettings, type PetIncubatorState
@@ -195,6 +195,7 @@ export function buildPetWorkspace(
     const selectedSpecies = selected ? PET_SPECIES_BY_ID.get(selected.speciesId) : null;
     const selectedStats = selected ? getPetBattleStats(selected) : null;
     const selectedRecord = selected ? getPetBattleRecord(selected) : null;
+    const selectedTraining = selected ? getPetTrainingSummary(selected) : null;
     const selectedPhysical = selected ? getPetPhysicalAttributeDefinitions(selected) : [];
     const selectedMutation = selected ? getPetMutationProfile(selected) : null;
     const selectedCardStyle = selected ? getPetCardStyle(selected) : null;
@@ -218,7 +219,7 @@ export function buildPetWorkspace(
                 inline: true
             },
             { name: "Selected Card", value: selected && selectedRecord
-                ? `${getPetStage(selected).toUpperCase()} • ${getPetSex(selected)} • Level ${getPetLevel(selected)}\nPower ${selectedStats!.power} • Record ${selectedRecord.wins}W-${selectedRecord.losses}L\nCard: **${selectedCardStyle!.name}**`
+                ? `${getPetStage(selected).toUpperCase()} • ${getPetSex(selected)} • Level ${getPetLevel(selected)}\nPower ${selectedStats!.power} • Record ${selectedRecord.wins}W-${selectedRecord.losses}L\nTraining streak **${selectedTraining!.streak}d** • Win rate **${selectedTraining!.battleWinRate}%**\nCard: **${selectedCardStyle!.name}**`
                 : "No pet selected", inline: true },
             {
                 name: `Active Pet Roster • Page ${page + 1}/${pageCount}`,

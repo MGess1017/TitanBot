@@ -11,6 +11,7 @@ exports.addXpCrateProfile = addXpCrateProfile;
 exports.upsertXpCratePanel = upsertXpCratePanel;
 const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
+const componentsV2_1 = require("../bot/ui/componentsV2");
 const xpCrates_1 = require("../game/xpCrates");
 exports.XP_CRATE_BUTTON_ID = "fn_xp_crate:claim";
 exports.XP_CRATE_PANEL_TITLE = "FN Xp Panel";
@@ -58,7 +59,7 @@ function addXpCrateProfile(embed, reward, now = Date.now()) {
     });
 }
 function isCratePanel(message, botId) {
-    return message.author.id === botId && message.embeds[0]?.title === exports.XP_CRATE_PANEL_TITLE;
+    return message.author.id === botId && (0, componentsV2_1.messageHasTitle)(message, exports.XP_CRATE_PANEL_TITLE);
 }
 async function upsertXpCratePanel(channel, botId, storedId) {
     const payload = buildXpCratePanel();
@@ -66,8 +67,8 @@ async function upsertXpCratePanel(channel, botId, storedId) {
         try {
             const message = await channel.messages.fetch(storedId);
             if (isCratePanel(message, botId)) {
-                await message.edit(payload);
-                return message.id;
+                const edited = await message.edit(payload);
+                return edited?.id || message.id;
             }
         }
         catch (error) {
@@ -78,8 +79,8 @@ async function upsertXpCratePanel(channel, botId, storedId) {
     const recent = await channel.messages.fetch({ limit: 100 });
     const existing = recent.find(message => isCratePanel(message, botId));
     if (existing) {
-        await existing.edit(payload);
-        return existing.id;
+        const edited = await existing.edit(payload);
+        return edited?.id || existing.id;
     }
     return (await channel.send(payload)).id;
 }

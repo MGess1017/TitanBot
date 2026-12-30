@@ -8,6 +8,7 @@ const client_1 = require("../core/client");
 const store_1 = require("../moderation/store");
 const ids_1 = require("../ui/ids");
 const embeds_1 = require("../ui/embeds");
+const componentsV2_1 = require("../ui/componentsV2");
 function buildAdminReportPanelPayload(guildName) {
     const embed = (0, embeds_1.brandLiveEmbed)(new discord_js_1.EmbedBuilder()
         .setColor(0x0ea5e9)
@@ -43,6 +44,8 @@ async function upsertAdminReportPanelInChannel(guild, channelId) {
         const stored = await channel.messages.fetch(storedMessageId).catch(() => null);
         const edited = await stored?.edit({ embeds: [embed], components: [row], allowedMentions: { parse: [] } }).catch(() => null);
         if (edited) {
+            if (edited.id !== storedMessageId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, "reportAdmin", edited.id);
             return { ok: true, action: "updated" };
         }
         (0, store_1.setGuildPanelMessageId)(guild.id, "reportAdmin", null);
@@ -55,7 +58,7 @@ async function upsertAdminReportPanelInChannel(guild, channelId) {
         if (!batch || !batch.size)
             break;
         const candidates = batch.filter(message => message.author.id === (client_1.client.user?.id || "")
-            && (message.embeds[0]?.title === "🛡️ Admin Report Panel"
+            && ((0, componentsV2_1.messageHasTitle)(message, "🛡️ Admin Report Panel")
                 || message.embeds[0]?.footer?.text?.includes("admin report panel")));
         const candidate = candidates.first();
         if (candidate) {
@@ -77,7 +80,7 @@ async function upsertAdminReportPanelInChannel(guild, channelId) {
         if (!edited) {
             return { ok: false, error: "Failed to refresh admin report panel message. Check bot permissions for this channel." };
         }
-        (0, store_1.setGuildPanelMessageId)(guild.id, "reportAdmin", candidateId);
+        (0, store_1.setGuildPanelMessageId)(guild.id, "reportAdmin", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId)
                 continue;

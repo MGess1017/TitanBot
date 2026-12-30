@@ -12,6 +12,7 @@ exports.parseTicketIntakeSnapshot = parseTicketIntakeSnapshot;
 exports.hydrateTicketIntakeFields = hydrateTicketIntakeFields;
 exports.buildTicketIntakeReason = buildTicketIntakeReason;
 exports.buildReportIntakeReason = buildReportIntakeReason;
+const node_crypto_1 = require("node:crypto");
 function classifyTicketCategory(reason) {
     const text = String(reason || "").toLowerCase();
     if (text === "store")
@@ -26,6 +27,10 @@ function classifyTicketCategory(reason) {
         return "report";
     if (/bug|error|broken|issue|glitch|crash/.test(text))
         return "bug";
+    if (/guild|clan/.test(text))
+        return "guild";
+    if (/raid|boss|dungeon/.test(text))
+        return "raid";
     return "general";
 }
 function getKbSuggestions(reason) {
@@ -104,7 +109,9 @@ function getTicketSlaPolicy(category, priority) {
         appeal: { name: "Appeal", firstResponseMs: 10 * 60 * 1000, resolveMs: 12 * 60 * 60 * 1000 },
         billing: { name: "Billing", firstResponseMs: 8 * 60 * 1000, resolveMs: 8 * 60 * 60 * 1000 },
         account: { name: "Account", firstResponseMs: 10 * 60 * 1000, resolveMs: 12 * 60 * 60 * 1000 },
-        report: { name: "Report", firstResponseMs: 10 * 60 * 1000, resolveMs: 16 * 60 * 60 * 1000 }
+        report: { name: "Report", firstResponseMs: 10 * 60 * 1000, resolveMs: 16 * 60 * 60 * 1000 },
+        raid: { name: "Raid Support", firstResponseMs: 10 * 60 * 1000, resolveMs: 18 * 60 * 60 * 1000 },
+        guild: { name: "Guild Support", firstResponseMs: 15 * 60 * 1000, resolveMs: 24 * 60 * 60 * 1000 }
     };
     const chosen = { ...base[normalized] };
     if (priority === "high") {
@@ -117,7 +124,7 @@ function getTicketSlaPolicy(category, priority) {
     }
     return chosen;
 }
-function pickLeastLoadedAssignee(handlerIds, tickets) {
+function pickLeastLoadedAssignee(handlerIds, tickets, chooseIndex = node_crypto_1.randomInt) {
     if (!handlerIds.length)
         return null;
     const load = new Map();
@@ -133,9 +140,10 @@ function pickLeastLoadedAssignee(handlerIds, tickets) {
             continue;
         load.set(ticket.assignedToId, (load.get(ticket.assignedToId) || 0) + 1);
     }
-    return handlerIds
-        .map(id => ({ id, load: load.get(id) || 0 }))
-        .sort((a, b) => a.load - b.load || a.id.localeCompare(b.id))[0]?.id || null;
+    const candidates = handlerIds.map(id => ({ id, load: load.get(id) || 0 }));
+    const minimumLoad = Math.min(...candidates.map(candidate => candidate.load));
+    const leastLoaded = candidates.filter(candidate => candidate.load === minimumLoad);
+    return leastLoaded[chooseIndex(leastLoaded.length)]?.id || null;
 }
 function canReopenTicket(reopenUntilAt, now = Date.now()) {
     if (!reopenUntilAt)

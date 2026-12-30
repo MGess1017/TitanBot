@@ -21,10 +21,11 @@ import {
 } from "../xp/roles";
 import { requireAdministrator, requireGuildOwner } from "../core/guards";
 import { buildHelpPayload, buildThemedRoleSections, resolveXpRoleLines } from "../ui/help";
-import { buildPmcProfilePayload } from "../raid/views";
+import { buildPmcComparisonPayload, buildPmcProfilePayload } from "../raid/views";
 import { type CommandHandlerMap } from "./registry";
 import { buildProfilePayload } from "../profile/profile";
 import { buildXpProfilePayload } from "../profile/cards";
+import { normalizeHubPreferences } from "../../game/hubPreferences";
 import { formatResponseTime, getSupportReviews, isOfficialTicketHandler, visualStars } from "../tickets/support";
 
 /** General, bank, trade, XP, and profile commands. */
@@ -291,7 +292,16 @@ export const generalCommands: CommandHandlerMap = {
         return `${target.username} has ${getPoints(target.id)} Access Points.`;
     },
     xp: async interaction => buildXpProfilePayload(interaction.user, interaction.guild),
-    pmc: async interaction => buildPmcProfilePayload(interaction.user),
+    pmc: async interaction => {
+        const compareUser = interaction.options.getUser("compare_user");
+        if (!compareUser) return buildPmcProfilePayload(interaction.user);
+        if (compareUser.bot) return "Bots do not have PMC progression records.";
+        if (compareUser.id !== interaction.user.id
+            && normalizeHubPreferences(ensureUser(compareUser.id).preferences.hub).cardVisibility === "private") {
+            return "That member has set their PMC card to private.";
+        }
+        return buildPmcComparisonPayload(interaction.user, compareUser);
+    },
     profile: async interaction => {
         const target = interaction.options.getUser("user") || interaction.user;
         if (target.bot) return "Bots do not have FNT profiles.";

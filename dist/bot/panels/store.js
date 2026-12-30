@@ -18,6 +18,7 @@ const store_1 = require("../moderation/store");
 const channels_1 = require("../tickets/channels");
 const rateLimit_1 = require("../../runtime/rateLimit");
 const storeReviews_1 = require("../core/storeReviews");
+const componentsV2_1 = require("../ui/componentsV2");
 const sessions = new Map();
 const panelUpdates = new Map();
 let catalog;
@@ -38,12 +39,14 @@ async function upsertStorePanels(guild) {
                 return null;
             throw error;
         }) : null;
-        if (saved?.author.id === guild.client.user.id && saved.embeds[0]?.title === title) {
-            await saved.edit(payload);
+        if (saved?.author.id === guild.client.user.id && (0, componentsV2_1.messageHasTitle)(saved, title)) {
+            const edited = await saved.edit(payload);
+            if (edited.id !== savedId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, key, edited.id);
             continue;
         }
         const recent = await channel.messages.fetch({ limit: 100 });
-        const previous = recent.find(message => message.author.id === guild.client.user.id && message.embeds[0]?.title === title);
+        const previous = recent.find(message => message.author.id === guild.client.user.id && (0, componentsV2_1.messageHasTitle)(message, title));
         const message = previous ? await previous.edit(payload) : await channel.send(payload);
         (0, store_1.setGuildPanelMessageId)(guild.id, key, message.id);
     }

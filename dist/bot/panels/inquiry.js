@@ -211,7 +211,7 @@ async function handleInquiryInteraction(interaction) {
             const name = target.startsWith("rs3player:") ? target.slice("rs3player:".length) : preferences.rs3Name;
             if (!name)
                 throw new Error("Save a preferred player in Customize or use RuneScape Search.");
-            payload = { embed: (0, runescapeProfile_1.buildRs3ProfileEmbed)(await (0, runescapeProfile_1.fetchRs3Profile)(name)).toJSON(), components: [
+            payload = { embed: (0, runescapeProfile_1.buildRs3ProfileEmbed)(await (0, runescapeProfile_1.fetchRs3ProfileResilient)(name)).toJSON(), components: [
                     new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(inquiryPanel_1.INQUIRY_IDS.rs3).setLabel("Search Another Player").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId(inquiryPanel_1.INQUIRY_IDS.saveName).setLabel("Save Preferred Player").setStyle(discord_js_1.ButtonStyle.Secondary)).toJSON()
                 ] };
             target = `rs3player:${(0, runescapeProfile_1.normalizeRs3Name)(name)}`;

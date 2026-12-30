@@ -21,6 +21,7 @@ const opsPanel_1 = require("./opsPanel");
 const staffDesk_1 = require("../staff/staffDesk");
 const records_1 = require("./records");
 const audit_1 = require("../core/audit");
+const support_1 = require("./support");
 const notifying = new Set();
 async function notifyTicketRecipient(ticket, kind, key) {
     const cfg = (0, store_1.ensureTicketConfig)(ticket.guildId);
@@ -72,8 +73,13 @@ async function trackTicketReply(message) {
     const member = message.member || await message.guild.members.fetch(message.author.id);
     await ticketExperience_1.ticketActions.whenIdle(ticket.channelId);
     const previous = { ...ticket };
-    if (!(0, ticketExperience_1.applyTicketReply)(ticket, message.author.id, (0, actions_1.canManageTicketActions)(member), message.createdTimestamp))
+    const staffActor = (0, actions_1.canManageTicketActions)(member);
+    if (!(0, ticketExperience_1.applyTicketReply)(ticket, message.author.id, staffActor, message.createdTimestamp))
         return;
+    if (message.author.id !== ticket.ownerId
+        && (!(0, support_1.isOfficialTicketHandler)(member) || message.author.id !== ticket.assignedToId)) {
+        ticket.firstResponseAt = null;
+    }
     if (!(0, store_1.saveTicketStore)()) {
         Object.assign(ticket, previous);
         await message.reply({ content: "Your message arrived, but the ticket status could not be saved. Staff can review it here.", allowedMentions: { parse: [], repliedUser: false } });
@@ -119,12 +125,23 @@ function buildTicketQueue(guildId, filter = "staff", page = 0) {
     return { embeds: [embed], components: [menu, nav], allowedMentions: { parse: [] } };
 }
 function buildResolveConfirmation(ticket, actorId, reason = "Confirmed by support staff") {
+    const appeal = ticket.category === "appeal";
+    const cleanReason = reason.trim().slice(0, 220) || "Confirmed by support staff";
     return {
-        content: `Permanently resolve ticket #${ticket.id}? A verified transcript will be saved before the channel is deleted. This cannot be undone.`,
+        content: appeal
+            ? `Review appeal ticket #${ticket.id}. Choose an outcome; its linked moderation case is updated durably. A verified transcript is saved before the channel is deleted.`
+            : `Permanently resolve ticket #${ticket.id}? A verified transcript will be saved before the channel is deleted. This cannot be undone.`,
         embeds: [new discord_js_1.EmbedBuilder().setColor(0x9b59b6).setTitle("Confirm Permanent Resolution")
-                .addFields({ name: "Reason", value: reason.trim().slice(0, 220) || "Confirmed by support staff" })],
-        components: [new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}`)
-                .setLabel("Confirm Permanent Resolution").setStyle(discord_js_1.ButtonStyle.Danger))],
+                .addFields({ name: "Reason", value: cleanReason })],
+        components: [new discord_js_1.ActionRowBuilder().addComponents(...(appeal ? [
+                new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}:approved`)
+                    .setLabel("Approve Appeal").setStyle(discord_js_1.ButtonStyle.Success),
+                new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}:denied`)
+                    .setLabel("Deny Appeal").setStyle(discord_js_1.ButtonStyle.Danger)
+            ] : [
+                new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.confirmResolve}:${ticket.id}:${actorId}:${ticket.updatedAt}`)
+                    .setLabel("Confirm Permanent Resolution").setStyle(discord_js_1.ButtonStyle.Danger)
+            ]))],
         allowedMentions: { parse: [] }
     };
 }
@@ -179,7 +196,7 @@ async function handleTicketExperienceInteraction(interaction) {
         return true;
     }
     const relevant = id.startsWith(`${ids_1.TICKET_IDS.confirmResolve}:`) || id.startsWith(ids_1.TICKET_IDS.queue)
-        || [ids_1.TICKET_IDS.assign, ids_1.TICKET_IDS.requestInfo, ids_1.TICKET_IDS.requestInfoModal, ids_1.TICKET_IDS.notificationSettings, ids_1.TICKET_IDS.notificationModal].some(value => value === id);
+        || [ids_1.TICKET_IDS.assign, ids_1.TICKET_IDS.unclaim, ids_1.TICKET_IDS.requestInfo, ids_1.TICKET_IDS.requestInfoModal, ids_1.TICKET_IDS.notificationSettings, ids_1.TICKET_IDS.notificationModal].some(value => value === id);
     if (!relevant)
         return false;
     const member = interaction.member;
@@ -234,7 +251,7 @@ async function handleTicketExperienceInteraction(interaction) {
         return true;
     }
     if (id.startsWith(`${ids_1.TICKET_IDS.confirmResolve}:`) && interaction.isButton()) {
-        const [, rawTicketId, actorId, revision] = id.split(":");
+        const [, rawTicketId, actorId, revision, appealDecision] = id.split(":");
         if (Number(rawTicketId) !== ticket.id || actorId !== interaction.user.id || Number(revision) !== ticket.updatedAt || ticket.status !== "archived") {
             await interaction.reply({ content: "This confirmation is stale or belongs to another staff member. Open Staff Tools again.", flags: discord_js_1.MessageFlags.Ephemeral });
             return true;
@@ -244,7 +261,12 @@ async function handleTicketExperienceInteraction(interaction) {
             await interaction.editReply({ content: "This ticket changed while you confirmed. Open Staff Tools again." });
             return true;
         }
-        const reason = interaction.message.embeds[0]?.fields.find(field => field.name === "Reason")?.value || "Confirmed by support staff";
+        const suppliedReason = interaction.message.embeds[0]?.fields.find(field => field.name === "Reason")?.value || "Confirmed by support staff";
+        const reason = appealDecision === "approved"
+            ? `Approved: ${suppliedReason}`
+            : appealDecision === "denied"
+                ? `Denied: ${suppliedReason}`
+                : suppliedReason;
         const result = await (0, channels_1.resolveTicketChannel)(guild, ticket.channelId, interaction.user.id, reason);
         await interaction.editReply({ content: result, allowedMentions: { parse: [] } });
         return true;
@@ -253,8 +275,8 @@ async function handleTicketExperienceInteraction(interaction) {
         await interaction.deferReply({ flags: discord_js_1.MessageFlags.Ephemeral });
         const result = await ticketExperience_1.ticketActions.run(ticket.channelId, async () => {
             const assignee = await guild.members.fetch(interaction.values[0]);
-            if (assignee.user.bot || !(0, actions_1.canManageTicketActions)(assignee))
-                return "Choose a support staff member, not a bot.";
+            if (assignee.user.bot || !(0, support_1.isOfficialTicketHandler)(assignee))
+                return "Choose a member with the official Ticket Handler role.";
             if (!["open", "claimed"].includes(ticket.status))
                 return "Reopen this ticket before assigning a handler.";
             const assigned = (0, records_1.assignTicketToUser)(ticket.channelId, assignee.id, true);
@@ -265,6 +287,27 @@ async function handleTicketExperienceInteraction(interaction) {
             return `Handler assigned: <@${assignee.id}>.`;
         });
         await interaction.editReply({ content: result, allowedMentions: { parse: [] } });
+        return true;
+    }
+    if (id === ids_1.TICKET_IDS.unclaim && interaction.isButton()) {
+        await interaction.deferReply({ flags: discord_js_1.MessageFlags.Ephemeral });
+        const result = await ticketExperience_1.ticketActions.run(ticket.channelId, async () => {
+            if (ticket.assignedToId && ticket.assignedToId !== interaction.user.id) {
+                const actorMember = await guild.members.fetch(interaction.user.id);
+                if (!actorMember.permissions.has(discord_js_1.PermissionFlagsBits.Administrator) && !(0, support_1.isOfficialTicketHandler)(actorMember)) {
+                    return "Only the assigned handler or an administrator can unclaim this ticket.";
+                }
+            }
+            const updated = (0, records_1.unclaimTicketByChannel)(ticket.channelId, interaction.user.id, true);
+            if (!updated)
+                return "This ticket cannot be unclaimed in its current state.";
+            await (0, opsPanel_1.updateTicketOpsPanelMessage)(guild, updated);
+            (0, audit_1.appendAuditEvent)("ticket_unclaim", {
+                guildId: guild.id, ticketId: updated.id, actorId: interaction.user.id, channelId: updated.channelId
+            });
+            return `Ticket #${updated.id} returned to the unassigned support queue.`;
+        });
+        await interaction.editReply({ content: result });
         return true;
     }
     if (id === ids_1.TICKET_IDS.requestInfo && interaction.isButton()) {

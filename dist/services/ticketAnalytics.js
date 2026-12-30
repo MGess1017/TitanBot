@@ -28,6 +28,10 @@ function classifyReason(reason) {
         return "billing";
     return "general";
 }
+function ticketCategory(ticket) {
+    const category = (ticket.category || "").trim().toLowerCase();
+    return category || classifyReason(ticket.reason);
+}
 function summarizeTicketAnalytics(tickets, guildId, now = Date.now()) {
     const scoped = tickets.filter(t => t.guildId === guildId);
     const open = scoped.filter(t => t.status === "open").length;
@@ -52,7 +56,7 @@ function summarizeTicketAnalytics(tickets, guildId, now = Date.now()) {
         .map(t => t.resolvedAt - t.createdAt);
     const byCategory = new Map();
     for (const ticket of scoped) {
-        const category = classifyReason(ticket.reason);
+        const category = ticketCategory(ticket);
         if (!byCategory.has(category))
             byCategory.set(category, []);
         if (ticket.status === "resolved" && typeof ticket.resolvedAt === "number" && ticket.resolvedAt >= ticket.createdAt) {
@@ -61,7 +65,7 @@ function summarizeTicketAnalytics(tickets, guildId, now = Date.now()) {
     }
     const categoryCounts = new Map();
     for (const ticket of scoped) {
-        const category = classifyReason(ticket.reason);
+        const category = ticketCategory(ticket);
         categoryCounts.set(category, (categoryCounts.get(category) || 0) + 1);
     }
     const categories = Array.from(categoryCounts.entries())

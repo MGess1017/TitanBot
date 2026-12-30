@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PMC_LEVEL_THRESHOLDS = exports.PMC_PRESTIGE_TIERS = exports.PMC_TIER_MILESTONES = exports.PMC_PRESTIGE_CAP = exports.PMC_PRESTIGE_LEVEL_REQUIREMENT = exports.PMC_LEVEL_CAP = exports.XP_LEVEL_THRESHOLDS = exports.XP_PROGRESSION_CAP = exports.XP_LEVEL_CAP = exports.points = exports.SIR_GRU_ABILITIES = exports.SIR_GRU_MAX_LEVEL = exports.SIR_GRU_FOLLOWER_ID = exports.GAME_STAT_KEYS = exports.FOLLOWER_SUPPORT_ROLES = void 0;
+exports.PMC_LEVEL_THRESHOLDS = exports.PMC_PRESTIGE_TIERS = exports.PMC_TIER_MILESTONES = exports.PMC_PRESTIGE_CAP = exports.PMC_PRESTIGE_LEVEL_REQUIREMENT = exports.PMC_LEVEL_CAP = exports.XP_LEVEL_THRESHOLDS = exports.XP_PROGRESSION_CAP = exports.XP_LEVEL_CAP = exports.clanBanks = exports.points = exports.SIR_GRU_ABILITIES = exports.SIR_GRU_MAX_LEVEL = exports.SIR_GRU_FOLLOWER_ID = exports.GAME_STAT_KEYS = exports.FOLLOWER_SUPPORT_ROLES = exports.MIN_CASINO_LIMIT = void 0;
 exports.getFollowerSupportRole = getFollowerSupportRole;
 exports.getSirGruLevelXp = getSirGruLevelXp;
 exports.getSirGruLevelFromXp = getSirGruLevelFromXp;
@@ -15,6 +15,8 @@ exports.awardSirGruRaidXp = awardSirGruRaidXp;
 exports.savePoints = savePoints;
 exports.applyOwnerValueChange = applyOwnerValueChange;
 exports.getPointsSaveHealth = getPointsSaveHealth;
+exports.withCasinoTransaction = withCasinoTransaction;
+exports.withBankTransaction = withBankTransaction;
 exports.withDeferredPointsSave = withDeferredPointsSave;
 exports.getPointsSaveDiagnostics = getPointsSaveDiagnostics;
 exports.getXpPersistenceSnapshot = getXpPersistenceSnapshot;
@@ -52,6 +54,10 @@ exports.addInventoryItem = addInventoryItem;
 exports.removeInventoryItem = removeInventoryItem;
 exports.recordGameResult = recordGameResult;
 exports.getCasinoVipTier = getCasinoVipTier;
+exports.getCasinoSessionSummary = getCasinoSessionSummary;
+exports.getCasinoResponsiblePlayStatus = getCasinoResponsiblePlayStatus;
+exports.setCasinoResponsibleLimits = setCasinoResponsibleLimits;
+exports.getCasinoJackpotAccounting = getCasinoJackpotAccounting;
 exports.claimCasinoDaily = claimCasinoDaily;
 exports.getGameStatsSummary = getGameStatsSummary;
 exports.getBossProgressEntry = getBossProgressEntry;
@@ -72,6 +78,7 @@ const config_1 = require("./bot/core/config");
 const profileIdentity_1 = require("./game/profileIdentity");
 const playerProgression_1 = require("./game/playerProgression");
 const universalInventory_1 = require("./game/universalInventory");
+exports.MIN_CASINO_LIMIT = 1;
 exports.FOLLOWER_SUPPORT_ROLES = {
     balanced: { label: "Balanced", description: "Standard support across all raid bonuses." },
     scout: { label: "Scout", description: "25% stronger follower extraction bonus; 25% less follower token bonus." },
@@ -298,6 +305,8 @@ function defaultUserState() {
         casinoLossDay: "",
         casinoLossToday: 0,
         casinoJackpotContribution: 0,
+        casinoLimits: { maxBet: null, dailyLossLimit: null },
+        settledCasinoRoundIds: [],
         casinoAchievements: [],
         xpRoleUnlocks: [],
         raidHistory: [],
@@ -312,12 +321,21 @@ function parsePointsShape(raw) {
         return null;
     const candidate = raw;
     if (candidate.users && typeof candidate.users === "object" && !Array.isArray(candidate.users)) {
-        return { users: candidate.users };
+        if (candidate.clanBanks !== undefined && (!candidate.clanBanks || typeof candidate.clanBanks !== "object" || Array.isArray(candidate.clanBanks)))
+            return null;
+        const clanBanks = candidate.clanBanks || {};
+        for (const bank of Object.values(clanBanks)) {
+            if (!bank || typeof bank.guildId !== "string" || !Number.isSafeInteger(bank.balance) || bank.balance < 0
+                || typeof bank.enabled !== "boolean" || !Number.isSafeInteger(bank.bankReadyAt) || bank.bankReadyAt < 0
+                || !Array.isArray(bank.history) || (bank.transfers !== undefined && !Array.isArray(bank.transfers)))
+                return null;
+        }
+        return { users: candidate.users, clanBanks };
     }
     if ("users" in raw)
         return null;
     // Backward-compat: old format used top-level object as user map.
-    return { users: raw };
+    return { users: raw, clanBanks: {} };
 }
 function readPointsFileFrom(filePath) {
     if (!fs_extra_1.default.existsSync(filePath))
@@ -335,10 +353,14 @@ function writePointsFileAtomic(data) {
     (0, jsonPersistence_1.queueJsonWrite)(pointsFile, data);
 }
 function readPointsFile() {
-    return (0, jsonPersistence_1.readJsonSnapshot)(pointsFile, parsePointsShape, { users: {} });
+    return (0, jsonPersistence_1.readJsonSnapshot)(pointsFile, parsePointsShape, { users: {}, clanBanks: {} });
 }
 const store = readPointsFile();
 exports.points = store.users;
+exports.clanBanks = store.clanBanks;
+function pointsSnapshot() {
+    return { users: exports.points, clanBanks: exports.clanBanks };
+}
 function shouldSkipPointsPersistence() {
     return process.env.RUNTIME_TEST_NO_POINTS_SAVE === "1";
 }
@@ -354,7 +376,7 @@ function savePoints() {
     // Runtime tests can disable disk writes to avoid polluting live JSON stores.
     if (shouldSkipPointsPersistence())
         return;
-    writePointsFileAtomic({ users: exports.points });
+    writePointsFileAtomic(pointsSnapshot());
 }
 /** Owner corrections and their receipt are one durable snapshot; never use the monotonic XP grant path. */
 function applyOwnerValueChange(change) {
@@ -395,7 +417,7 @@ function applyOwnerValueChange(change) {
             user.bankUpdatedAt = Date.now();
         user.ownerValueChanges = [...(user.ownerValueChanges || []), change].slice(-50);
         if (!shouldSkipPointsPersistence())
-            (0, jsonPersistence_1.writeJsonSnapshotSync)(pointsFile, { users: exports.points });
+            (0, jsonPersistence_1.writeJsonSnapshotSync)(pointsFile, pointsSnapshot());
     }
     catch (error) {
         for (const key of Object.keys(user))
@@ -407,6 +429,70 @@ function applyOwnerValueChange(change) {
 }
 function getPointsSaveHealth() {
     return (0, jsonPersistence_1.getJsonSaveHealth)(pointsFile);
+}
+function withCasinoTransaction(userId, operation) {
+    if (pointsSaveBatchDepth > 0)
+        throw new Error("Player data is in a batch update. Please retry shortly.");
+    const user = ensureUser(userId);
+    const previous = structuredClone(user);
+    pointsSaveBatchDepth++;
+    try {
+        const result = operation(user);
+        if (!shouldSkipPointsPersistence())
+            (0, jsonPersistence_1.writeJsonSnapshotSync)(pointsFile, pointsSnapshot());
+        pointsSaveBatchDirty = false;
+        return result;
+    }
+    catch (error) {
+        for (const key of Object.keys(user))
+            if (!(key in previous))
+                delete user[key];
+        Object.assign(user, previous);
+        pointsSaveBatchDirty = false;
+        throw error;
+    }
+    finally {
+        pointsSaveBatchDepth--;
+    }
+}
+function withBankTransaction(userIds, clanIds, operation) {
+    if (pointsSaveBatchDepth > 0)
+        throw new Error("Player data is in a batch update. Please retry shortly.");
+    const usersBefore = new Map([...new Set(userIds)].map(id => [id, exports.points[id] ? structuredClone(exports.points[id]) : null]));
+    const banksBefore = new Map([...new Set(clanIds)].map(id => [id, exports.clanBanks[id] ? structuredClone(exports.clanBanks[id]) : null]));
+    pointsSaveBatchDepth++;
+    try {
+        const result = operation();
+        if (!shouldSkipPointsPersistence())
+            (0, jsonPersistence_1.writeJsonSnapshotSync)(pointsFile, pointsSnapshot());
+        pointsSaveBatchDirty = false;
+        return result;
+    }
+    catch (error) {
+        for (const [id, previous] of usersBefore) {
+            if (!previous)
+                delete exports.points[id];
+            else if (!exports.points[id])
+                exports.points[id] = previous;
+            else {
+                for (const key of Object.keys(exports.points[id]))
+                    if (!(key in previous))
+                        delete exports.points[id][key];
+                Object.assign(exports.points[id], previous);
+            }
+        }
+        for (const [id, previous] of banksBefore) {
+            if (!previous)
+                delete exports.clanBanks[id];
+            else
+                exports.clanBanks[id] = previous;
+        }
+        pointsSaveBatchDirty = false;
+        throw error;
+    }
+    finally {
+        pointsSaveBatchDepth--;
+    }
 }
 function withDeferredPointsSave(fn) {
     pointsSaveBatchDepth += 1;
@@ -595,6 +681,16 @@ function ensureUser(userId) {
         user.casinoLossToday = 0;
     if (user.casinoJackpotContribution === undefined)
         user.casinoJackpotContribution = 0;
+    const limits = user.casinoLimits && typeof user.casinoLimits === "object" ? user.casinoLimits : {};
+    user.casinoLimits = {
+        maxBet: Number.isSafeInteger(limits.maxBet) && Number(limits.maxBet) >= exports.MIN_CASINO_LIMIT
+            ? Number(limits.maxBet) : null,
+        dailyLossLimit: Number.isSafeInteger(limits.dailyLossLimit) && Number(limits.dailyLossLimit) >= exports.MIN_CASINO_LIMIT
+            ? Number(limits.dailyLossLimit) : null
+    };
+    user.settledCasinoRoundIds = Array.isArray(user.settledCasinoRoundIds)
+        ? [...new Set(user.settledCasinoRoundIds.filter((id) => typeof id === "string" && /^[0-9a-z-]{1,64}$/i.test(id)))].slice(-500)
+        : [];
     if (!Array.isArray(user.casinoAchievements))
         user.casinoAchievements = [];
     if (!Array.isArray(user.xpRoleUnlocks))
@@ -668,6 +764,8 @@ function grantProgressAchievements(user) {
     const cosmeticOwned = user.cosmetics.owned;
     const metrics = {
         messages: user.progression.lifetime.messages,
+        casinoPlayed: exports.GAME_STAT_KEYS.filter(key => key !== "raid").reduce((total, key) => total + user.gameStats[key].played, 0),
+        casinoWins: exports.GAME_STAT_KEYS.filter(key => key !== "raid").reduce((total, key) => total + user.gameStats[key].wins, 0),
         commands: user.progression.lifetime.commands,
         helpedMembers: user.progression.lifetime.helpedMembers,
         events: user.progression.lifetime.events,
@@ -737,12 +835,24 @@ function getBankTokens(userId) {
     return ensureUser(userId).bankTokens;
 }
 function canAffordTokens(userId, amount) {
-    return getTokens(userId) >= Math.max(0, Math.floor(amount));
+    return Number.isSafeInteger(amount) && amount >= 0 && getTokens(userId) >= amount;
+}
+function requireTokenAmount(amount) {
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+        throw new Error("Token amount must be a non-negative safe integer.");
+    }
+    return amount;
+}
+function requireSafeTokenBalance(balance) {
+    if (!Number.isSafeInteger(balance) || balance < 0) {
+        throw new Error("Token balance exceeds the supported safe range.");
+    }
+    return balance;
 }
 function addTokens(userId, amount) {
+    const delta = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    const delta = Math.max(0, Math.floor(amount));
-    user.fnTokens += delta;
+    user.fnTokens = requireSafeTokenBalance(user.fnTokens + delta);
     if (delta >= TOKEN_SPIKE_THRESHOLD && shouldLogAnomaly(`token_spike:${userId}`)) {
         appendAnomalyEvent("token_spike", {
             userId,
@@ -755,38 +865,45 @@ function addTokens(userId, amount) {
     return user.fnTokens;
 }
 function removeTokens(userId, amount) {
+    const delta = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    user.fnTokens = Math.max(0, user.fnTokens - Math.max(0, Math.floor(amount)));
+    user.fnTokens = requireSafeTokenBalance(Math.max(0, user.fnTokens - delta));
     savePoints();
     return user.fnTokens;
 }
 function depositToBank(userId, amount) {
+    const value = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    const value = Math.max(0, Math.floor(amount));
     const move = Math.min(user.fnTokens, value);
-    user.fnTokens -= move;
-    user.bankTokens += move;
+    const wallet = requireSafeTokenBalance(user.fnTokens - move);
+    const bank = requireSafeTokenBalance(user.bankTokens + move);
+    user.fnTokens = wallet;
+    user.bankTokens = bank;
     user.bankUpdatedAt = Date.now();
     savePoints();
     return { wallet: user.fnTokens, bank: user.bankTokens };
 }
 function withdrawFromBank(userId, amount) {
+    const value = requireTokenAmount(amount);
     const user = ensureUser(userId);
-    const value = Math.max(0, Math.floor(amount));
     const move = Math.min(user.bankTokens, value);
-    user.bankTokens -= move;
-    user.fnTokens += move;
+    const bank = requireSafeTokenBalance(user.bankTokens - move);
+    const wallet = requireSafeTokenBalance(user.fnTokens + move);
+    user.bankTokens = bank;
+    user.fnTokens = wallet;
     user.bankUpdatedAt = Date.now();
     savePoints();
     return { wallet: user.fnTokens, bank: user.bankTokens };
 }
 function transferWalletTokens(fromUserId, toUserId, amount) {
+    const value = requireTokenAmount(amount);
     const from = ensureUser(fromUserId);
     const to = ensureUser(toUserId);
-    const value = Math.max(0, Math.floor(amount));
     const moved = Math.min(from.fnTokens, value);
-    from.fnTokens -= moved;
-    to.fnTokens += moved;
+    const fromWallet = requireSafeTokenBalance(from.fnTokens - moved);
+    const toWallet = requireSafeTokenBalance(to.fnTokens + moved);
+    from.fnTokens = fromWallet;
+    to.fnTokens = toWallet;
     if (moved >= TOKEN_SPIKE_THRESHOLD && shouldLogAnomaly(`large_transfer:${fromUserId}:${toUserId}`)) {
         appendAnomalyEvent("large_wallet_transfer", {
             fromUserId,
@@ -889,7 +1006,7 @@ exports.PMC_TIER_MILESTONES = [
     { level: 50000, badge: "✨", label: "Ascendant Legend", bonusScalar: 0.064 }
 ];
 exports.PMC_PRESTIGE_TIERS = [
-    { rank: 0, numeral: "0", label: "Unprestiged", badge: "🪖" },
+    { rank: 0, numeral: "0", label: "Unprestiged", badge: "🐻‍❄️🎅" },
     { rank: 1, numeral: "I", label: "Veteran", badge: "🎖️" },
     { rank: 2, numeral: "II", label: "Elite Veteran", badge: "⚔️" },
     { rank: 3, numeral: "III", label: "Vanguard", badge: "🛡️" },
@@ -1050,14 +1167,21 @@ function getInventoryCount(userId, itemId) {
     return user.inventory[itemId] || 0;
 }
 function addInventoryItem(userId, itemId, qty) {
+    if (!Number.isSafeInteger(qty) || qty < 0)
+        throw new Error("Inventory quantity must be a non-negative whole number.");
     const user = ensureUser(userId);
-    user.inventory[itemId] = (user.inventory[itemId] || 0) + Math.max(0, Math.floor(qty));
+    const total = (user.inventory[itemId] || 0) + qty;
+    if (!Number.isSafeInteger(total))
+        throw new Error("Inventory quantity exceeds the supported safe range.");
+    user.inventory[itemId] = total;
     savePoints();
     return user.inventory[itemId];
 }
 function removeInventoryItem(userId, itemId, qty) {
+    if (!Number.isSafeInteger(qty) || qty < 0)
+        throw new Error("Inventory quantity must be a non-negative whole number.");
     const user = ensureUser(userId);
-    const next = (user.inventory[itemId] || 0) - Math.max(0, Math.floor(qty));
+    const next = (user.inventory[itemId] || 0) - qty;
     if (next <= 0) {
         delete user.inventory[itemId];
         savePoints();
@@ -1067,8 +1191,14 @@ function removeInventoryItem(userId, itemId, qty) {
     savePoints();
     return next;
 }
-function recordGameResult(userId, game, outcome, bet, payout) {
+function recordGameResult(userId, game, outcome, bet, payout, roundId) {
     const user = ensureUser(userId);
+    if (roundId) {
+        if (!/^[0-9a-z-]{1,64}$/i.test(roundId))
+            throw new Error("Invalid casino round receipt.");
+        if (user.settledCasinoRoundIds?.includes(roundId))
+            throw new Error("This casino round has already been settled.");
+    }
     const entry = user.gameStats[game] || defaultGameStatEntry();
     entry.played += 1;
     if (outcome === "win")
@@ -1085,6 +1215,16 @@ function recordGameResult(userId, game, outcome, bet, payout) {
     user.gameStats[game] = entry;
     if (game !== "raid") {
         const net = cleanPayout - cleanBet;
+        const history = Array.isArray(user.casinoHistory) ? user.casinoHistory : [];
+        user.casinoHistory = [...history, { ...(roundId ? { id: roundId } : {}), timestamp: Date.now(), game, outcome, bet: cleanBet, payout: cleanPayout }].slice(-50);
+        if (roundId)
+            user.settledCasinoRoundIds = [...(user.settledCasinoRoundIds || []), roundId].slice(-500);
+        const records = user.casinoRecords || { biggestWin: 0, biggestPayout: 0, biggestBet: 0 };
+        user.casinoRecords = {
+            biggestWin: Math.max(records.biggestWin, net),
+            biggestPayout: Math.max(records.biggestPayout, cleanPayout),
+            biggestBet: Math.max(records.biggestBet, cleanBet)
+        };
         user.casinoJackpotContribution += Math.max(0, Math.floor(cleanBet * 0.01));
         user.casinoXP += Math.max(1, Math.floor(cleanBet / 10)) + (outcome === "win" ? 8 : 0);
         user.casinoVipLevel = Math.min(10, Math.floor(user.casinoXP / 5000));
@@ -1105,6 +1245,7 @@ function recordGameResult(userId, game, outcome, bet, payout) {
             user.casinoAchievements.push(`🎰 First ${game} session`);
         if (user.casinoStreak > 0 && user.casinoStreak % 10 === 0)
             user.casinoAchievements.push(`🔥 Casino win streak ${user.casinoStreak}`);
+        grantProgressAchievements(user);
     }
     savePoints();
     return entry;
@@ -1114,6 +1255,70 @@ function getCasinoVipTier(userId) {
     const level = Math.min(10, Math.max(0, Math.floor(user.casinoVipLevel || 0)));
     const labels = ["Visitor", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Obsidian", "Apex", "Mythic", "Royal", "House Legend"];
     return { level, label: labels[level], xpToNext: level >= 10 ? 0 : Math.max(0, ((level + 1) * 5000) - user.casinoXP) };
+}
+function getCasinoSessionSummary(userId, now = Date.now()) {
+    const history = [...(ensureUser(userId).casinoHistory || [])].sort((a, b) => a.timestamp - b.timestamp);
+    if (!history.length || now - history[history.length - 1].timestamp > 60 * 60000) {
+        return { rounds: 0, wagered: 0, payout: 0, net: 0, wins: 0, losses: 0, pushes: 0, startedAt: 0, endedAt: 0 };
+    }
+    const recent = history.length ? [history[history.length - 1]] : [];
+    for (let index = history.length - 2; index >= 0 && recent.length; index--) {
+        if (recent[0].timestamp - history[index].timestamp > 30 * 60000)
+            break;
+        recent.unshift(history[index]);
+    }
+    return recent.reduce((summary, round) => ({
+        rounds: summary.rounds + 1,
+        wagered: summary.wagered + round.bet,
+        payout: summary.payout + round.payout,
+        net: summary.net + round.payout - round.bet,
+        wins: summary.wins + (round.outcome === "win" ? 1 : 0),
+        losses: summary.losses + (round.outcome === "loss" ? 1 : 0),
+        pushes: summary.pushes + (round.outcome === "push" ? 1 : 0),
+        startedAt: summary.startedAt || round.timestamp,
+        endedAt: round.timestamp
+    }), { rounds: 0, wagered: 0, payout: 0, net: 0, wins: 0, losses: 0, pushes: 0, startedAt: 0, endedAt: 0 });
+}
+function getCasinoResponsiblePlayStatus(userId, now = Date.now()) {
+    const user = ensureUser(userId);
+    const day = new Date(now).toISOString().slice(0, 10);
+    const lossUsed = user.casinoLossDay === day ? Math.max(0, user.casinoLossToday) : 0;
+    return {
+        maxBet: user.casinoLimits.maxBet,
+        dailyLossLimit: user.casinoLimits.dailyLossLimit,
+        lossUsed,
+        lossRemaining: user.casinoLimits.dailyLossLimit === null
+            ? null : Math.max(0, user.casinoLimits.dailyLossLimit - lossUsed)
+    };
+}
+function setCasinoResponsibleLimits(userId, input) {
+    return withCasinoTransaction(userId, user => {
+        if (input.maxBet !== undefined) {
+            if (input.maxBet !== null && (!Number.isSafeInteger(input.maxBet) || input.maxBet < exports.MIN_CASINO_LIMIT)) {
+                throw new Error(`Maximum wager must be a whole number of at least ${exports.MIN_CASINO_LIMIT} or left blank.`);
+            }
+            user.casinoLimits.maxBet = input.maxBet;
+        }
+        if (input.dailyLossLimit !== undefined) {
+            if (input.dailyLossLimit !== null && (!Number.isSafeInteger(input.dailyLossLimit)
+                || input.dailyLossLimit < exports.MIN_CASINO_LIMIT)) {
+                throw new Error(`Daily loss limit must be a whole number of at least ${exports.MIN_CASINO_LIMIT} or left blank.`);
+            }
+            user.casinoLimits.dailyLossLimit = input.dailyLossLimit;
+        }
+        return { ...user.casinoLimits };
+    });
+}
+function getCasinoJackpotAccounting() {
+    let contributed = 0;
+    let contributors = 0;
+    for (const user of Object.values(exports.points)) {
+        const amount = Math.max(0, Math.floor(user.casinoJackpotContribution || 0));
+        if (amount > 0)
+            contributors++;
+        contributed = Math.min(Number.MAX_SAFE_INTEGER, contributed + amount);
+    }
+    return { contributed, contributors, awards: 0, reserve: contributed };
 }
 function claimCasinoDaily(userId) {
     const user = ensureUser(userId);

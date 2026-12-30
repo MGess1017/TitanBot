@@ -220,7 +220,7 @@ async function handleCommunityInteraction(interaction) {
         (0, utils_1.syncProgressAchievements)(interaction.user.id);
         const modal = (0, achievementTitles_1.buildAchievementTitleModal)(interaction.user.id, user.achievementIds);
         if (!modal) {
-            await interaction.reply({ content: "Earn an XP or voice achievement before equipping a title.", flags: discord_js_1.MessageFlags.Ephemeral }).catch(() => undefined);
+            await interaction.reply({ content: "Earn an XP, voice, message, or casino achievement before equipping a title.", flags: discord_js_1.MessageFlags.Ephemeral }).catch(() => undefined);
             return true;
         }
         await interaction.showModal(modal).catch(async () => {

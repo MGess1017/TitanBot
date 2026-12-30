@@ -37,7 +37,7 @@ function settle(userId: string, user: UserState, round: BlackjackRound): string 
         ? Math.floor(round.bet * (natural && !dealerNatural ? 2.5 : 2)) : 0;
     user.fnTokens += payout;
     user.blackjackRound = null;
-    recordGameResult(userId, "blackjack", outcome, round.bet, payout);
+    recordGameResult(userId, "blackjack", outcome, round.bet, payout, round.id);
     return JSON.stringify({
         embed: new EmbedBuilder().setColor(outcome === "win" ? 0x00aa55 : outcome === "push" ? 0xe6b800 : 0xcc3344)
             .setTitle(`Blackjack | ${outcome.toUpperCase()}`)

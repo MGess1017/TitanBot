@@ -102,6 +102,9 @@ function performRaidUnbatched(userId: string, bet: number, tension: string, mapK
     sirGruMaxPerkUnlocked?: boolean;
     sirGruAbilities?: string[];
     sirGruTriggeredAbilities?: string[];
+    tacticalBrief?: string;
+    rareEncounter?: string;
+    cooperativeChallenge?: string;
 } {
     const user = ensureUser(userId);
     const now = Date.now();
@@ -119,6 +122,7 @@ function performRaidUnbatched(userId: string, bet: number, tension: string, mapK
     const mapReputationBefore = getMapReputationEntry(userId, mapCfg.key);
     const mapReputationBeforeProgress = RaidDomain.getMapReputationProgress(mapReputationBefore.points);
     const mapEvent = RaidDomain.rollRaidMapEvent(mapCfg.key, mapReputationBeforeProgress.tier.level);
+    const contentBrief = RaidDomain.getRaidContentBrief(mapCfg.key, now);
     const table = {
         low: { successChance: 0.78, tokenMultiplier: 1.07, baseRxp: 5 },
         medium: { successChance: 0.53, tokenMultiplier: 1.42, baseRxp: 11 },
@@ -469,7 +473,10 @@ function performRaidUnbatched(userId: string, bet: number, tension: string, mapK
         sirGruLevelBefore: followerRaidProgress.levelBefore || undefined,
         sirGruMaxPerkUnlocked: followerRaidProgress.maxPerkUnlocked,
         sirGruAbilities: followerAssist.unlockedAbilities.map(ability => ability.name),
-        sirGruTriggeredAbilities: followerAssist.triggeredAbilities
+        sirGruTriggeredAbilities: followerAssist.triggeredAbilities,
+        tacticalBrief: `${contentBrief.rotation.label} • ${contentBrief.rotation.weather} • ${contentBrief.rotation.objective}`,
+        rareEncounter: contentBrief.rareEncounter,
+        cooperativeChallenge: contentBrief.rotation.challenge
     };
 }
 

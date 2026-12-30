@@ -1,11 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.BOSS_REWARD_BALANCE = exports.RAID_BOSS_XP_SCALE = exports.RAID_PMC_XP_SCALE = exports.RAID_APEX_ARMOR_DISCOVERY_TABLE = exports.RAID_APEX_WEAPON_DISCOVERY_TABLE = exports.RAID_ARMOR_DISCOVERY_TABLE = exports.RAID_WEAPON_DISCOVERY_TABLE = exports.ARMOR_TRAITS = exports.WEAPON_TRAITS = exports.RAID_BOSS_ROSTER = exports.RAID_MAP_SHORT_LABELS = exports.RAID_DIFFICULTY_ORDER = exports.RAID_MAP_CHOICES = exports.RAID_MAPS = exports.RAID_LOOT_TUNING_BY_DIFFICULTY = exports.BOSS_COMBAT_PROFILES = exports.BOSS_TRAITS = exports.MAP_REPUTATION_TIERS = exports.RAID_MAP_EVENTS = exports.RARE_EXTRACTION_ROUTES = exports.RAID_TACTICAL_OBJECTIVES = exports.RAID_APPROACH_CHOICES = exports.RAID_APPROACHES = exports.RAID_CONDITIONS = void 0;
+exports.BOSS_REWARD_BALANCE = exports.RAID_BOSS_XP_SCALE = exports.RAID_PMC_XP_SCALE = exports.RAID_APEX_ARMOR_DISCOVERY_TABLE = exports.RAID_APEX_WEAPON_DISCOVERY_TABLE = exports.RAID_ARMOR_DISCOVERY_TABLE = exports.RAID_WEAPON_DISCOVERY_TABLE = exports.ARMOR_TRAITS = exports.WEAPON_TRAITS = exports.RAID_BOSS_ROSTER = exports.RAID_MAP_SHORT_LABELS = exports.RAID_DIFFICULTY_ORDER = exports.RAID_MAP_CHOICES = exports.RAID_MAPS = exports.RAID_LOOT_TUNING_BY_DIFFICULTY = exports.BOSS_COMBAT_PROFILES = exports.BOSS_TRAITS = exports.MAP_REPUTATION_TIERS = exports.RAID_RARE_ENCOUNTERS = exports.RAID_TACTICAL_ROTATIONS = exports.RAID_MAP_EVENTS = exports.RARE_EXTRACTION_ROUTES = exports.RAID_TACTICAL_OBJECTIVES = exports.RAID_APPROACH_CHOICES = exports.RAID_APPROACHES = exports.RAID_CONDITIONS = void 0;
 exports.getRaidObjectiveRewards = getRaidObjectiveRewards;
 exports.getRouteAccessItemIdForMap = getRouteAccessItemIdForMap;
 exports.discoverRareExtractionRoute = discoverRareExtractionRoute;
 exports.getRaidBranchModifiers = getRaidBranchModifiers;
 exports.shouldTriggerRaidDecision = shouldTriggerRaidDecision;
+exports.getRaidContentBrief = getRaidContentBrief;
 exports.rollRaidMapEvent = rollRaidMapEvent;
 exports.resolveRaidApproach = resolveRaidApproach;
 exports.getMapReputationTier = getMapReputationTier;
@@ -112,6 +113,30 @@ exports.RAID_MAP_EVENTS = [
     { key: "environmental_disaster", label: "Environmental Disaster", description: "A map disaster is escalating and compressing every extraction lane.", mapKeys: ["megayachtolopolis", "sunken_village"], chance: 0.05, successDelta: -0.06, tokenMultiplierDelta: 0.16, lootBonusRolls: 1 },
     { key: "map_lockdown", label: "Map Lockdown", description: "The map has entered lockdown; only reputation-backed exits remain viable.", mapKeys: ["warlords_warcamp", "sunken_village"], chance: 0.04, successDelta: -0.05, tokenMultiplierDelta: 0.2, lootBonusRolls: 2, requiredReputationLevel: 3 }
 ];
+exports.RAID_TACTICAL_ROTATIONS = [
+    { label: "Signal Discipline", weather: "Broken cloud cover", objective: "Mark one verified extraction beacon", challenge: "Coordinate a silent route before the final approach." },
+    { label: "Crosswind Extraction", weather: "Cold lateral gusts", objective: "Recover a weather station relay", challenge: "Assign recon and overwatch duties before extraction." },
+    { label: "Low-Visibility Sweep", weather: "Ground fog", objective: "Confirm the active evac lane", challenge: "Share route intel without breaking formation." },
+    { label: "Nightglass Patrol", weather: "Moonlit haze", objective: "Trace a patrol route and withdraw unseen", challenge: "Choose one scout and one extraction caller." },
+    { label: "Ashline Recovery", weather: "Light ashfall", objective: "Secure a field radio cache", challenge: "Rotate point lead after each decision point." },
+    { label: "Radiant Squall", weather: "Ion-heavy drizzle", objective: "Calibrate a damaged route scanner", challenge: "Keep the team within the marked weather window." }
+];
+exports.RAID_RARE_ENCOUNTERS = [
+    "A dormant rescue beacon answers with a new call sign.",
+    "A rival operator leaves a coded route marker behind.",
+    "A moving cache signature appears beyond the primary lane.",
+    "A field medic reports an abandoned extraction checkpoint.",
+    "A local signal mast begins broadcasting a boss movement warning.",
+    "A damaged drone maps a route that is absent from the current intel packet."
+];
+function getRaidContentBrief(mapKey, timestamp = Date.now()) {
+    const day = Math.floor(Math.max(0, timestamp) / 86400000);
+    const mapSeed = [...mapKey].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    return {
+        rotation: exports.RAID_TACTICAL_ROTATIONS[(day + mapSeed) % exports.RAID_TACTICAL_ROTATIONS.length],
+        rareEncounter: exports.RAID_RARE_ENCOUNTERS[(day * 3 + mapSeed) % exports.RAID_RARE_ENCOUNTERS.length]
+    };
+}
 function rollRaidMapEvent(mapKey, reputationLevel, random = Math.random) {
     const candidates = exports.RAID_MAP_EVENTS.filter(event => event.mapKeys.includes(mapKey) && (!event.requiredReputationLevel || reputationLevel >= event.requiredReputationLevel));
     const event = candidates.find(candidate => random() < candidate.chance);

@@ -25,6 +25,8 @@ import {
 import type { BlackjackRound } from "./game/blackjack";
 import type { ClanBankState, PersonalRaidState } from "./game/bankingTypes";
 
+export const MIN_CASINO_LIMIT = 1;
+
 export type UserState = {
     ownerValueChanges?: OwnerValueChange[];
     modPoints: number;
@@ -76,9 +78,11 @@ export type UserState = {
     casinoLossDay: string;
     casinoLossToday: number;
     casinoJackpotContribution: number;
+    casinoLimits: { maxBet: number | null; dailyLossLimit: number | null };
+    settledCasinoRoundIds?: string[];
     casinoAchievements: string[];
     blackjackRound?: BlackjackRound | null;
-    casinoHistory?: Array<{ timestamp: number; game: Exclude<GameStatKey, "raid">; outcome: "win" | "loss" | "push"; bet: number; payout: number }>;
+    casinoHistory?: Array<{ id?: string; timestamp: number; game: Exclude<GameStatKey, "raid">; outcome: "win" | "loss" | "push"; bet: number; payout: number }>;
     casinoRecords?: { biggestWin: number; biggestPayout: number; biggestBet: number };
     xpRoleUnlocks: Array<{ xp: number; roleName: string; roleId: string; unlockedAt: number }>;
     raidHistory: Array<{
@@ -410,6 +414,8 @@ function defaultUserState(): UserState {
         casinoLossDay: "",
         casinoLossToday: 0,
         casinoJackpotContribution: 0,
+        casinoLimits: { maxBet: null, dailyLossLimit: null },
+        settledCasinoRoundIds: [],
         casinoAchievements: [],
         xpRoleUnlocks: [],
         raidHistory: [],
@@ -739,6 +745,16 @@ export function ensureUser(userId: string): UserState {
     if (user.casinoLossDay === undefined) user.casinoLossDay = "";
     if (user.casinoLossToday === undefined) user.casinoLossToday = 0;
     if (user.casinoJackpotContribution === undefined) user.casinoJackpotContribution = 0;
+    const limits: Partial<UserState["casinoLimits"]> = user.casinoLimits && typeof user.casinoLimits === "object" ? user.casinoLimits : {};
+    user.casinoLimits = {
+        maxBet: Number.isSafeInteger(limits.maxBet) && Number(limits.maxBet) >= MIN_CASINO_LIMIT
+            ? Number(limits.maxBet) : null,
+        dailyLossLimit: Number.isSafeInteger(limits.dailyLossLimit) && Number(limits.dailyLossLimit) >= MIN_CASINO_LIMIT
+            ? Number(limits.dailyLossLimit) : null
+    };
+    user.settledCasinoRoundIds = Array.isArray(user.settledCasinoRoundIds)
+        ? [...new Set(user.settledCasinoRoundIds.filter((id): id is string => typeof id === "string" && /^[0-9a-z-]{1,64}$/i.test(id)))].slice(-500)
+        : [];
     if (!Array.isArray(user.casinoAchievements)) user.casinoAchievements = [];
     if (!Array.isArray(user.xpRoleUnlocks)) user.xpRoleUnlocks = [];
     if (!Array.isArray(user.raidHistory)) user.raidHistory = [];
@@ -1313,9 +1329,14 @@ export function recordGameResult(
     game: GameStatKey,
     outcome: "win" | "loss" | "push",
     bet: number,
-    payout: number
+    payout: number,
+    roundId?: string
 ): GameStatEntry {
     const user = ensureUser(userId);
+    if (roundId) {
+        if (!/^[0-9a-z-]{1,64}$/i.test(roundId)) throw new Error("Invalid casino round receipt.");
+        if (user.settledCasinoRoundIds?.includes(roundId)) throw new Error("This casino round has already been settled.");
+    }
     const entry = user.gameStats[game] || defaultGameStatEntry();
     entry.played += 1;
     if (outcome === "win") entry.wins += 1;
@@ -1331,7 +1352,8 @@ export function recordGameResult(
     if (game !== "raid") {
         const net = cleanPayout - cleanBet;
         const history = Array.isArray(user.casinoHistory) ? user.casinoHistory : [];
-        user.casinoHistory = [...history, { timestamp: Date.now(), game, outcome, bet: cleanBet, payout: cleanPayout }].slice(-50);
+        user.casinoHistory = [...history, { ...(roundId ? { id: roundId } : {}), timestamp: Date.now(), game, outcome, bet: cleanBet, payout: cleanPayout }].slice(-50);
+        if (roundId) user.settledCasinoRoundIds = [...(user.settledCasinoRoundIds || []), roundId].slice(-500);
         const records = user.casinoRecords || { biggestWin: 0, biggestPayout: 0, biggestBet: 0 };
         user.casinoRecords = {
             biggestWin: Math.max(records.biggestWin, net),
@@ -1366,6 +1388,97 @@ export function getCasinoVipTier(userId: string): { level: number; label: string
     const level = Math.min(10, Math.max(0, Math.floor(user.casinoVipLevel || 0)));
     const labels = ["Visitor", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Obsidian", "Apex", "Mythic", "Royal", "House Legend"];
     return { level, label: labels[level], xpToNext: level >= 10 ? 0 : Math.max(0, ((level + 1) * 5000) - user.casinoXP) };
+}
+
+export type CasinoSessionSummary = {
+    rounds: number;
+    wagered: number;
+    payout: number;
+    net: number;
+    wins: number;
+    losses: number;
+    pushes: number;
+    startedAt: number;
+    endedAt: number;
+};
+
+export function getCasinoSessionSummary(userId: string, now = Date.now()): CasinoSessionSummary {
+    const history = [...(ensureUser(userId).casinoHistory || [])].sort((a, b) => a.timestamp - b.timestamp);
+    if (!history.length || now - history[history.length - 1].timestamp > 60 * 60_000) {
+        return { rounds: 0, wagered: 0, payout: 0, net: 0, wins: 0, losses: 0, pushes: 0, startedAt: 0, endedAt: 0 };
+    }
+    const recent = history.length ? [history[history.length - 1]] : [];
+    for (let index = history.length - 2; index >= 0 && recent.length; index--) {
+        if (recent[0].timestamp - history[index].timestamp > 30 * 60_000) break;
+        recent.unshift(history[index]);
+    }
+    return recent.reduce<CasinoSessionSummary>((summary, round) => ({
+        rounds: summary.rounds + 1,
+        wagered: summary.wagered + round.bet,
+        payout: summary.payout + round.payout,
+        net: summary.net + round.payout - round.bet,
+        wins: summary.wins + (round.outcome === "win" ? 1 : 0),
+        losses: summary.losses + (round.outcome === "loss" ? 1 : 0),
+        pushes: summary.pushes + (round.outcome === "push" ? 1 : 0),
+        startedAt: summary.startedAt || round.timestamp,
+        endedAt: round.timestamp
+    }), { rounds: 0, wagered: 0, payout: 0, net: 0, wins: 0, losses: 0, pushes: 0, startedAt: 0, endedAt: 0 });
+}
+
+export function getCasinoResponsiblePlayStatus(userId: string, now = Date.now()): {
+    maxBet: number | null;
+    dailyLossLimit: number | null;
+    lossUsed: number;
+    lossRemaining: number | null;
+} {
+    const user = ensureUser(userId);
+    const day = new Date(now).toISOString().slice(0, 10);
+    const lossUsed = user.casinoLossDay === day ? Math.max(0, user.casinoLossToday) : 0;
+    return {
+        maxBet: user.casinoLimits.maxBet,
+        dailyLossLimit: user.casinoLimits.dailyLossLimit,
+        lossUsed,
+        lossRemaining: user.casinoLimits.dailyLossLimit === null
+            ? null : Math.max(0, user.casinoLimits.dailyLossLimit - lossUsed)
+    };
+}
+
+export function setCasinoResponsibleLimits(
+    userId: string,
+    input: { maxBet?: number | null; dailyLossLimit?: number | null }
+): UserState["casinoLimits"] {
+    return withCasinoTransaction(userId, user => {
+        if (input.maxBet !== undefined) {
+            if (input.maxBet !== null && (!Number.isSafeInteger(input.maxBet) || input.maxBet < MIN_CASINO_LIMIT)) {
+                throw new Error(`Maximum wager must be a whole number of at least ${MIN_CASINO_LIMIT} or left blank.`);
+            }
+            user.casinoLimits.maxBet = input.maxBet;
+        }
+        if (input.dailyLossLimit !== undefined) {
+            if (input.dailyLossLimit !== null && (!Number.isSafeInteger(input.dailyLossLimit)
+                || input.dailyLossLimit < MIN_CASINO_LIMIT)) {
+                throw new Error(`Daily loss limit must be a whole number of at least ${MIN_CASINO_LIMIT} or left blank.`);
+            }
+            user.casinoLimits.dailyLossLimit = input.dailyLossLimit;
+        }
+        return { ...user.casinoLimits };
+    });
+}
+
+export function getCasinoJackpotAccounting(): {
+    contributed: number;
+    contributors: number;
+    awards: number;
+    reserve: number;
+} {
+    let contributed = 0;
+    let contributors = 0;
+    for (const user of Object.values(points)) {
+        const amount = Math.max(0, Math.floor(user.casinoJackpotContribution || 0));
+        if (amount > 0) contributors++;
+        contributed = Math.min(Number.MAX_SAFE_INTEGER, contributed + amount);
+    }
+    return { contributed, contributors, awards: 0, reserve: contributed };
 }
 
 export function claimCasinoDaily(userId: string): { error?: string; reward?: number; streak?: number } {

@@ -65,6 +65,7 @@ exports.TICKET_IDS = {
     category: "ticket_category",
     retry: "ticket_retry",
     assign: "ticket_assign_menu",
+    unclaim: "ticket_unclaim",
     requestInfo: "ticket_request_info",
     requestInfoModal: "ticket_request_info_modal",
     queue: "ticket_queue",
@@ -76,7 +77,9 @@ exports.TICKET_IDS = {
     intakeDetails: "ticket_intake_details",
     intakePlatform: "ticket_intake_platform",
     intakeEvidence: "ticket_intake_evidence",
-    csatPrefix: "ticket_csat"
+    csatPrefix: "ticket_csat",
+    csatModal: "ticket_csat_modal",
+    csatComment: "ticket_csat_comment"
 };
 exports.REPORT_IDS = {
     open: "report_open",
@@ -115,7 +118,7 @@ exports.PMC_PROFILE_IDS = {
     view: "pmc_profile_view",
     followerRole: "pmc_follower_role"
 };
-exports.PMC_PROFILE_VIEWS = { overview: "Overview", details: "Detailed Breakdown", follower: "Follower", prestige: "Prestige", mastery: "Mastery", collection: "Collection" };
+exports.PMC_PROFILE_VIEWS = { overview: "Overview", details: "Detailed Breakdown", follower: "Follower", prestige: "Prestige", mastery: "Mastery", collection: "Collection", goals: "Endgame Goals" };
 exports.GEAR_MODAL_PREFIX = "gear_modal:";
 exports.CASINO_GAME_ORDER = [
     "dice",
@@ -128,4 +131,4 @@ exports.CASINO_GAME_ORDER = [
     "hilo",
     "keno"
 ];
-exports.PRIVATE_SLASH_COMMANDS = new Set(["reportintake", "reportprofile", "reportresolve", "reportanalytics", "staff", "resolveticket", "ticket", "ticketintake"]);
+exports.PRIVATE_SLASH_COMMANDS = new Set(["reportintake", "reportprofile", "reportresolve", "reportanalytics", "staff", "resolveticket", "ticket", "ticketintake", "fncredit", "pet", "botmessage", "banking", "casinolimits"]);

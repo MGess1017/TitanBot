@@ -110,6 +110,20 @@ async function renderProgressionCard(snapshot) {
         text(badges.join("   "), canvas.width - 65, 82, 32, "#ffffff", 430);
         ctx.textAlign = "left";
     }
+    if (snapshot.kind === "xp" && snapshot.appearance?.clan) {
+        const clan = snapshot.appearance.clan;
+        const label = `${clan.emoji}  [${clan.tag}]  ${clan.name}`;
+        ctx.font = '22px "Card Bold"';
+        const width = Math.min(520, Math.ceil(ctx.measureText(label).width) + 36);
+        const x = canvas.width - 65 - width;
+        ctx.fillStyle = "rgba(5,10,14,0.82)";
+        ctx.fillRect(x, 100, width, 48);
+        ctx.strokeStyle = clan.color;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, 100, width, 48);
+        ctx.fillStyle = clan.color;
+        ctx.fillText(label, x + 18, 132, width - 36);
+    }
     if (snapshot.appearance?.nameplate) {
         ctx.textAlign = "right";
         text(snapshot.appearance.nameplate.toUpperCase(), canvas.width - 65, 524, 18, accent, 430);

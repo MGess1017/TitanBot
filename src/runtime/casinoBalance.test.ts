@@ -14,6 +14,9 @@ import {
     rollAmericanRoulettePocket,
     HILO_PAYOUTS,
     KENO_PAYOUTS,
+    MAGIC_SLOT_CONFIG,
+    MAGIC_SLOT_PAYTABLE,
+    MAGIC_SLOT_REEL_TABLES,
     ROULETTE_PAYOUTS,
     resolveFairCrash,
     rollWinBonus,
@@ -22,7 +25,10 @@ import {
     STANDARD_WIN_BONUS_EXPECTED_MULTIPLIER,
     buildCasinoBoardSnapshot
 } from "../game/casinoBalance";
-import { claimCasinoDaily, ensureUser, getCasinoVipTier, points, recordGameResult } from "../utils";
+import {
+    claimCasinoDaily, ensureUser, getCasinoJackpotAccounting, getCasinoResponsiblePlayStatus,
+    getCasinoSessionSummary, getCasinoVipTier, points, recordGameResult, setCasinoResponsibleLimits
+} from "../utils";
 import { validateCasinoBet } from "../bot/casino/ui";
 
 function combination(n: number, k: number): number {
@@ -45,6 +51,10 @@ function runCasinoBalanceTests(): void {
         assert.match(validateCasinoBet(testUser, invalid) || "", /whole number/i);
     }
     assert.equal(validateCasinoBet(testUser, 100), null);
+    setCasinoResponsibleLimits(testUser, { maxBet: 500, dailyLossLimit: 1_000 });
+    assert.match(validateCasinoBet(testUser, 501) || "", /maximum wager/i);
+    assert.match(validateCasinoBet(testUser, 1_001) || "", /maximum wager|loss protection/i);
+    setCasinoResponsibleLimits(testUser, { maxBet: null, dailyLossLimit: null });
     user.casinoXP = 0;
     user.casinoVipLevel = 0;
     user.casinoStreak = 0;
@@ -59,11 +69,25 @@ function runCasinoBalanceTests(): void {
     assert.ok(claimCasinoDaily(testUser).error);
     recordGameResult(testUser, "dice", "loss", 500, 0);
     assert.equal(user.casinoLossToday, 500);
+    recordGameResult(testUser, "coinflip", "push", 25, 25, "receipt-a");
+    const playsBeforeDuplicate = user.gameStats.coinflip.played;
+    const tokensBeforeDuplicate = user.fnTokens;
+    assert.throws(() => recordGameResult(testUser, "coinflip", "win", 25, 50, "receipt-a"), /already been settled/i);
+    assert.equal(user.gameStats.coinflip.played, playsBeforeDuplicate);
+    assert.equal(user.fnTokens, tokensBeforeDuplicate);
+    assert.ok(getCasinoSessionSummary(testUser).rounds >= 3);
+    assert.ok(getCasinoJackpotAccounting().contributed >= user.casinoJackpotContribution);
+    assert.equal(getCasinoResponsiblePlayStatus(testUser).maxBet, null);
     delete points[testUser];
     if (typeof priorNoSave === "string") process.env.RUNTIME_TEST_NO_POINTS_SAVE = priorNoSave;
     else delete process.env.RUNTIME_TEST_NO_POINTS_SAVE;
 
     assert.equal(Object.keys(CASINO_PROFILES).length, 9);
+    assert.equal(CASINO_PROFILES.roulette.volatility, "High");
+    assert.ok(Object.values(CASINO_PROFILES).every(profile => profile.payoutSummary.length > 0));
+    assert.equal(MAGIC_SLOT_REEL_TABLES.length, MAGIC_SLOT_CONFIG.reels);
+    assert.ok(MAGIC_SLOT_REEL_TABLES.every(reel => reel.reduce((sum, entry) => sum + entry.weight, 0) > 0));
+    assert.ok(Object.values(MAGIC_SLOT_PAYTABLE).every(table => Object.values(table).every(multiplier => Number.isFinite(multiplier) && multiplier >= 0)));
     assert.equal(STANDARD_WIN_BONUS_CHANCE, 0.06);
     assert.deepEqual(rollWinBonus(0.5), { multiplier: 1, label: "No bonus", triggered: false });
     assert.equal(rollWinBonus(0.05).multiplier, 1.1);
@@ -159,6 +183,15 @@ function runCasinoBalanceTests(): void {
     assert.equal(loss.win, false);
     assert.equal(loss.payout, 0);
     assert.equal(Number(loss.crashPoint) < 2, true);
+    for (let seed = 1; seed <= 512; seed++) {
+        const bet = 1 + (seed * 7919 % 100_000);
+        const sample = ((seed * 48271) % 2147483647) / 2147483647;
+        const pocket = rollAmericanRoulettePocket(() => sample);
+        const payout = Math.max(0, Math.floor(bet * getAmericanRoulettePayout(["red", "black", "green", "odd", "even", String(seed % 37)][seed % 6], pocket)));
+        assert.ok(Number.isSafeInteger(payout) && payout >= 0);
+        const crash = resolveFairCrash(bet, 1.05 + (seed % 20) / 2, () => sample);
+        assert.ok(Number.isSafeInteger(crash.payout) && crash.payout >= 0);
+    }
 
     for (let spots = 2; spots <= 10; spots++) {
         assert.equal(KENO_PAYOUTS[spots].length, spots + 1);

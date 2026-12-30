@@ -16,6 +16,7 @@ import {
     getPetEggDropChance, forecastPetBreeding, getPetEggSaleValue, getPetMutationProfile,
     PET_MUTATION_MARKINGS, PET_MUTATION_CRESTS, PET_PHYSICAL_ATTRIBUTES,
     PET_RARITIES, applyWildEggGenetics, breedPetGenetics, createBredPet, createOwnedPet, rollPetSpecies, settlePetTradePayment, simulatePetBattle
+    , getPetTrainingSummary
 } from "../game/pets";
 import {
     clearPetCardRenderCache, getPetCardRenderCacheStats, renderPetBattleResult,
@@ -39,6 +40,11 @@ import { getBrandLogoAttachmentUrl } from "../bot/ui/brand";
 
 async function runPetTests(): Promise<void> {
     assert.equal(PET_SPECIES.length, 218);
+    const trainingPet = createOwnedPet("402639384756879360", PET_SPECIES[0], 0);
+    trainingPet.training = { chatXp: 100, voiceXp: 300, battles: 10, wins: 7, streak: 4, lastTrainingDay: "2026-12-30" };
+    assert.deepEqual(getPetTrainingSummary(trainingPet), {
+        totalXp: 400, chatSharePct: 25, voiceSharePct: 75, battleWinRate: 70, streak: 4
+    });
     assert.equal(PET_SPECIES.filter(species => species.bossPet).length, 21);
     assert.equal(PET_SPECIES.filter(species => !species.bossPet).length, 197);
     assert.equal(new Set(PET_SPECIES.map(species => species.id)).size, PET_SPECIES.length);

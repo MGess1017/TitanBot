@@ -1,76 +1,22 @@
 // Magic slots reels, paytable, and scoring.
 import { addTokens, getTokens, removeTokens, recordGameResult, withCasinoTransaction } from "../../utils";
+import {
+    MAGIC_SLOT_CONFIG, MAGIC_SLOT_PAYTABLE, MAGIC_SLOT_REEL_TABLES,
+    type MagicSlotPatternKind, type MagicSlotSymbol
+} from "../../game/casinoBalance";
 import { type CasinoOutcome, formatMagicSlotsResult, magicSlotSymbolEmoji, validateCasinoBet } from "./ui";
 
-export type MagicSlotSymbol = "WAND" | "POTION" | "DRAGON" | "SPELLBOOK" | "CRYSTAL" | "BONUS";
-type MagicPatternKind = "straight" | "zigzag";
+export type { MagicSlotSymbol } from "../../game/casinoBalance";
 
-const MAGIC_SLOT_REELS = 6;
-const MAGIC_SLOT_ROWS = 6;
-const MAGIC_SLOT_RETURN_SCALE = 0.93;
-const MAGIC_SLOT_MAX_PAID_PATTERNS = 3;
-const MAGIC_SLOT_ULTRA_MAX_PAID_PATTERNS = 4;
-const MAGIC_SLOT_BONUS_ROW_JACKPOT_MULTIPLIER = 220;
-const MAGIC_SLOT_ULTRA_BONUS_ROW_JACKPOT_MULTIPLIER = 1500;
-const MAGIC_SLOT_ZIGZAG_PAYOUT_FACTOR = 0.88;
-const MAGIC_SLOT_PAYTABLE: Record<Exclude<MagicSlotSymbol, "BONUS">, Record<3 | 4 | 5 | 6, number>> = {
-    WAND: { 3: 0.28, 4: 0.9, 5: 2.8, 6: 7 },
-    POTION: { 3: 0.36, 4: 1.2, 5: 3.8, 6: 9.5 },
-    SPELLBOOK: { 3: 0.48, 4: 1.7, 5: 5.6, 6: 13.5 },
-    CRYSTAL: { 3: 0.72, 4: 2.6, 5: 8.9, 6: 22 },
-    DRAGON: { 3: 1.2, 4: 4.8, 5: 17, 6: 68 }
-};
-const MAGIC_SLOT_REEL_TABLES: Array<Array<{ symbol: MagicSlotSymbol; weight: number }>> = [
-    [
-        { symbol: "WAND", weight: 40 },
-        { symbol: "POTION", weight: 30 },
-        { symbol: "SPELLBOOK", weight: 20 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 4 },
-        { symbol: "BONUS", weight: 0.9 }
-    ],
-    [
-        { symbol: "WAND", weight: 38 },
-        { symbol: "POTION", weight: 31 },
-        { symbol: "SPELLBOOK", weight: 19 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 4 },
-        { symbol: "BONUS", weight: 0.95 }
-    ],
-    [
-        { symbol: "WAND", weight: 36 },
-        { symbol: "POTION", weight: 31 },
-        { symbol: "SPELLBOOK", weight: 20 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 5 },
-        { symbol: "BONUS", weight: 1.05 }
-    ],
-    [
-        { symbol: "WAND", weight: 36 },
-        { symbol: "POTION", weight: 30 },
-        { symbol: "SPELLBOOK", weight: 20 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 5 },
-        { symbol: "BONUS", weight: 1.05 }
-    ],
-    [
-        { symbol: "WAND", weight: 37 },
-        { symbol: "POTION", weight: 30 },
-        { symbol: "SPELLBOOK", weight: 19 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 5 },
-        { symbol: "BONUS", weight: 0.95 }
-    ],
-    [
-        { symbol: "WAND", weight: 39 },
-        { symbol: "POTION", weight: 29 },
-        { symbol: "SPELLBOOK", weight: 19 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 4 },
-        { symbol: "BONUS", weight: 0.9 }
-    ]
-];
-const MAGIC_SLOT_PATTERNS: Array<{ name: string; kind: MagicPatternKind; path: number[] }> = [
+const MAGIC_SLOT_REELS = MAGIC_SLOT_CONFIG.reels;
+const MAGIC_SLOT_ROWS = MAGIC_SLOT_CONFIG.rows;
+const MAGIC_SLOT_RETURN_SCALE = MAGIC_SLOT_CONFIG.returnScale;
+const MAGIC_SLOT_MAX_PAID_PATTERNS = MAGIC_SLOT_CONFIG.maxPaidPatterns;
+const MAGIC_SLOT_ULTRA_MAX_PAID_PATTERNS = MAGIC_SLOT_CONFIG.ultraMaxPaidPatterns;
+const MAGIC_SLOT_BONUS_ROW_JACKPOT_MULTIPLIER = MAGIC_SLOT_CONFIG.bonusRowJackpotMultiplier;
+const MAGIC_SLOT_ULTRA_BONUS_ROW_JACKPOT_MULTIPLIER = MAGIC_SLOT_CONFIG.ultraBonusRowJackpotMultiplier;
+const MAGIC_SLOT_ZIGZAG_PAYOUT_FACTOR = MAGIC_SLOT_CONFIG.zigzagPayoutFactor;
+const MAGIC_SLOT_PATTERNS: Array<{ name: string; kind: MagicSlotPatternKind; path: number[] }> = [
     { name: "Runic Row 1", kind: "straight", path: [0, 0, 0, 0, 0, 0] },
     { name: "Runic Row 2", kind: "straight", path: [1, 1, 1, 1, 1, 1] },
     { name: "Runic Row 3", kind: "straight", path: [2, 2, 2, 2, 2, 2] },
@@ -118,7 +64,7 @@ function getMagicSlotScatterMultiplier(totalBonusSymbols: number): number {
     return 0;
 }
 
-function scoreMagicPattern(symbols: MagicSlotSymbol[], kind: MagicPatternKind): {
+function scoreMagicPattern(symbols: MagicSlotSymbol[], kind: MagicSlotPatternKind): {
     hit: boolean;
     streak: number;
     anchor: Exclude<MagicSlotSymbol, "BONUS"> | null;

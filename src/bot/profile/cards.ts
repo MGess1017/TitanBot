@@ -10,6 +10,7 @@ import { buildHubDashboard, INQUIRY_IDS, withHubNavigation } from "../../feature
 import { CHECKPOINT_SECTION_IDS, isSectionComplete } from "../../game/checkpointRating";
 import { getCosmetic } from "../../game/cosmetics";
 import { getClanBadgeForUser } from "../core/clans";
+import { OWNER_PANEL_USER_IDS } from "../core/config";
 
 export function buildDashboardPayload(user: User, guild: Guild | null) {
     const state = ensureUser(user.id);
@@ -21,7 +22,8 @@ export function buildDashboardPayload(user: User, guild: Guild | null) {
         + CHECKPOINT_SECTION_IDS.filter(id => isSectionComplete(profile?.stats || {}, id)).length;
     return buildHubDashboard({
         xpLevel: xp.level, pmcLevel: pmc.level, next: xp.next,
-        arenaProgress: `${steps}/5 setup steps complete`, rs3Name: preferences.rs3Name, shortcut: preferences.shortcut
+        arenaProgress: `${steps}/5 setup steps complete`, rs3Name: preferences.rs3Name, shortcut: preferences.shortcut,
+        ownerBrandStudio: OWNER_PANEL_USER_IDS.includes(user.id)
     });
 }
 

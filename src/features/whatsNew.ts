@@ -11,40 +11,40 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0xdc2626;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-068",
-    title: "FNTCORD — Patch 068: TitanBot Reliability & Interaction Upgrade",
-    intro: "Six focused upgrade batches improve ticket operations, economy safety, casino settlement, pet trades, PMC loadouts, reward receipts and Command Hub navigation without changing AP.",
+    id: "fnt-patch-070",
+    title: "FNTCORD — Patch 070: Adaptive Holiday Command System",
+    intro: "TitanBot now rotates through major-holiday command themes automatically, adds immediate New Year fireworks styling, and gives authorized owners a private Command Hub route to preview, pause or manually override the active brand.",
     sections: [
         {
-            name: "01 • Tickets & Reports",
+            name: "01 • Automatic Holiday Themes",
             lines: [
-                "Transcript retention now rolls back safely on save failure and removes only verified in-directory exports after ticket records commit.",
-                "Archived SLA clocks stop escalating, analytics use persisted intake categories, and evidence limits are explicit."
+                "New Year, Valentine's, St. Patrick's, Easter, Memorial Day, Independence Day, Labor Day, Halloween, Veterans Day, Thanksgiving and Christmas windows rotate automatically.",
+                "Christmas styling ends before the New Year window, so fireworks colors and presentation activate immediately for December 26-January 5."
             ]
         },
         {
-            name: "02 • Economy & Casinos",
+            name: "02 • Owner Brand Studio",
             lines: [
-                "Invalid token arithmetic and unsafe balances now fail without mutation; all existing prices and payout tables remain unchanged.",
-                "Shop purchases, sales, quick games, table games, slots and crash settle transactionally with rollback protection."
+                "Configured owners can open Holiday Brand Studio directly from the private Command Hub dashboard.",
+                "The owner sees the active and upcoming holiday, can pause automation, or apply controlled logo, banner, color and emoji overrides."
             ]
         },
         {
-            name: "03 • Pets & PMC",
+            name: "03 • Previous Endgame Batch",
             lines: [
-                "Interrupted pet trades compensate token transfers, while stale battles and duplicate trade completion remain blocked.",
-                "Raid loadouts reject unowned or wrong-kind gear, and reward receipts keep durable duplicate-claim protection."
+                "Casino protection, durable round receipts, raid content briefs, PMC endgame goals and profile comparison are included.",
+                "Pet training streaks, Sir Gru mission summaries and compact shared UI states are also included."
             ]
         },
         {
-            name: "04 • Command Hub & Operations",
+            name: "04 • Safety & Compatibility",
             lines: [
-                "The Command Hub adds direct raid, pet, shop, daily and casino goal routes with consistent Home, Back and Refresh controls.",
-                "Startup, persistence recovery, health reporting, backup restore and shutdown flush behavior remain PM2/VPS compatible."
+                "Legacy brand files migrate safely to automatic mode; all new presets use bundled controlled assets and validated colors.",
+                "Holiday styling changes presentation only and does not affect AP, rewards, odds, prestige, level progression or existing records."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 068 • Reliability & Interaction Upgrade"
+    footer: "FNTCORD • Patch 070 • Adaptive Holiday Command System"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

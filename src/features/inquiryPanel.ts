@@ -109,7 +109,10 @@ export function buildInquiryHome(): InquiryPayload {
     };
 }
 
-export function buildHubDashboard(data: { xpLevel: number; pmcLevel: number; next: string; arenaProgress: string; rs3Name: string | null; shortcut: string }): InquiryPayload {
+export function buildHubDashboard(data: {
+    xpLevel: number; pmcLevel: number; next: string; arenaProgress: string; rs3Name: string | null; shortcut: string;
+    ownerBrandStudio?: boolean;
+}): InquiryPayload {
     const home = buildInquiryHome();
     return {
         embed: new EmbedBuilder().setColor(0x9b59b6).setTitle("FNTCORD | My Dashboard")
@@ -123,7 +126,10 @@ export function buildHubDashboard(data: { xpLevel: number; pmcLevel: number; nex
             home.components![0],
             new ActionRowBuilder<ButtonBuilder>().addComponents(
                 new ButtonBuilder().setCustomId(`${INQUIRY_IDS.open}shortcut`).setLabel(`Open ${HUB_DESTINATIONS[data.shortcut]?.label || "XP Card"}`).setStyle(ButtonStyle.Primary),
-                new ButtonBuilder().setCustomId(INQUIRY_IDS.search).setLabel("Search").setStyle(ButtonStyle.Secondary)
+                new ButtonBuilder().setCustomId(INQUIRY_IDS.search).setLabel("Search").setStyle(ButtonStyle.Secondary),
+                ...(data.ownerBrandStudio ? [
+                    new ButtonBuilder().setCustomId("owner:brand_start").setLabel("Holiday Brand Studio").setEmoji("🎆").setStyle(ButtonStyle.Success)
+                ] : [])
             ).toJSON()
         ]
     };

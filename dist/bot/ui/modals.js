@@ -35,14 +35,18 @@ function buildTicketIntakeModal(category = "general", draft) {
         .setStyle(discord_js_1.TextInputStyle.Paragraph)
         .setRequired(true)
         .setMaxLength(700)
-        .setPlaceholder("What happened and what help you need. Add times or an order ID if relevant.");
+        .setPlaceholder(category === "appeal"
+        ? "Required: include “Case #123”, what should change, and why."
+        : "What happened and what help you need. Add times or an order ID if relevant.");
     const evidenceInput = new discord_js_1.TextInputBuilder()
         .setCustomId(ids_1.TICKET_IDS.intakeEvidence)
         .setLabel("Screenshot / message links")
         .setStyle(discord_js_1.TextInputStyle.Paragraph)
         .setRequired(false)
         .setMaxLength(400)
-        .setPlaceholder("Links required for reports, appeals, or billing. Otherwise optional. Add files in the ticket.");
+        .setPlaceholder(category === "appeal"
+        ? "Required appeal proof: screenshots or Discord message links."
+        : "Links required for reports, appeals, or billing. Otherwise optional. Add files in the ticket.");
     if (draft?.summary)
         summaryInput.setValue(draft.summary.slice(0, 120));
     if (draft?.details)

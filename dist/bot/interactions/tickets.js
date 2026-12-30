@@ -51,6 +51,14 @@ async function handleTicketButtonInteraction(interaction) {
             await interaction.reply({ content: "This ticket is no longer tracked.", flags: discord_js_1.MessageFlags.Ephemeral }).catch(() => undefined);
             return true;
         }
+        if (!interaction.guild || ticket.guildId !== interaction.guild.id
+            || ticket.channelId !== interaction.channelId) {
+            await interaction.reply({
+                content: "You can only watch a ticket from its own private channel.",
+                flags: discord_js_1.MessageFlags.Ephemeral
+            }).catch(() => undefined);
+            return true;
+        }
         const saved = (0, store_1.addTicketWatcher)(ticket, interaction.user.id);
         await interaction.reply({ content: saved ? `You are now watching ticket #${ticket.id}.` : "Unable to save watcher status. Please retry.", flags: discord_js_1.MessageFlags.Ephemeral }).catch(() => undefined);
         return true;

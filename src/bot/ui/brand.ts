@@ -4,7 +4,7 @@ import path from "node:path";
 import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
 import type { Guild } from "discord.js";
 import {
-    BRAND_BANNERS, BRAND_EMOJIS, BRAND_LOGOS, BrandSettingsStore, brandDraftFingerprint, toBrandDraft,
+    BRAND_BANNERS, BRAND_EMOJIS, BRAND_LOGOS, BrandSettingsStore, brandDraftFingerprint,
     type BrandBannerId, type BrandDraft, type BrandLogoId, type BrandSettings
 } from "../../features/brandSettings";
 import { BRAND_SETTINGS_FILE } from "../core/config";
@@ -106,12 +106,12 @@ export function getBrandSettings(): Readonly<BrandSettings> {
 }
 
 export function getB3arBrandMark(draftOverride?: BrandDraft): string {
-    const emoji = (draftOverride || brandSettingsStore.get()).emoji;
+    const emoji = (draftOverride || brandSettingsStore.getActiveDraft()).emoji;
     if (emoji === "b3ar") return activeB3arMark;
     return BRAND_EMOJIS.find(item => item.id === emoji)?.glyph || "";
 }
 
-export function getBrandLogoAttachmentName(draft: BrandDraft = toBrandDraft(brandSettingsStore.get())): string {
+export function getBrandLogoAttachmentName(draft: BrandDraft = brandSettingsStore.getActiveDraft()): string {
     return `b3ar-${draft.logo}-${draftHash(draft)}.gif`;
 }
 
@@ -149,7 +149,7 @@ function themeFor(definition: ThemeDefinition, draft: BrandDraft): DigitalBrandT
 }
 
 export function getDigitalCommandTheme(commandOrScope: string, draftOverride?: BrandDraft): DigitalBrandTheme {
-    const draft = draftOverride || toBrandDraft(brandSettingsStore.get());
+    const draft = draftOverride || brandSettingsStore.getActiveDraft();
     return themeFor(THEME_DEFINITIONS[resolveThemeId(commandOrScope)], draft);
 }
 
@@ -545,7 +545,7 @@ function knownBannerFile(name: string, draft: BrandDraft): RawBrandFile | null {
 export function referencedBrandFiles(value: unknown): RawBrandFile[] {
     const serialized = JSON.stringify(value);
     const matches = [...serialized.matchAll(/attachment:\/\/([a-zA-Z0-9_.-]+)/g)].map(match => match[1]);
-    const draft = toBrandDraft(brandSettingsStore.get());
+    const draft = brandSettingsStore.getActiveDraft();
     const files = new Map<string, RawBrandFile>();
     for (const name of matches) {
         const file = knownLogoFile(name, draft) || knownBannerFile(name, draft);

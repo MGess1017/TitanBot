@@ -39,6 +39,7 @@ require("./env");
 const config_1 = require("./config");
 const client_1 = require("./client");
 const keys_1 = require("../commands/keys");
+const componentsV2_1 = require("../ui/componentsV2");
 const opsAlertLastSent = new Map();
 const recentCommandExecutions = new Map();
 exports.inFlightTicketCreates = new Map();
@@ -91,10 +92,10 @@ function postOpsAlert(level, title, details = {}) {
         title,
         ...detailLines
     ].join("\n");
-    const body = JSON.stringify({
+    const body = JSON.stringify((0, componentsV2_1.componentsV2Payload)({
         username: "Titan Ops Alerts",
         content: content.slice(0, 1800)
-    });
+    }));
     const req = node_https_1.default.request({
         protocol: webhookUrl.protocol,
         hostname: webhookUrl.hostname,

@@ -47,6 +47,14 @@ export const BRAND_EMOJIS = [
     { id: "warning", name: "Signal Warning", preview: "⚠️", glyph: "⚠️" },
     { id: "gear", name: "Steel Gear", preview: "⚙️", glyph: "⚙️" },
     { id: "compass", name: "Tactical Compass", preview: "🧭", glyph: "🧭" },
+    { id: "fireworks", name: "New Year Fireworks", preview: "🎆", glyph: "🎆" },
+    { id: "heart", name: "Crimson Heart", preview: "❤️", glyph: "❤️" },
+    { id: "clover", name: "Lucky Clover", preview: "🍀", glyph: "🍀" },
+    { id: "egg", name: "Spring Egg", preview: "🥚", glyph: "🥚" },
+    { id: "flag", name: "Freedom Flag", preview: "🇺🇸", glyph: "🇺🇸" },
+    { id: "pumpkin", name: "Night Pumpkin", preview: "🎃", glyph: "🎃" },
+    { id: "medal", name: "Service Medal", preview: "🎖️", glyph: "🎖️" },
+    { id: "harvest", name: "Harvest Feast", preview: "🦃", glyph: "🦃" },
     { id: "none", name: "No command emoji", preview: "Text only", glyph: null }
 ] as const;
 export type BrandEmojiId = typeof BRAND_EMOJIS[number]["id"];
@@ -97,8 +105,10 @@ export type BrandHistoryEntry = {
     after: BrandDraft;
 };
 
+export type BrandAutomationMode = "automatic" | "manual";
 export type BrandSettings = BrandDraft & {
-    version: 1;
+    version: 2;
+    automationMode: BrandAutomationMode;
     updatedAt: number;
     updatedBy: string | null;
     history: BrandHistoryEntry[];
@@ -112,6 +122,156 @@ export const DEFAULT_BRAND_DRAFT: BrandDraft = {
     secondaryColor: "#070707",
     accentColor: "#7F1D1D"
 };
+
+export const BRAND_HOLIDAY_TIME_ZONE = "America/New_York";
+export type BrandHolidayId =
+    | "new-year" | "valentines" | "st-patricks" | "easter" | "memorial-day"
+    | "independence-day" | "labor-day" | "halloween" | "veterans-day"
+    | "thanksgiving" | "christmas";
+export type BrandHoliday = {
+    id: BrandHolidayId;
+    name: string;
+    description: string;
+    startsAt: number;
+    endsAt: number;
+    draft: BrandDraft;
+};
+type CalendarParts = { year: number; month: number; day: number };
+
+const HOLIDAY_DRAFTS: Record<BrandHolidayId, Omit<BrandHoliday, "id" | "startsAt" | "endsAt">> = {
+    "new-year": { name: "New Year Fireworks", description: "Royal gold, electric light and midnight celebration styling.", draft: {
+        logo: "midnight-warden", banner: "royal-gold", emoji: "fireworks",
+        primaryColor: "#FACC15", secondaryColor: "#090713", accentColor: "#0EA5E9"
+    } },
+    valentines: { name: "Valentine's Command", description: "Neon rose, crimson glow and celebration accents.", draft: {
+        logo: "bloodline-chief", banner: "neon-pink", emoji: "heart",
+        primaryColor: "#EC4899", secondaryColor: "#16060F", accentColor: "#9D174D"
+    } },
+    "st-patricks": { name: "Lucky Ops", description: "Tactical green and clover-circuit presentation.", draft: {
+        logo: "shadow-ops", banner: "toxic-green", emoji: "clover",
+        primaryColor: "#22C55E", secondaryColor: "#041008", accentColor: "#166534"
+    } },
+    easter: { name: "Spring Signal", description: "Soft violet, frost white and spring command accents.", draft: {
+        logo: "winter-watch", banner: "frost-cyan", emoji: "egg",
+        primaryColor: "#A855F7", secondaryColor: "#0A0712", accentColor: "#67E8F9"
+    } },
+    "memorial-day": { name: "Memorial Honor", description: "Respectful service colors with a restrained tactical finish.", draft: {
+        logo: "crimson-guard", banner: "stealth-crimson", emoji: "medal",
+        primaryColor: "#DC2626", secondaryColor: "#050505", accentColor: "#1D4ED8"
+    } },
+    "independence-day": { name: "Freedom Protocol", description: "Red, white and blue fireworks presentation.", draft: {
+        logo: "redline-elite", banner: "plasma-blue", emoji: "flag",
+        primaryColor: "#EF4444", secondaryColor: "#050A14", accentColor: "#38BDF8"
+    } },
+    "labor-day": { name: "Labor Day Ops", description: "Steel, crimson and gold operational styling.", draft: {
+        logo: "crimson-extraction", banner: "royal-gold", emoji: "gear",
+        primaryColor: "#F59E0B", secondaryColor: "#0B0B0B", accentColor: "#991B1B"
+    } },
+    halloween: { name: "Nightfall Ops", description: "Void-purple shadows, ember orange and night-watch details.", draft: {
+        logo: "nightfall-santa", banner: "void-purple", emoji: "pumpkin",
+        primaryColor: "#F97316", secondaryColor: "#0B0714", accentColor: "#7E22CE"
+    } },
+    "veterans-day": { name: "Veterans Honor", description: "Gold service details with a disciplined crimson command frame.", draft: {
+        logo: "bloodline-chief", banner: "royal-gold", emoji: "medal",
+        primaryColor: "#FACC15", secondaryColor: "#090909", accentColor: "#991B1B"
+    } },
+    thanksgiving: { name: "Harvest Operations", description: "Warm ember, harvest gold and autumn command colors.", draft: {
+        logo: "frostbite-operator", banner: "ember-orange", emoji: "harvest",
+        primaryColor: "#F97316", secondaryColor: "#130805", accentColor: "#A16207"
+    } },
+    christmas: { name: "Tactical Christmas", description: "Winter white, signal red and approved Santa command styling.", draft: {
+        logo: "tactical-santa", banner: "winter-white", emoji: "christmas",
+        primaryColor: "#F87171", secondaryColor: "#071011", accentColor: "#166534"
+    } }
+};
+
+function calendarParts(timestamp: number, timeZone: string): CalendarParts {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone, year: "numeric", month: "numeric", day: "numeric"
+    }).formatToParts(timestamp);
+    const value = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(part => part.type === type)?.value);
+    return { year: value("year"), month: value("month"), day: value("day") };
+}
+
+function calendarTimestamp(year: number, month: number, day: number, endOfDay = false): number {
+    return Date.UTC(year, month - 1, day, endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
+}
+
+function easterDate(year: number): CalendarParts {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return { year, month, day };
+}
+
+function lastWeekdayOfMonth(year: number, month: number, weekday: number): CalendarParts {
+    const last = new Date(Date.UTC(year, month, 0));
+    const day = last.getUTCDate() - ((last.getUTCDay() - weekday + 7) % 7);
+    return { year, month, day };
+}
+
+function nthWeekdayOfMonth(year: number, month: number, weekday: number, occurrence: number): CalendarParts {
+    const first = new Date(Date.UTC(year, month - 1, 1));
+    const day = 1 + ((weekday - first.getUTCDay() + 7) % 7) + ((occurrence - 1) * 7);
+    return { year, month, day };
+}
+
+function shifted(date: CalendarParts, days: number): CalendarParts {
+    const value = new Date(calendarTimestamp(date.year, date.month, date.day) + days * 86_400_000);
+    return { year: value.getUTCFullYear(), month: value.getUTCMonth() + 1, day: value.getUTCDate() };
+}
+
+function holiday(id: BrandHolidayId, start: CalendarParts, end: CalendarParts): BrandHoliday {
+    return {
+        id,
+        ...HOLIDAY_DRAFTS[id],
+        startsAt: calendarTimestamp(start.year, start.month, start.day),
+        endsAt: calendarTimestamp(end.year, end.month, end.day, true)
+    };
+}
+
+export function listBrandHolidays(now = Date.now(), timeZone = BRAND_HOLIDAY_TIME_ZONE): BrandHoliday[] {
+    const currentYear = calendarParts(now, timeZone).year;
+    const years = [currentYear - 1, currentYear, currentYear + 1];
+    return years.flatMap(year => {
+        const easter = easterDate(year);
+        const memorial = lastWeekdayOfMonth(year, 5, 1);
+        const labor = nthWeekdayOfMonth(year, 9, 1, 1);
+        const thanksgiving = nthWeekdayOfMonth(year, 11, 4, 4);
+        return [
+            holiday("new-year", shifted({ year, month: 1, day: 1 }, -6), shifted({ year, month: 1, day: 1 }, 4)),
+            holiday("valentines", { year, month: 2, day: 10 }, { year, month: 2, day: 16 }),
+            holiday("st-patricks", { year, month: 3, day: 12 }, { year, month: 3, day: 19 }),
+            holiday("easter", shifted(easter, -4), shifted(easter, 2)),
+            holiday("memorial-day", shifted(memorial, -4), memorial),
+            holiday("independence-day", { year, month: 7, day: 1 }, { year, month: 7, day: 7 }),
+            holiday("labor-day", shifted(labor, -3), labor),
+            holiday("halloween", { year, month: 10, day: 20 }, { year, month: 11, day: 1 }),
+            holiday("veterans-day", { year, month: 11, day: 9 }, { year, month: 11, day: 12 }),
+            holiday("thanksgiving", shifted(thanksgiving, -3), shifted(thanksgiving, 3)),
+            holiday("christmas", { year, month: 12, day: 1 }, { year, month: 12, day: 25 })
+        ];
+    }).sort((a, b) => a.startsAt - b.startsAt);
+}
+
+export function getActiveBrandHoliday(now = Date.now(), timeZone = BRAND_HOLIDAY_TIME_ZONE): BrandHoliday | null {
+    return listBrandHolidays(now, timeZone).find(item => now >= item.startsAt && now <= item.endsAt) || null;
+}
+
+export function getUpcomingBrandHoliday(now = Date.now(), timeZone = BRAND_HOLIDAY_TIME_ZONE): BrandHoliday | null {
+    return listBrandHolidays(now, timeZone).find(item => item.startsAt > now) || null;
+}
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const LOGO_IDS = new Set<string>(BRAND_LOGOS.map(item => item.id));
@@ -160,7 +320,8 @@ function normalizeHistoryEntry(value: unknown): BrandHistoryEntry | null {
 
 export function defaultBrandSettings(): BrandSettings {
     return {
-        version: 1,
+        version: 2,
+        automationMode: "automatic",
         ...DEFAULT_BRAND_DRAFT,
         updatedAt: 0,
         updatedBy: null,
@@ -172,7 +333,8 @@ export function normalizeBrandSettings(value: unknown): BrandSettings {
     const source = value && typeof value === "object" ? value as Partial<BrandSettings> : {};
     const fallback = defaultBrandSettings();
     return {
-        version: 1,
+        version: 2,
+        automationMode: source.automationMode === "manual" ? "manual" : "automatic",
         ...normalizeBrandDraft(source, fallback),
         updatedAt: typeof source.updatedAt === "number" && Number.isFinite(source.updatedAt)
             ? Math.max(0, Math.floor(source.updatedAt)) : 0,
@@ -204,7 +366,18 @@ export class BrandSettingsStore {
         return this.settings;
     }
 
-    update(actorId: string, draft: BrandDraft, reason: string, expectedFingerprint: string): boolean {
+    getActiveDraft(now = Date.now()): BrandDraft {
+        if (this.settings.automationMode === "manual") return toBrandDraft(this.settings);
+        return normalizeBrandDraft(getActiveBrandHoliday(now)?.draft || this.settings);
+    }
+
+    update(
+        actorId: string,
+        draft: BrandDraft,
+        reason: string,
+        expectedFingerprint: string,
+        automationMode?: BrandAutomationMode
+    ): boolean {
         if (expectedFingerprint !== brandDraftFingerprint(this.settings)) {
             throw new Error("The brand settings changed after preview. Reopen Brand Studio and review the new values.");
         }
@@ -214,7 +387,8 @@ export class BrandSettingsStore {
         const after = normalizeBrandDraft(draft);
         const previous = this.settings;
         const next: BrandSettings = {
-            version: 1,
+            version: 2,
+            automationMode: automationMode || previous.automationMode,
             ...after,
             updatedAt: Date.now(),
             updatedBy: actorId,
@@ -238,6 +412,50 @@ export class BrandSettingsStore {
         } catch (error) {
             this.settings = previous;
             console.error("[brand] Brand settings save failed; the previous configuration remains active.", error);
+            return false;
+        }
+    }
+
+    updateAutomationMode(
+        actorId: string,
+        automationMode: BrandAutomationMode,
+        reason: string,
+        expectedMode: BrandAutomationMode
+    ): boolean {
+        if (expectedMode !== this.settings.automationMode) {
+            throw new Error("The holiday automation mode changed after preview. Reopen Brand Studio and review it.");
+        }
+        const cleanReason = reason.trim();
+        if (!cleanReason || cleanReason.length > 300) throw new Error("A reason of 1-300 characters is required.");
+        if (!["automatic", "manual"].includes(automationMode)) throw new Error("Choose automatic or manual brand mode.");
+        const draft = toBrandDraft(this.settings);
+        const previous = this.settings;
+        const next: BrandSettings = {
+            ...previous,
+            version: 2,
+            automationMode,
+            updatedAt: Date.now(),
+            updatedBy: actorId,
+            history: [
+                ...previous.history,
+                { at: Date.now(), actorId, reason: cleanReason, before: draft, after: draft }
+            ].slice(-20)
+        };
+        if (!this.persist) {
+            this.settings = next;
+            return true;
+        }
+        try {
+            fs.ensureDirSync(path.dirname(this.filePath));
+            if (fs.existsSync(this.filePath)) fs.copyFileSync(this.filePath, `${this.filePath}.bak`);
+            const temp = `${this.filePath}.${process.pid}.tmp`;
+            fs.writeJsonSync(temp, next, { spaces: 2 });
+            fs.moveSync(temp, this.filePath, { overwrite: true });
+            this.settings = next;
+            return true;
+        } catch (error) {
+            this.settings = previous;
+            console.error("[brand] Brand automation save failed; the previous configuration remains active.", error);
             return false;
         }
     }

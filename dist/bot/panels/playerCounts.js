@@ -10,6 +10,7 @@ const client_1 = require("../core/client");
 const metrics_1 = require("../core/metrics");
 const audit_1 = require("../core/audit");
 const store_1 = require("../moderation/store");
+const componentsV2_1 = require("../ui/componentsV2");
 const PLAYER_COUNTS_BY_GUILD = new Map();
 const PLAYER_COUNT_UPDATE_TIMERS = new Map();
 async function upsertPlayerCountPanelForGuild(guild, counts) {
@@ -24,17 +25,20 @@ async function upsertPlayerCountPanelForGuild(guild, counts) {
     if (storedMessageId) {
         const stored = await channel.messages.fetch(storedMessageId).catch(() => null);
         const edited = await stored?.edit({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
-        if (edited)
+        if (edited) {
+            if (edited.id !== storedMessageId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, "playerCount", edited.id);
             return;
+        }
         (0, store_1.setGuildPanelMessageId)(guild.id, "playerCount", null);
     }
     const recentMessages = await channel.messages.fetch({ limit: 100 }).catch(() => null);
     const existing = recentMessages?.find(message => message.author.id === (client_1.client.user?.id || "")
-        && message.embeds[0]?.title === "FNT • Live Player Count");
+        && (0, componentsV2_1.messageHasTitle)(message, "FNT • Live Player Count"));
     if (existing) {
         const edited = await existing.edit({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
         if (edited) {
-            (0, store_1.setGuildPanelMessageId)(guild.id, "playerCount", existing.id);
+            (0, store_1.setGuildPanelMessageId)(guild.id, "playerCount", edited.id);
             return;
         }
     }

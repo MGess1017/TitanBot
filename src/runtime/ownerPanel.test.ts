@@ -133,6 +133,8 @@ async function main() {
         const brandFile = path.join(directory, "brand-settings.json");
         const brandStore = new brandSettings.BrandSettingsStore(brandFile);
         const initialBrand = brandSettings.toBrandDraft(brandStore.get());
+        assert.equal(brandStore.get().automationMode, "automatic");
+        assert.equal(brandStore.getActiveDraft(Date.UTC(2026, 11, 30)).emoji, "fireworks");
         assert.equal(initialBrand.primaryColor, "#DC2626");
         assert.equal(initialBrand.secondaryColor, "#070707");
         assert.equal(initialBrand.accentColor, "#7F1D1D");
@@ -338,6 +340,7 @@ async function main() {
         assert.equal(brandStore.get().banner, "winter-white");
         assert.equal(brandStore.get().emoji, "shield");
         assert.equal(brandStore.get().primaryColor, "#B91C1C");
+        assert.equal(brandStore.get().automationMode, "manual", "an owner-applied brand must become the manual override");
         await run("select", `page:${session.id}`, { values: ["brand"] });
         await run("select", `brand_logo:${session.id}`, { values: ["shadow-ops"] });
         await run("modal", `brand_apply_modal:${session.id}`, { fields: { reason: "Stage stale update" } });
@@ -352,6 +355,12 @@ async function main() {
         await run("button", `confirm:${session.id}:${session.pending!.id}`);
         assert.equal(brandSettings.brandDraftFingerprint(brandStore.get()),
             brandSettings.brandDraftFingerprint(brandSettings.DEFAULT_BRAND_DRAFT));
+        await run("modal", `brand_automation_modal:${session.id}`, { fields: { reason: "Resume annual holiday themes" } });
+        const automationToken = session.pending!.id;
+        await run("button", `confirm:${session.id}:${automationToken}`);
+        assert.equal(brandStore.get().automationMode, "automatic");
+        assert.match((await run("button", `refresh:${session.id}`)).embeds[0].toJSON().fields!
+            .find((field: { name: string }) => field.name === "Holiday Automation")!.value, /Automatic/);
         await run("select", `page:${session.id}`, { values: ["reviews"] });
         const log = await run("button", `refresh:${session.id}`);
         assert.match(log.embeds[0].toJSON().description, /0 reviews \/ 0 fulfilled/);
@@ -385,6 +394,9 @@ async function main() {
         assert.ok(JSON.stringify(reviewLog).includes(target), "customer identities stay available in the private owner log");
         session.expiresAt = Date.now() - 1;
         assert.match((await run("button", `refresh:${session.id}`)).content, /expired/);
+        const hubBrand = await run("button", "brand_start", { channel: "command-hub" });
+        assert.match(hubBrand.embeds[0].toJSON().title, /B3AR Brand Studio/);
+        assert.equal([...sessions.values()].some(entry => entry.page === "brand"), true);
         console.log("Owner Control: arithmetic, durable corrections, rollback, AP tiers, UI, authorization, replay, quota and settings checks passed.");
     } finally {
         await persistence.flushJsonWrites();

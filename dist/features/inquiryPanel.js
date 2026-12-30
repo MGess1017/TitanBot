@@ -28,8 +28,8 @@ exports.INQUIRY_IDS = {
 };
 exports.HUB_SECTIONS = {
     profiles: { title: "Profiles", description: "Your identity, cards and RuneScape", items: ["xp", "pmc", "profile", "arena", "rs3"] },
-    operations: { title: "Operations", description: "Raid preparation and field guides", items: ["inventory", "guide:raids", "guide:shop"] },
-    economy: { title: "Economy", description: "Wallet, banking and supply directory", items: ["wallet", "guide:bank", "guide:games"] },
+    operations: { title: "Operations", description: "Choose a raid, prepare gear, or manage pets", items: ["command:raid", "inventory", "command:pet", "guide:raids", "guide:shop"] },
+    economy: { title: "Economy", description: "Wallet, supplies, daily progress and games", items: ["wallet", "command:shop", "command:daily", "command:casino lobby", "guide:bank", "guide:games"] },
     community: { title: "Community", description: "Rankings, XP roles and cosmetic progression", items: ["leaderboard", "xproles", "cosmetics"] },
     guides: { title: "Guides & Support", description: "Quick answers and private assistance", items: ["guide:general", "guide:xp", "guide:rs3", "support"] }
 };
@@ -44,7 +44,12 @@ const HUB_DESTINATIONS = {
     leaderboard: { label: "Community Leaderboards", description: "XP, voice, achievements and raid rankings" },
     xproles: { label: "XP Rank Directory", description: "All 53 progression roles and thresholds" },
     cosmetics: { label: "Cosmetic Vault", description: "Owned items and your next engagement unlocks" },
-    support: { label: "Private Support", description: "Find the designated support panel" }
+    support: { label: "Private Support", description: "Find the designated support panel" },
+    "command:raid": { label: "Start a Raid", description: "Review the /raid entry point and options" },
+    "command:pet": { label: "Open Pet Sanctuary", description: "Hatch eggs, train pets and manage your collection" },
+    "command:shop": { label: "Open Supply Shop", description: "Review the /shop command and purchasing flow" },
+    "command:daily": { label: "Daily Reward", description: "Review your daily claim command and streak" },
+    "command:casino lobby": { label: "Casino Lobby", description: "Browse games and wager rules before playing" }
 };
 exports.INQUIRY_GUIDES = [
     { id: "general", title: "Mission Brief", tags: ["start", "guide", "help"], body: "Build server XP by chatting and joining voice. Earn raid XP separately with your PMC.\nOpen **My Profile** for achievements and collections. Use the support panel for private assistance." },
@@ -86,7 +91,7 @@ function inquiryControls() {
     const browse = new discord_js_1.StringSelectMenuBuilder().setCustomId(exports.INQUIRY_IDS.browse).setPlaceholder("Choose your workspace").addOptions(Object.entries(exports.HUB_SECTIONS).map(([key, section]) => ({ label: section.title, value: `section:${key}`, description: section.description })));
     return [
         new discord_js_1.ActionRowBuilder().addComponents(browse).toJSON(),
-        new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(exports.INQUIRY_IDS.search).setLabel("Search Guides & Commands").setStyle(discord_js_1.ButtonStyle.Primary), new discord_js_1.ButtonBuilder().setCustomId(`${exports.INQUIRY_IDS.open}home`).setLabel("My Dashboard").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId(`${exports.INQUIRY_IDS.open}settings`).setLabel("Customize").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId("modhub:open").setLabel("Staff Workspace").setStyle(discord_js_1.ButtonStyle.Secondary)).toJSON()
+        new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(exports.INQUIRY_IDS.search).setLabel("Search Guides & Commands").setStyle(discord_js_1.ButtonStyle.Primary), new discord_js_1.ButtonBuilder().setCustomId(`${exports.INQUIRY_IDS.open}home`).setLabel("My Dashboard").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId(`${exports.INQUIRY_IDS.open}settings`).setLabel("Customize").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId("modhub:open").setLabel("Staff Workspace").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId("bannedwords:open").setLabel("Word Filter").setStyle(discord_js_1.ButtonStyle.Secondary)).toJSON()
     ];
 }
 function buildInquiryHome() {
@@ -106,7 +111,9 @@ function buildHubDashboard(data) {
             .addFields({ name: "Progression", value: `Server level **${data.xpLevel}** / PMC level **${data.pmcLevel}**\n${data.next}` }, { name: "Player Card", value: data.arenaProgress, inline: true }, { name: "Linked Games", value: data.rs3Name ? `RuneScape: **${data.rs3Name}**\nSaved name / ownership not verified` : "No RuneScape player saved.", inline: true }).setFooter({ text: "FNTCORD / PRIVATE / BOT-TRACKED PROGRESS" }).toJSON(),
         components: [
             home.components[0],
-            new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(`${exports.INQUIRY_IDS.open}shortcut`).setLabel(`Open ${HUB_DESTINATIONS[data.shortcut]?.label || "XP Card"}`).setStyle(discord_js_1.ButtonStyle.Primary), new discord_js_1.ButtonBuilder().setCustomId(exports.INQUIRY_IDS.search).setLabel("Search").setStyle(discord_js_1.ButtonStyle.Secondary)).toJSON()
+            new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(`${exports.INQUIRY_IDS.open}shortcut`).setLabel(`Open ${HUB_DESTINATIONS[data.shortcut]?.label || "XP Card"}`).setStyle(discord_js_1.ButtonStyle.Primary), new discord_js_1.ButtonBuilder().setCustomId(exports.INQUIRY_IDS.search).setLabel("Search").setStyle(discord_js_1.ButtonStyle.Secondary), ...(data.ownerBrandStudio ? [
+                new discord_js_1.ButtonBuilder().setCustomId("owner:brand_start").setLabel("Holiday Brand Studio").setEmoji("🎆").setStyle(discord_js_1.ButtonStyle.Success)
+            ] : [])).toJSON()
         ]
     };
 }

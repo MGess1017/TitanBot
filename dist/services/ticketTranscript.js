@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.buildTicketTranscriptStub = buildTicketTranscriptStub;
 exports.exportTicketTranscript = exportTicketTranscript;
+exports.removeTicketTranscript = removeTicketTranscript;
 const discord_js_1 = require("discord.js");
 const fs_extra_1 = __importDefault(require("fs-extra"));
 const path_1 = __importDefault(require("path"));
@@ -124,4 +125,21 @@ async function exportTicketTranscript(input) {
             truncated: false, fetchErrors: 0
         }
     };
+}
+function removeTicketTranscript(transcriptPath, projectRootDir, transcriptDir) {
+    if (!transcriptPath)
+        return false;
+    const root = path_1.default.resolve(projectRootDir);
+    const transcripts = path_1.default.resolve(transcriptDir);
+    const target = path_1.default.resolve(root, transcriptPath);
+    const relativeToRoot = path_1.default.relative(root, target);
+    const relativeToTranscripts = path_1.default.relative(transcripts, target);
+    if (!relativeToRoot || relativeToRoot.startsWith("..") || path_1.default.isAbsolute(relativeToRoot)
+        || !relativeToTranscripts || relativeToTranscripts.startsWith("..") || path_1.default.isAbsolute(relativeToTranscripts)) {
+        return false;
+    }
+    if (!fs_extra_1.default.existsSync(target))
+        return false;
+    fs_extra_1.default.unlinkSync(target);
+    return true;
 }

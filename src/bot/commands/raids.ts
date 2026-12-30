@@ -74,6 +74,7 @@ export const raidEconomyCommands: CommandHandlerMap = {
         const mapReputation = getMapReputationEntry(interaction.user.id, mapCfg.key);
         const mapReputationProgress = RaidDomain.getMapReputationProgress(mapReputation.points);
         const condition = RaidDomain.rollRaidCondition();
+        const contentBrief = RaidDomain.getRaidContentBrief(mapCfg.key);
         const details = RaidRuntime.formatLoadoutSummary({ userId: interaction.user.id, condition, mapCfg, selectedWeaponId, selectedArmorId, getInventoryCount, getBestOwnedGear });
         if (details.startsWith("Selected weapon") || details.startsWith("Selected armor") || details.startsWith("You do not own")) {
             return details;
@@ -104,6 +105,12 @@ export const raidEconomyCommands: CommandHandlerMap = {
             `Base Trigger Success Delta: ${(condition.successDelta * 100).toFixed(1)}% | Effective: ${(effectiveConditionSuccess * 100).toFixed(1)}%`,
             `Base Trigger Token Delta: ${(condition.tokenMultiplierDelta * 100).toFixed(1)}% | Effective: ${(effectiveConditionToken * 100).toFixed(1)}%`,
             `Base Trigger Raid XP Multiplier: ${condition.xpMultiplier.toFixed(2)}x | Effective: ${effectiveConditionXp.toFixed(2)}x`,
+            "",
+            `Daily Tactical Brief: ${contentBrief.rotation.label} • ${contentBrief.rotation.weather}`,
+            `Field Objective: ${contentBrief.rotation.objective}`,
+            `Rare Contact: ${contentBrief.rareEncounter}`,
+            `Squad Challenge: ${contentBrief.rotation.challenge}`,
+            "Content briefs are presentation-only and do not alter raid odds or rewards.",
             "",
             details
         ].join("\n");

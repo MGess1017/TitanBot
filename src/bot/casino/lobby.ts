@@ -8,6 +8,7 @@ import { defaultCasinoArgForGame } from "./ui";
 import { CASINO_GAME_ORDER, type CasinoGameKey } from "../ui/ids";
 import { rejectIfRateLimitedForCasinoAction } from "../core/ops";
 import { buildRouletteTable, isRouletteChoice } from "./roulette";
+import { interactionOwnerMessage } from "../ui/embeds";
 
 const LABELS: Record<CasinoGameKey, string> = {
     dice: "1-6, high, low, odd, or even",
@@ -49,9 +50,10 @@ export async function handleCasinoLobbyInteraction(interaction: Interaction): Pr
     if (!(interaction.isButton() || interaction.isModalSubmit())
         || !(interaction.customId.startsWith("casino_config:") || interaction.customId.startsWith("casino_config_modal:"))) return false;
     const [prefix, ownerId, game, betText, ...extra] = interaction.customId.split(":");
-    if (ownerId !== interaction.user.id || !game || !isGame(game) || extra.length
+    const ownerError = interactionOwnerMessage(ownerId, interaction.user.id, "casino control");
+    if (ownerError || !game || !isGame(game) || extra.length
         || (prefix === "casino_config" && !/^\d+$/.test(betText || ""))) {
-        await interaction.reply({ content: "This casino control is invalid or belongs to another player.", flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: ownerError || "This casino control is invalid.", flags: MessageFlags.Ephemeral });
         return true;
     }
     try {

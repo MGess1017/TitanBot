@@ -19,11 +19,19 @@ const raids_1 = require("../raid/raids");
 const rateLimit_1 = require("../../runtime/rateLimit");
 const visuals_1 = require("../pmc/visuals");
 const storeReviews_1 = require("../core/storeReviews");
+const moderationCases_1 = require("../../features/moderationCases");
 const store_2 = require("./store");
 const store_3 = require("../tickets/store");
+const componentsV2_1 = require("../ui/componentsV2");
+const brandSettings_1 = require("../../features/brandSettings");
+const brand_1 = require("../ui/brand");
 const ownerSessions = new Map();
 const ownerPanelUpdates = new Map();
 const OWNER_SESSION_MS = 15 * 60000;
+function currentBrandDraft(session) {
+    session.brandDraft || (session.brandDraft = brand_1.brandSettingsStore.getActiveDraft());
+    return session.brandDraft;
+}
 async function upsertOwnerPanel(guild) {
     const channel = await guild.channels.fetch(config_1.OWNER_PANEL_CHANNEL_ID);
     if (!channel || channel.type !== discord_js_1.ChannelType.GuildText)
@@ -36,13 +44,15 @@ async function upsertOwnerPanel(guild) {
                 return null;
             throw error;
         });
-        if (message?.author.id === guild.client.user.id && message.embeds[0]?.title === ownerPanel_1.OWNER_PANEL_TITLE) {
-            await message.edit(payload);
+        if (message?.author.id === guild.client.user.id && (0, componentsV2_1.messageHasTitle)(message, ownerPanel_1.OWNER_PANEL_TITLE)) {
+            const edited = await message.edit(payload);
+            if (edited.id !== storedId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, "owner", edited.id);
             return;
         }
     }
     const recent = await channel.messages.fetch({ limit: 100 });
-    const existing = recent.find(message => message.author.id === guild.client.user.id && message.embeds[0]?.title === ownerPanel_1.OWNER_PANEL_TITLE);
+    const existing = recent.find(message => message.author.id === guild.client.user.id && (0, componentsV2_1.messageHasTitle)(message, ownerPanel_1.OWNER_PANEL_TITLE));
     const message = existing ? await existing.edit(payload) : await channel.send(payload);
     (0, store_1.setGuildPanelMessageId)(guild.id, "owner", message.id);
 }
@@ -98,7 +108,7 @@ function describeOwnerSession(session) {
         const usage = userId ? store.inspect(session.guildId, session.quotaAction, userId) : null;
         const history = store.history(session.guildId, { action: session.quotaAction, ...(userId ? { userId } : {}) }).slice(0, 3);
         return (0, ownerPanel_1.buildOwnerWorkspace)(session, "**Bot commands only.** Native Discord actions bypass these limits.\nEach administrator has their own allowance; individual overrides replace the default. Server owner is exempt.\nWeeks start Monday; calendar boundaries use UTC. Tempbans count as bans. These timeframes limit frequency, not ban duration.", [
-            { name: "Scope", value: session.quotaScope === "guild" ? "Default per administrator" : userId ? `<@${userId}>` : "Choose an administrator." },
+            { name: "Scope", value: session.quotaScope === "guild" ? "Default per moderator" : userId ? `<@${userId}>` : "Choose an administrator or 1,000 AP moderator." },
             { name: "Effective Policy", value: `${session.quotaAction}: **${policy.limit === null ? "Unlimited" : policy.limit}** / calendar ${policy.period} (UTC)\nSource: ${policy.source}` },
             { name: "Current Usage", value: usage ? `Used/reserved: **${usage.used}** / Remaining: **${usage.remaining === null ? "Unlimited" : usage.remaining}**\nReset: <t:${Math.floor(usage.window.end / 1000)}:F>\nPending: ${usage.pending} / Uncertain: ${usage.uncertain}` : "Choose an individual to inspect usage. Changing a policy never clears action history." },
             { name: "Recent Actions", value: history.length ? history.map(row => `${row.status} / <@${row.userId}> -> <@${row.targetId}> / <t:${Math.floor(row.createdAt / 1000)}:R>\nReceipt: \`${row.id}\`${row.error ? `\n${row.error.slice(0, 130)}` : ""}`).join("\n\n").slice(0, 1024) : "No recorded actions for this selection." }
@@ -108,6 +118,27 @@ function describeOwnerSession(session) {
         return (0, ownerPanel_1.buildOwnerWorkspace)(session, "Use existing feature switches and validated reward rates. No moderation permission or Access Point badge rules are changed here.", [
             { name: "Feature", value: `${botSettings_1.FEATURE_TOGGLES[session.feature]}: **${settings.features[session.feature] ? "Enabled" : "Disabled"}**` },
             { name: "Rate", value: `${botSettings_1.REWARD_SETTINGS[session.reward].label}: **${settings.rewards[session.reward]}**\nAllowed: ${botSettings_1.REWARD_SETTINGS[session.reward].min} - ${botSettings_1.REWARD_SETTINGS[session.reward].max}` }
+        ]);
+    }
+    if (session.page === "brand") {
+        const draft = currentBrandDraft(session);
+        const logo = brandSettings_1.BRAND_LOGOS.find(item => item.id === draft.logo);
+        const banner = brandSettings_1.BRAND_BANNERS.find(item => item.id === draft.banner);
+        const emoji = brandSettings_1.BRAND_EMOJIS.find(item => item.id === draft.emoji);
+        const activeHoliday = (0, brandSettings_1.getActiveBrandHoliday)();
+        const upcomingHoliday = (0, brandSettings_1.getUpcomingBrandHoliday)();
+        session.brandAutomationMode = brand_1.brandSettingsStore.get().automationMode;
+        return (0, ownerPanel_1.buildOwnerWorkspace)(session, "Live B3AR preview. Choose a controlled logo, banner and emoji style, then set exact colors and apply the change with a reason and final confirmation.\nNothing is saved until the confirmation succeeds.", [
+            { name: "Logo", value: `**${logo.name}**\n${logo.description}` },
+            { name: "Banner", value: `**${banner.name}**\n${banner.description}` },
+            { name: "Emoji", value: `**${emoji.preview} ${emoji.name}**` },
+            { name: "Exact Colors", value: `Primary ${draft.primaryColor}\nSecondary ${draft.secondaryColor}\nAccent ${draft.accentColor}` },
+            { name: "Holiday Automation", value: [
+                    `Mode: **${session.brandAutomationMode === "automatic" ? "Automatic" : "Manual"}**`,
+                    activeHoliday ? `Active: **${activeHoliday.name}** through <t:${Math.floor(activeHoliday.endsAt / 1000)}:D>` : "No seasonal window is active; the saved base brand is used.",
+                    upcomingHoliday ? `Next: **${upcomingHoliday.name}** on <t:${Math.floor(upcomingHoliday.startsAt / 1000)}:D>` : "The annual calendar is complete."
+                ].join("\n") },
+            { name: "Protection", value: "Controlled presets only. Exact URL uploads are rejected. Every save creates a `.bak`, rolls back on failure and retains the latest 20 owner changes." }
         ]);
     }
     if (session.page === "guardrails") {
@@ -129,7 +160,12 @@ async function handleOwnerInteraction(interaction) {
     if (!(interaction.isButton() || interaction.isStringSelectMenu() || interaction.isUserSelectMenu() || interaction.isModalSubmit())
         || !interaction.customId.startsWith(ownerPanel_1.OWNER_PREFIX))
         return false;
-    if (!interaction.guild || interaction.channelId !== config_1.OWNER_PANEL_CHANNEL_ID || !config_1.OWNER_PANEL_USER_IDS.includes(interaction.user.id)) {
+    const [, requestedAction, requestedSessionId] = interaction.customId.split(":");
+    const ownsRequestedSession = Boolean(requestedSessionId && ownerSessions.get(requestedSessionId)?.actorId === interaction.user.id
+        && ownerSessions.get(requestedSessionId)?.guildId === interaction.guildId);
+    const isHubBrandStart = requestedAction === "brand_start";
+    if (!interaction.guild || !config_1.OWNER_PANEL_USER_IDS.includes(interaction.user.id)
+        || (interaction.channelId !== config_1.OWNER_PANEL_CHANNEL_ID && !isHubBrandStart && !ownsRequestedSession)) {
         await interaction.reply({ content: "Owner Control is restricted to its authorized owners in the designated channel.", flags: discord_js_1.MessageFlags.Ephemeral });
         return true;
     }
@@ -145,7 +181,7 @@ async function handleOwnerInteraction(interaction) {
         for (const [id, session] of ownerSessions)
             if (session.expiresAt <= now)
                 ownerSessions.delete(id);
-        if (action === "start") {
+        if (action === "start" || action === "brand_start") {
             for (const [id, session] of ownerSessions)
                 if (session.actorId === interaction.user.id && session.guildId === interaction.guild.id)
                     ownerSessions.delete(id);
@@ -153,8 +189,10 @@ async function handleOwnerInteraction(interaction) {
                 throw new Error("Owner sessions are full. Try again after an existing session expires.");
             const session = {
                 id: (0, node_crypto_1.randomUUID)(), actorId: interaction.user.id, guildId: interaction.guild.id, expiresAt: now + OWNER_SESSION_MS,
-                page: "home", targetId: null, field: "xp", operation: "set", quotaScope: "guild", quotaUserId: null,
-                quotaAction: "ban", period: "month", feature: "messageXp", reward: "messageXp"
+                page: action === "brand_start" ? "brand" : "home", targetId: null, field: "xp", operation: "set", quotaScope: "guild", quotaUserId: null,
+                quotaAction: "ban", period: "month", feature: "messageXp", reward: "messageXp",
+                brandDraft: brand_1.brandSettingsStore.getActiveDraft(),
+                brandAutomationMode: brand_1.brandSettingsStore.get().automationMode
             };
             ownerSessions.set(session.id, session);
             await interaction.reply({ ...describeOwnerSession(session), flags: discord_js_1.MessageFlags.Ephemeral });
@@ -170,7 +208,7 @@ async function handleOwnerInteraction(interaction) {
             await interaction.showModal((0, ownerPanel_1.buildFulfillmentModal)(session));
             return true;
         }
-        if (interaction.isButton() && ["amount", "quota_edit", "feature_edit", "reward_edit"].includes(action)) {
+        if (interaction.isButton() && ["amount", "quota_edit", "feature_edit", "reward_edit", "brand_colors", "brand_apply", "brand_reset", "brand_automation"].includes(action)) {
             if (action === "amount") {
                 if (!session.targetId)
                     throw new Error("Choose a player first.");
@@ -178,15 +216,22 @@ async function handleOwnerInteraction(interaction) {
             }
             else if (action === "quota_edit") {
                 if (session.quotaScope === "member" && !session.quotaUserId)
-                    throw new Error("Choose an administrator first.");
+                    throw new Error("Choose an administrator or 1,000 AP moderator first.");
                 await interaction.showModal((0, ownerPanel_1.buildOwnerModal)(session, "quota_modal", "Allowance / unlimited / inherit", session.quotaScope === "member" ? "0 blocks; inherit removes override" : "0 blocks; unlimited removes the cap"));
             }
             else if (action === "feature_edit") {
                 await interaction.showModal((0, ownerPanel_1.buildOwnerModal)(session, "feature_modal", botSettings_1.FEATURE_TOGGLES[session.feature], "enabled or disabled"));
             }
-            else {
+            else if (action === "reward_edit") {
                 const spec = botSettings_1.REWARD_SETTINGS[session.reward];
                 await interaction.showModal((0, ownerPanel_1.buildOwnerModal)(session, "reward_modal", spec.label, `${spec.min} - ${spec.max}`, String(settings_1.botSettingsStore.get().rewards[session.reward])));
+            }
+            else if (action === "brand_colors") {
+                await interaction.showModal((0, ownerPanel_1.buildBrandColorModal)(session));
+            }
+            else {
+                await interaction.showModal((0, ownerPanel_1.buildBrandReasonModal)(session, action === "brand_reset" ? "brand_reset_modal"
+                    : action === "brand_automation" ? "brand_automation_modal" : "brand_apply_modal"));
             }
             return true;
         }
@@ -196,90 +241,142 @@ async function handleOwnerInteraction(interaction) {
             await interaction.deferReply({ flags: discord_js_1.MessageFlags.Ephemeral });
         let notice = "";
         if (interaction.isModalSubmit()) {
-            const value = interaction.fields.getTextInputValue(action === "fulfill_modal" ? "ticket" : "value").trim();
             const reason = interaction.fields.getTextInputValue("reason").trim();
             if (!reason || reason.length > 300)
                 throw new Error("A reason of 1-300 characters is required.");
             let change;
             let description;
-            if (action === "fulfill_modal") {
-                const guild = await interaction.guild.fetch();
-                if (guild.ownerId !== interaction.user.id)
-                    throw new Error("Only the actual server owner may verify fulfillment.");
-                if (!/^[1-9]\d{0,11}$/.test(value))
-                    throw new Error("Enter a valid tracked store ticket number.");
-                const ticket = (0, store_3.findTicketById)(Number(value));
-                const reference = ticket?.intakeOrderId?.match(/^CAT-([1-9]\d*)-R([1-9]\d*)$/);
-                if (!ticket || ticket.guildId !== session.guildId || ticket.category !== "store" || !reference)
-                    throw new Error("Choose a tracked store request with an item receipt. General support tickets cannot grant review eligibility.");
-                const item = (0, store_2.getStoreCatalog)().get(session.guildId, Number(reference[1]));
-                if (!item)
-                    throw new Error("The requested catalog item no longer exists.");
-                if ((0, storeReviews_1.getStoreReviews)().fulfillments(session.guildId).some(row => row.ticketId === ticket.id))
-                    throw new Error("This request is already marked fulfilled.");
-                change = { kind: "fulfillment", before: fulfillmentSnapshot(ticket), fulfillment: {
-                        guildId: session.guildId, ticketId: ticket.id, userId: ticket.ownerId, itemNumber: item.number,
-                        itemRevision: Number(reference[2]), itemName: item.name, actorId: session.actorId, reason
-                    } };
-                description = `Confirm **item #${item.number}: ${item.name}** was fulfilled for <@${ticket.ownerId}>?\nTicket #${ticket.id} / ${ticket.intakeOrderId}\nThis enables one public review from that member. It does not charge currency or close the ticket.\nReason: ${reason}`;
-            }
-            else if (action === "amount_modal") {
-                if (!session.targetId)
-                    throw new Error("Choose a player first.");
-                const member = await interaction.guild.members.fetch({ user: session.targetId, force: true });
-                if (member.user.bot)
-                    throw new Error("Bot accounts cannot be adjusted.");
-                if (raids_1.activeRaidEncounters.has(session.targetId))
-                    throw new Error("Wait for this player's active raid to finish before adjusting values.");
-                const amount = (0, ownerControls_1.parseOwnerAmount)(value);
-                const before = (0, utils_1.ensureUser)(session.targetId)[session.field];
-                const after = (0, ownerControls_1.previewOwnerValue)(before, session.operation, amount);
-                change = { kind: "value", change: { id: (0, node_crypto_1.randomUUID)(), actorId: session.actorId, guildId: session.guildId, targetId: session.targetId,
-                        field: session.field, operation: session.operation, amount, before, after, reason, at: now } };
-                description = `<@${session.targetId}> / **${ownerControls_1.OWNER_VALUE_FIELDS[session.field]}**\n**${before.toLocaleString()} -> ${after.toLocaleString()}**\nMode: ${session.operation}\nExisting achievements and prestige will remain. Administrative PMC XP does not award milestone or mastery loot.\nReason: ${reason}`;
-            }
-            else if (action === "quota_modal") {
-                const userId = session.quotaScope === "member" ? session.quotaUserId : null;
-                if (session.quotaScope === "member" && !userId)
-                    throw new Error("Choose an administrator first.");
-                let policy;
-                if (value.toLowerCase() === "inherit") {
-                    if (!userId)
-                        throw new Error("Only individual overrides can inherit defaults.");
-                    policy = null;
+            if (action === "brand_colors_modal") {
+                const primaryColor = interaction.fields.getTextInputValue("primary").trim().toUpperCase();
+                const secondaryColor = interaction.fields.getTextInputValue("secondary").trim().toUpperCase();
+                const accentColor = interaction.fields.getTextInputValue("accent").trim().toUpperCase();
+                for (const color of [primaryColor, secondaryColor, accentColor]) {
+                    if (!/^#[0-9A-F]{6}$/.test(color))
+                        throw new Error("Enter each color as an exact #RRGGBB hex value.");
                 }
-                else {
-                    const limit = value.toLowerCase() === "unlimited" ? null : (0, ownerControls_1.parseOwnerAmount)(value);
-                    if (limit !== null && limit > 10000)
-                        throw new Error("A moderation allowance must be 0-10,000, unlimited, or inherit.");
-                    policy = { limit, period: session.period };
+                const draft = (0, brandSettings_1.normalizeBrandDraft)({
+                    ...currentBrandDraft(session), primaryColor, secondaryColor, accentColor
+                });
+                session.brandDraft = draft;
+                change = {
+                    kind: "brand",
+                    draft,
+                    before: (0, brandSettings_1.brandDraftFingerprint)(brand_1.brandSettingsStore.get()),
+                    reason,
+                    mode: "manual"
+                };
+                description = `Apply B3AR colors **${draft.primaryColor} / ${draft.secondaryColor} / ${draft.accentColor}** across command branding?\nLogo: **${draft.logo}**\nBanner: **${draft.banner}**\nEmoji: **${draft.emoji}**\nReason: ${reason}`;
+            }
+            else if (action === "brand_apply_modal") {
+                const draft = (0, brandSettings_1.toBrandDraft)(currentBrandDraft(session));
+                change = {
+                    kind: "brand",
+                    draft,
+                    before: (0, brandSettings_1.brandDraftFingerprint)(brand_1.brandSettingsStore.get()),
+                    reason,
+                    mode: "manual"
+                };
+                description = `Apply the selected B3AR brand configuration?\nLogo: **${draft.logo}**\nBanner: **${draft.banner}**\nEmoji: **${draft.emoji}**\nColors: **${draft.primaryColor} / ${draft.secondaryColor} / ${draft.accentColor}**\nReason: ${reason}`;
+            }
+            else if (action === "brand_reset_modal") {
+                const draft = (0, brandSettings_1.normalizeBrandDraft)(brandSettings_1.DEFAULT_BRAND_DRAFT);
+                session.brandDraft = draft;
+                change = {
+                    kind: "brand",
+                    draft,
+                    before: (0, brandSettings_1.brandDraftFingerprint)(brand_1.brandSettingsStore.get()),
+                    reason,
+                    mode: "manual"
+                };
+                description = `Restore the approved B3AR black/red defaults?\nLogo: **Tactical Santa**\nBanner: **Redline Command**\nColors: **${draft.primaryColor} / ${draft.secondaryColor} / ${draft.accentColor}**\nReason: ${reason}`;
+            }
+            else if (action === "brand_automation_modal") {
+                const before = brand_1.brandSettingsStore.get().automationMode;
+                const after = before === "automatic" ? "manual" : "automatic";
+                change = { kind: "brandAutomation", before, after, reason };
+                description = `${after === "automatic" ? "Enable" : "Pause"} automatic major-holiday themes?\nMode: **${before} -> ${after}**\n${after === "automatic" ? "The bot will switch immediately for the active holiday window and return to the saved base brand when the window ends." : "The currently previewed/saved brand remains fixed until automatic mode is enabled again."}\nReason: ${reason}`;
+            }
+            else {
+                const value = interaction.fields.getTextInputValue(action === "fulfill_modal" ? "ticket" : "value").trim();
+                if (action === "fulfill_modal") {
+                    const guild = await interaction.guild.fetch();
+                    if (guild.ownerId !== interaction.user.id)
+                        throw new Error("Only the actual server owner may verify fulfillment.");
+                    if (!/^[1-9]\d{0,11}$/.test(value))
+                        throw new Error("Enter a valid tracked store ticket number.");
+                    const ticket = (0, store_3.findTicketById)(Number(value));
+                    const reference = ticket?.intakeOrderId?.match(/^CAT-([1-9]\d*)-R([1-9]\d*)$/);
+                    if (!ticket || ticket.guildId !== session.guildId || ticket.category !== "store" || !reference)
+                        throw new Error("Choose a tracked store request with an item receipt. General support tickets cannot grant review eligibility.");
+                    const item = (0, store_2.getStoreCatalog)().get(session.guildId, Number(reference[1]));
+                    if (!item)
+                        throw new Error("The requested catalog item no longer exists.");
+                    if ((0, storeReviews_1.getStoreReviews)().fulfillments(session.guildId).some(row => row.ticketId === ticket.id))
+                        throw new Error("This request is already marked fulfilled.");
+                    change = { kind: "fulfillment", before: fulfillmentSnapshot(ticket), fulfillment: {
+                            guildId: session.guildId, ticketId: ticket.id, userId: ticket.ownerId, itemNumber: item.number,
+                            itemRevision: Number(reference[2]), itemName: item.name, actorId: session.actorId, reason
+                        } };
+                    description = `Confirm **item #${item.number}: ${item.name}** was fulfilled for <@${ticket.ownerId}>?\nTicket #${ticket.id} / ${ticket.intakeOrderId}\nThis enables one public review from that member. It does not charge currency or close the ticket.\nReason: ${reason}`;
                 }
-                change = { kind: "quota", userId, action: session.quotaAction, policy,
-                    before: JSON.stringify((0, quotas_1.getModerationQuotaStore)().getPolicy(session.guildId, session.quotaAction, userId || undefined)), reason };
-                description = `${userId ? `<@${userId}> override` : "Default for each administrator"}\n**${session.quotaAction}: ${policy ? policy.limit === null ? "Unlimited" : policy.limit : "Inherit default"} / calendar ${policy?.period || "default timeframe"} (UTC)**\nServer owner exempt. Prior usage is retained.\nReason: ${reason}`;
+                else if (action === "amount_modal") {
+                    if (!session.targetId)
+                        throw new Error("Choose a player first.");
+                    const member = await interaction.guild.members.fetch({ user: session.targetId, force: true });
+                    if (member.user.bot)
+                        throw new Error("Bot accounts cannot be adjusted.");
+                    if (raids_1.activeRaidEncounters.has(session.targetId))
+                        throw new Error("Wait for this player's active raid to finish before adjusting values.");
+                    const amount = (0, ownerControls_1.parseOwnerAmount)(value);
+                    const before = (0, utils_1.ensureUser)(session.targetId)[session.field];
+                    const after = (0, ownerControls_1.previewOwnerValue)(before, session.operation, amount);
+                    change = { kind: "value", change: { id: (0, node_crypto_1.randomUUID)(), actorId: session.actorId, guildId: session.guildId, targetId: session.targetId,
+                            field: session.field, operation: session.operation, amount, before, after, reason, at: now } };
+                    description = `<@${session.targetId}> / **${ownerControls_1.OWNER_VALUE_FIELDS[session.field]}**\n**${before.toLocaleString()} -> ${after.toLocaleString()}**\nMode: ${session.operation}\nExisting achievements and prestige will remain. Administrative PMC XP does not award milestone or mastery loot.\nReason: ${reason}`;
+                }
+                else if (action === "quota_modal") {
+                    const userId = session.quotaScope === "member" ? session.quotaUserId : null;
+                    if (session.quotaScope === "member" && !userId)
+                        throw new Error("Choose an administrator or 1,000 AP moderator first.");
+                    let policy;
+                    if (value.toLowerCase() === "inherit") {
+                        if (!userId)
+                            throw new Error("Only individual overrides can inherit defaults.");
+                        policy = null;
+                    }
+                    else {
+                        const limit = value.toLowerCase() === "unlimited" ? null : (0, ownerControls_1.parseOwnerAmount)(value);
+                        if (limit !== null && limit > 10000)
+                            throw new Error("A moderation allowance must be 0-10,000, unlimited, or inherit.");
+                        policy = { limit, period: session.period };
+                    }
+                    change = { kind: "quota", userId, action: session.quotaAction, policy,
+                        before: JSON.stringify((0, quotas_1.getModerationQuotaStore)().getPolicy(session.guildId, session.quotaAction, userId || undefined)), reason };
+                    description = `${userId ? `<@${userId}> override` : "Default for each administrator"}\n**${session.quotaAction}: ${policy ? policy.limit === null ? "Unlimited" : policy.limit : "Inherit default"} / calendar ${policy?.period || "default timeframe"} (UTC)**\nServer owner exempt. Prior usage is retained.\nReason: ${reason}`;
+                }
+                else if (action === "feature_modal") {
+                    if (!["enabled", "disabled"].includes(value.toLowerCase()))
+                        throw new Error("Enter enabled or disabled.");
+                    const before = settings_1.botSettingsStore.get().features[session.feature];
+                    const after = value.toLowerCase() === "enabled";
+                    change = { kind: "feature", key: session.feature, before, after, reason };
+                    description = `${botSettings_1.FEATURE_TOGGLES[session.feature]}: **${before ? "Enabled" : "Disabled"} -> ${after ? "Enabled" : "Disabled"}**\nReason: ${reason}`;
+                }
+                else if (action === "reward_modal") {
+                    if (!/^\d+(\.\d+)?$/.test(value))
+                        throw new Error("Enter a number without commas or abbreviations.");
+                    const after = Number(value);
+                    const spec = botSettings_1.REWARD_SETTINGS[session.reward];
+                    if (!Number.isFinite(after) || after < spec.min || after > spec.max
+                        || (["messageXp", "voiceXpPerMinute"].includes(session.reward) && !Number.isInteger(after)))
+                        throw new Error(`Enter a value between ${spec.min} and ${spec.max}; XP rates must be whole numbers.`);
+                    const before = settings_1.botSettingsStore.get().rewards[session.reward];
+                    change = { kind: "reward", key: session.reward, before, after, reason };
+                    description = `${spec.label}: **${before} -> ${after}**\nReason: ${reason}`;
+                }
+                else
+                    throw new Error("Unknown owner form. Reopen the workspace.");
             }
-            else if (action === "feature_modal") {
-                if (!["enabled", "disabled"].includes(value.toLowerCase()))
-                    throw new Error("Enter enabled or disabled.");
-                const before = settings_1.botSettingsStore.get().features[session.feature];
-                const after = value.toLowerCase() === "enabled";
-                change = { kind: "feature", key: session.feature, before, after, reason };
-                description = `${botSettings_1.FEATURE_TOGGLES[session.feature]}: **${before ? "Enabled" : "Disabled"} -> ${after ? "Enabled" : "Disabled"}**\nReason: ${reason}`;
-            }
-            else if (action === "reward_modal") {
-                if (!/^\d+(\.\d+)?$/.test(value))
-                    throw new Error("Enter a number without commas or abbreviations.");
-                const after = Number(value);
-                const spec = botSettings_1.REWARD_SETTINGS[session.reward];
-                if (!Number.isFinite(after) || after < spec.min || after > spec.max
-                    || (["messageXp", "voiceXpPerMinute"].includes(session.reward) && !Number.isInteger(after)))
-                    throw new Error(`Enter a value between ${spec.min} and ${spec.max}; XP rates must be whole numbers.`);
-                const before = settings_1.botSettingsStore.get().rewards[session.reward];
-                change = { kind: "reward", key: session.reward, before, after, reason };
-                description = `${spec.label}: **${before} -> ${after}**\nReason: ${reason}`;
-            }
-            else
-                throw new Error("Unknown owner form. Reopen the workspace.");
             const id = (0, node_crypto_1.randomUUID)();
             session.pending = { id, change };
             await interaction.editReply((0, ownerPanel_1.buildOwnerConfirmation)(session, id, description));
@@ -313,13 +410,29 @@ async function handleOwnerInteraction(interaction) {
             else if (change.kind === "quota") {
                 if (change.userId) {
                     const member = await interaction.guild.members.fetch({ user: change.userId, force: true });
-                    if (!member.permissions.has(discord_js_1.PermissionFlagsBits.Administrator))
-                        throw new Error("The selected user is no longer an administrator.");
+                    const eligible = member.permissions.has(discord_js_1.PermissionFlagsBits.Administrator)
+                        || (0, utils_1.ensureUser)(change.userId).modPoints >= moderationCases_1.MODERATOR_ACCESS_POINT_THRESHOLD;
+                    if (!eligible)
+                        throw new Error("The selected user is no longer an administrator or 1,000 AP moderator.");
                 }
                 const store = (0, quotas_1.getModerationQuotaStore)();
                 if (JSON.stringify(store.getPolicy(session.guildId, change.action, change.userId || undefined)) !== change.before)
                     throw new Error("The policy changed since preview. Reopen the form.");
                 store.setPolicy(session.guildId, change.action, change.userId, change.policy, { actorId: session.actorId, reason: change.reason });
+            }
+            else if (change.kind === "brand") {
+                const saved = brand_1.brandSettingsStore.update(session.actorId, change.draft, change.reason, change.before, change.mode);
+                if (!saved)
+                    throw new Error("The brand settings could not be saved. The previous logo, banner, colors and emoji remain active.");
+                session.brandDraft = change.draft;
+                session.brandAutomationMode = change.mode;
+            }
+            else if (change.kind === "brandAutomation") {
+                const saved = brand_1.brandSettingsStore.updateAutomationMode(session.actorId, change.after, change.reason, change.before);
+                if (!saved)
+                    throw new Error("The holiday automation mode could not be saved. The previous mode remains active.");
+                session.brandAutomationMode = change.after;
+                session.brandDraft = brand_1.brandSettingsStore.getActiveDraft();
             }
             else {
                 const settings = settings_1.botSettingsStore.get();
@@ -339,6 +452,10 @@ async function handleOwnerInteraction(interaction) {
             notice = "Owner change saved. Existing open cards are snapshots; reopen or refresh to see current values.";
             if (change.kind === "fulfillment")
                 notice = "Fulfillment saved in the owner review log. The member can now open this item in the store and choose Leave Verified Review.";
+            if (change.kind === "brand")
+                notice = "B3AR brand saved. Reopen any command to see the selected logo, banner, colors and emoji.";
+            if (change.kind === "brandAutomation")
+                notice = `Holiday automation is now ${change.after}. Reopen any command to see the active brand.`;
             try {
                 (0, audit_1.appendAuditEvent)("owner_control_change", { guildId: session.guildId, actorId: session.actorId, confirmationId, change });
             }
@@ -351,8 +468,11 @@ async function handleOwnerInteraction(interaction) {
             delete session.pending;
             if (action === "home" || action === "back" || action === "cancel")
                 session.page = "home";
-            else if (action === "customize")
-                session.page = "features";
+            else if (action === "customize") {
+                session.page = "brand";
+                session.brandDraft = brand_1.brandSettingsStore.getActiveDraft();
+                session.brandAutomationMode = brand_1.brandSettingsStore.get().automationMode;
+            }
             else if (action === "reviews_previous" || action === "reviews_next") {
                 session.page = "reviews";
                 session.reviewPage = Math.max(0, (session.reviewPage || 0) + (action === "reviews_next" ? 1 : -1));
@@ -364,8 +484,10 @@ async function handleOwnerInteraction(interaction) {
                 if (action === "player")
                     session.targetId = member.id;
                 else if (action === "quota_user") {
-                    if (!member.permissions.has(discord_js_1.PermissionFlagsBits.Administrator))
-                        throw new Error("Choose an administrator. This panel never grants moderation access.");
+                    const eligible = member.permissions.has(discord_js_1.PermissionFlagsBits.Administrator)
+                        || (0, utils_1.ensureUser)(member.id).modPoints >= moderationCases_1.MODERATOR_ACCESS_POINT_THRESHOLD;
+                    if (!eligible)
+                        throw new Error("Choose an administrator or a member with at least 1,000 Access Points. This panel never grants other Discord permissions.");
                     session.quotaUserId = member.id;
                 }
                 else
@@ -373,8 +495,13 @@ async function handleOwnerInteraction(interaction) {
             }
             else if (interaction.isStringSelectMenu()) {
                 const value = interaction.values[0];
-                if (action === "page" && ["home", "values", "quotas", "features", "guardrails", "reviews"].includes(value))
+                if (action === "page" && ["home", "values", "quotas", "features", "guardrails", "reviews", "brand"].includes(value)) {
                     session.page = value;
+                    if (session.page === "brand") {
+                        session.brandDraft = brand_1.brandSettingsStore.getActiveDraft();
+                        session.brandAutomationMode = brand_1.brandSettingsStore.get().automationMode;
+                    }
+                }
                 else if (action === "field" && Object.prototype.hasOwnProperty.call(ownerControls_1.OWNER_VALUE_FIELDS, value))
                     session.field = value;
                 else if (action === "operation" && ["set", "add", "remove"].includes(value))
@@ -390,6 +517,24 @@ async function handleOwnerInteraction(interaction) {
                     session.feature = value;
                 else if (action === "reward" && Object.prototype.hasOwnProperty.call(botSettings_1.REWARD_SETTINGS, value))
                     session.reward = value;
+                else if (action === "brand_logo" && brandSettings_1.BRAND_LOGOS.some(item => item.id === value)) {
+                    currentBrandDraft(session).logo = value;
+                }
+                else if (action === "brand_banner" && brandSettings_1.BRAND_BANNERS.some(item => item.id === value)) {
+                    currentBrandDraft(session).banner = value;
+                }
+                else if (action === "brand_palette") {
+                    const palette = brandSettings_1.BRAND_COLOR_PRESETS.find(item => item.id === value);
+                    if (!palette)
+                        throw new Error("Choose a valid brand palette.");
+                    const draft = currentBrandDraft(session);
+                    draft.primaryColor = palette.primaryColor;
+                    draft.secondaryColor = palette.secondaryColor;
+                    draft.accentColor = palette.accentColor;
+                }
+                else if (action === "brand_emoji" && brandSettings_1.BRAND_EMOJIS.some(item => item.id === value)) {
+                    currentBrandDraft(session).emoji = value;
+                }
                 else
                     throw new Error("Unknown owner selection.");
             }

@@ -7,7 +7,10 @@ require("./env");
 const audit_1 = require("./audit");
 const checkpoint_1 = require("./checkpoint");
 const jsonPersistence_1 = require("../../runtime/jsonPersistence");
-async function requestManagedRestart(trigger, requestedByUserId = null) {
+async function requestManagedRestart(trigger, requestedByUserId = null, requirePm2 = false) {
+    if (requirePm2 && !/^\d+$/.test(String(process.env.pm_id || "").trim())) {
+        throw new Error("Restart unavailable: this process is not running under PM2.");
+    }
     if (!(0, checkpoint_1.checkpointState)(`managed_restart:${trigger}`)) {
         throw new Error("Restart cancelled: one or more state stores failed to checkpoint");
     }
@@ -18,7 +21,7 @@ async function requestManagedRestart(trigger, requestedByUserId = null) {
     if (/^\d+$/.test(pm2IdRaw)) {
         restartTargets.push(pm2IdRaw);
     }
-    if (pm2Name) {
+    if (pm2Name && !requirePm2) {
         restartTargets.push(pm2Name);
     }
     for (const target of restartTargets) {
@@ -50,6 +53,8 @@ async function requestManagedRestart(trigger, requestedByUserId = null) {
             });
         }
     }
+    if (requirePm2)
+        throw new Error("PM2 could not restart the bot. Check the server logs and PM2 status.");
     // Let the signal handler checkpoint and flush before the supervisor restarts us.
     (0, audit_1.appendAuditEvent)("process_restart_fallback_exit", {
         trigger,

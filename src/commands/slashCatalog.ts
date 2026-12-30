@@ -20,7 +20,8 @@ export const SLASH_COMMAND_GROUPS: Record<string, { description: string; subcomm
             coinflip: "coinflip",
             baccarat: "baccarat",
             hilo: "hilo",
-            keno: "keno"
+            keno: "keno",
+            limits: "casinolimits"
         }
     }
 };
@@ -204,7 +205,8 @@ function buildCommandDefinitions(input: {
             .setDescription("Show your XP and level."),
         new SlashCommandBuilder()
             .setName("pmc")
-            .setDescription("Show your persistent PMC raid profile."),
+            .setDescription("Show your persistent PMC raid profile or compare public progression records.")
+            .addUserOption(o => o.setName("compare_user").setDescription("Optional player to compare against").setRequired(false)),
         new SlashCommandBuilder()
             .setName("daily")
             .setDescription("Claim daily rewards."),
@@ -270,6 +272,10 @@ function buildCommandDefinitions(input: {
             .addIntegerOption(o => o.setName("quantity").setDescription("Quantity to use (default 1)").setRequired(false)),
         new SlashCommandBuilder().setName("casino").setDescription("Open the interactive casino floor")
             .addIntegerOption(o => o.setName("bet").setDescription("Stake used by game buttons (default 10)").setRequired(false).setMinValue(1)),
+        new SlashCommandBuilder().setName("casinolimits").setDescription("Set private casino wager and daily loss protection limits")
+            .addIntegerOption(o => o.setName("max_bet").setDescription("Maximum wager per round; leave blank to keep current value").setRequired(false).setMinValue(1))
+            .addIntegerOption(o => o.setName("daily_loss").setDescription("Maximum daily net loss; leave blank to keep current value").setRequired(false).setMinValue(1))
+            .addBooleanOption(o => o.setName("clear").setDescription("Remove both protection limits").setRequired(false)),
         new SlashCommandBuilder().setName("dice").setDescription("Bet on a dice roll")
             .addIntegerOption(o => o.setName("bet").setDescription("Amount").setRequired(true))
             .addStringOption(o => o.setName("choice").setDescription("1-6, high, low, odd, even").setRequired(true)),

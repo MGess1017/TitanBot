@@ -1,7 +1,8 @@
 // Casino lobby, action buttons, odds, and result formatting.
 import { ActionRowBuilder, APIEmbed, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
 import {
-    canAffordTokens, ensureUser, getGameStatsSummary, getCasinoVipTier, type GameStatKey, getTokens
+    canAffordTokens, ensureUser, getGameStatsSummary, getCasinoJackpotAccounting,
+    getCasinoResponsiblePlayStatus, getCasinoSessionSummary, getCasinoVipTier, type GameStatKey, getTokens
 } from "../../utils";
 import { CASINO_ACHIEVEMENTS } from "../../game/achievements";
 import {
@@ -10,12 +11,17 @@ import {
 } from "../../game/casinoBalance";
 import { MIN_BET } from "../core/config";
 import { CASINO_GAME_ORDER, CASINO_UI_IDS, type CasinoActionKind, type CasinoGameKey } from "../ui/ids";
-import { chunkLines } from "../ui/embeds";
+import { chunkLines, formatRewardSummary } from "../ui/embeds";
 import { type MagicSlotSymbol } from "./slots";
 
 export function validateCasinoBet(userId: string, bet: number): string | null {
     if (!Number.isSafeInteger(bet)) return "Bet must be a whole number within Discord's supported safe range.";
     if (bet < MIN_BET) return `Minimum bet is ${MIN_BET}.`;
+    const limits = getCasinoResponsiblePlayStatus(userId);
+    if (limits.maxBet !== null && bet > limits.maxBet) return `Your maximum wager is ${limits.maxBet} FN Token$.`;
+    if (limits.lossRemaining !== null && bet > limits.lossRemaining) {
+        return `Daily loss protection stops this wager. Remaining budget: ${limits.lossRemaining} FN Token$.`;
+    }
     if (!canAffordTokens(userId, bet)) return `You need at least ${bet} FN Token$.`;
     return null;
 }
@@ -65,7 +71,9 @@ function buildCasinoStatLine(userId: string, gameKey: Exclude<GameStatKey, "raid
 
 function buildCasinoSessionLine(userId: string): string {
     const stats = getGameStatsSummary(userId);
+    const session = getCasinoSessionSummary(userId);
     return [
+        session.rounds ? `Active: ${session.rounds} rounds • ${formatNetAmount(session.net)}` : "Active: no recent session",
         `Sessions: ${stats.casinoPlayed}`,
         `Total W/L/P: ${stats.wins}/${stats.losses}/${stats.pushes}`,
         `Total Wagered: ${formatTokenAmount(stats.wagered)}`,
@@ -182,6 +190,8 @@ export function buildCasinoLobbyPayload(userId: string, bet: number): string {
     );
     const profileLines = games.map(game => `${game.emoji} **${game.label}** • ${CASINO_PROFILES[game.key].rtp} • ${CASINO_PROFILES[game.key].volatility}`);
     const vip = getCasinoVipTier(userId);
+    const limits = getCasinoResponsiblePlayStatus(userId);
+    const jackpot = getCasinoJackpotAccounting();
     const dailyId = `${CASINO_UI_IDS.dailyPrefix}:${String(userId).replace(/\D/g, "")}`;
     const embed = new EmbedBuilder()
         .setColor(0xd4af37)
@@ -193,6 +203,20 @@ export function buildCasinoLobbyPayload(userId: string, bet: number): string {
             { name: "VIP Status", value: `VIP ${vip.level} • ${vip.label}\n${vip.xpToNext ? `${vip.xpToNext} Casino XP to next tier` : "Maximum VIP tier"}\nWager freely within your available wallet.`, inline: true },
             { name: "Token Play", value: "Wagers use in-game FN Tokens only. RTP estimates are long-run averages, not a promise for any session.", inline: true },
             { name: "Game Profiles", value: profileLines.join("\n"), inline: false }
+            ,{
+                name: "Play Protection",
+                value: [
+                    `Max wager: ${limits.maxBet === null ? "Off" : `${limits.maxBet} FN Token$`}`,
+                    `Daily loss: ${limits.dailyLossLimit === null ? "Off" : `${limits.lossUsed}/${limits.dailyLossLimit} FN Token$ used`}`,
+                    "Set limits privately with /casino limits."
+                ].join("\n"),
+                inline: true
+            },
+            {
+                name: "Jackpot Ledger",
+                value: `${jackpot.contributed.toLocaleString()} FN Token$ contribution reserve\n${jackpot.contributors.toLocaleString()} contributors • No awards issued by this ledger.`,
+                inline: true
+            }
         )
         .setFooter({ text: "Long-run return is not a guarantee for any session. Play within your wallet." });
 
@@ -212,6 +236,8 @@ export function buildCasinoProfilePayload(userId: string): APIEmbed {
     const history = (user.casinoHistory || []).slice(-10).reverse();
     const records = user.casinoRecords;
     const earned = CASINO_ACHIEVEMENTS.filter(item => user.achievementIds.includes(item.id));
+    const session = getCasinoSessionSummary(userId);
+    const limits = getCasinoResponsiblePlayStatus(userId);
     return new EmbedBuilder().setColor(0x9b59b6).setTitle("Casino Profile")
         .setDescription("Your casino history, personal records and cosmetic achievement titles.")
         .addFields(
@@ -222,6 +248,10 @@ export function buildCasinoProfilePayload(userId: string): APIEmbed {
             { name: "Recent Rounds", value: history.length
                 ? history.map(item => `${item.game} • ${item.outcome} • ${formatNetAmount(item.payout - item.bet)}`).join("\n")
                 : "No recorded rounds yet; older round details cannot be reconstructed." },
+            { name: "Active Session", value: session.rounds
+                ? `${session.rounds} rounds • ${session.wins}/${session.losses}/${session.pushes} W/L/P\nWagered ${formatTokenAmount(session.wagered)} • Net ${formatNetAmount(session.net)}`
+                : "No rounds in the current 60-minute session window." },
+            { name: "Play Protection", value: `Max wager: ${limits.maxBet === null ? "Off" : formatTokenAmount(limits.maxBet)}\nDaily loss: ${limits.dailyLossLimit === null ? "Off" : `${formatTokenAmount(limits.lossUsed)} of ${formatTokenAmount(limits.dailyLossLimit)} used`}` },
             { name: `Casino Achievements (${earned.length}/${CASINO_ACHIEVEMENTS.length})`,
                 value: earned.map(item => item.title).join(" • ") || "Play a game to earn your first title." }
         ).toJSON();
@@ -262,9 +292,12 @@ export function formatCasinoResult(options: {
                 name: "Result",
                 value: [
                     `Bet: ${formatTokenAmount(options.bet)}`,
-                    `Payout: ${formatTokenAmount(options.payout)}`,
-                    `Net: ${formatNetAmount(net)}`,
-                    `Wallet: ${formatTokenAmount(options.walletAfter)}`
+                    formatRewardSummary({
+                        ...(net > 0 ? { earned: net } : {}),
+                        ...(net < 0 ? { lost: -net } : {}),
+                        ...(net === 0 ? { returned: options.payout } : {}),
+                        balance: options.walletAfter
+                    })
                 ].join("\n"),
                 inline: true
             },

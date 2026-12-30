@@ -39,6 +39,7 @@ exports.buildMapMasteryPayload = buildMapMasteryPayload;
 exports.buildBossRosterPayload = buildBossRosterPayload;
 exports.buildLeaderboardPayload = buildLeaderboardPayload;
 exports.buildPmcProfilePayload = buildPmcProfilePayload;
+exports.buildPmcComparisonPayload = buildPmcComparisonPayload;
 exports.buildConditionsPayload = buildConditionsPayload;
 exports.buildGearIntelPayload = buildGearIntelPayload;
 // Raid history, mastery, boss roster, leaderboards, PMC profile, and intel views.
@@ -54,6 +55,7 @@ const ids_1 = require("../ui/ids");
 const raids_1 = require("./raids");
 const autocomplete_1 = require("../ui/autocomplete");
 const inquiryPanel_1 = require("../../features/inquiryPanel");
+const pmcGoals_1 = require("../../game/pmcGoals");
 function buildRaidHistoryPayload(userId) {
     const state = (0, utils_1.ensureUser)(userId);
     const history = state.raidHistory.slice(0, 8);
@@ -246,6 +248,8 @@ function buildPmcProfilePayload(user, view = "overview") {
         .sort((a, b) => b.entry.points - a.entry.points);
     const totalMapReputation = mapMastery.reduce((sum, item) => sum + item.entry.points, 0);
     const masteredMapCount = mapMastery.filter(item => !item.progress.nextTier).length;
+    const fullyMasteredMapCount = Object.values(RaidDomain.RAID_MAPS)
+        .filter(map => !RaidDomain.getMapReputationProgress((0, utils_1.getMapReputationEntry)(user.id, map.key).points).nextTier).length;
     const collectibleEntries = (view === "collection" ? [...catalog_1.COLLECTIBLE_ITEM_IDS] : [])
         .map(id => ({ id, def: catalog_1.ITEM_DEFS[id], qty: (0, utils_1.getInventoryCount)(user.id, id) }))
         .filter(entry => entry.def && entry.qty > 0)
@@ -253,6 +257,18 @@ function buildPmcProfilePayload(user, view = "overview") {
     const ownedCollectibles = collectibleEntries.length;
     const ownedUltraCollectibles = collectibleEntries.filter(entry => catalog_1.ULTRA_RARE_COLLECTIBLE_IDS.includes(entry.id)).length;
     const collectibleValue = collectibleEntries.reduce((sum, entry) => sum + ((0, catalog_1.getVendorSellPrice)(entry.id) * entry.qty), 0);
+    const endgameSummary = {
+        level: progress.level,
+        prestige: state.pmcPrestige,
+        raids: state.pmcRaids,
+        extractions: state.pmcRaidWins,
+        bossKills,
+        mapMastery: fullyMasteredMapCount,
+        collectibles: catalog_1.COLLECTIBLE_ITEM_IDS.filter(id => (state.inventory[id] || 0) > 0).length,
+        collectionTarget: catalog_1.COLLECTIBLE_ITEM_IDS.length
+    };
+    const commendations = (0, pmcGoals_1.getPmcCommendations)(endgameSummary);
+    const seasonalChallenges = (0, pmcGoals_1.getPmcSeasonalChallenges)(state);
     const collectibleLine = collectibleEntries.length
         ? collectibleEntries.slice(0, 3).map(entry => `${entry.def.name} x${entry.qty}`).join("\n")
         : "No collectibles found yet. Ultra-rare collectibles can only be found in raids.";
@@ -319,6 +335,14 @@ function buildPmcProfilePayload(user, view = "overview") {
         name: "Lifetime Raid Economy",
         value: `Wagered: ${gameStats.raid.wagered} | Payout: ${gameStats.raid.payout} | Net: ${gameStats.raid.net >= 0 ? `+${gameStats.raid.net}` : gameStats.raid.net} FN Token$`,
         inline: false
+    }, {
+        name: "Endgame Commendations",
+        value: commendations.map(item => `${item.earned ? "🏅" : "▫️"} ${item.name} — ${item.description}`).join("\n").slice(0, 1024),
+        inline: false
+    }, {
+        name: "Seasonal Challenges",
+        value: seasonalChallenges.map(item => `${item.complete ? "✅" : "▫️"} ${item.label}: ${Math.min(item.progress, item.target).toLocaleString()}/${item.target.toLocaleString()} • cosmetic`).join("\n"),
+        inline: false
     });
     const sections = {
         overview: [],
@@ -326,7 +350,8 @@ function buildPmcProfilePayload(user, view = "overview") {
         follower: ["Follower: Sir Gru"],
         prestige: [`${prestigeTier.badge} Prestige`],
         mastery: ["Territory Mastery", "Lifetime Raid Economy"],
-        collection: ["Boss Trophy Case", "Boss Records", "Collector Vault"]
+        collection: ["Boss Trophy Case", "Boss Records", "Collector Vault"],
+        goals: ["Endgame Commendations", "Seasonal Challenges"]
     };
     embed.setFields((embed.data.fields || []).filter(field => sections[view].includes(field.name)));
     if (view === "details") {
@@ -355,6 +380,23 @@ function buildPmcProfilePayload(user, view = "overview") {
                     utils_1.FOLLOWER_SUPPORT_ROLES[(0, utils_1.getFollowerSupportRole)(sirGru)].description,
                     `Scouting ${sirGruStats.scouting} • Firepower ${sirGruStats.firepower} • Guard ${sirGruStats.guard}`
                 ].join("\n"), inline: false });
+        if (sirGru && sirGruProgress) {
+            const role = (0, utils_1.getFollowerSupportRole)(sirGru);
+            const missionTarget = role === "scout" ? 25 : role === "guardian" ? 10 : role === "quartermaster" ? 20 : 15;
+            const missionProgress = Math.min(missionTarget, role === "guardian" ? sirGru.bossAssists : sirGru.raids);
+            embed.addFields({
+                name: "Follower Mission",
+                value: [
+                    `${utils_1.FOLLOWER_SUPPORT_ROLES[role].label} operation: ${missionProgress}/${missionTarget}`,
+                    role === "scout" ? "Encounter focus: safer extraction lanes and early route intel."
+                        : role === "guardian" ? "Encounter focus: failed-raid mitigation and boss interceptions."
+                            : role === "quartermaster" ? "Encounter focus: token recovery and supply lanes."
+                                : "Encounter focus: balanced raid support across every phase.",
+                    "Mission recognition is cosmetic and does not change Sir Gru's existing bonuses."
+                ].join("\n"),
+                inline: false
+            });
+        }
     }
     if (view === "prestige") {
         const preview = (0, utils_1.getPmcPrestigePreview)(state.pmcXP, state.pmcPrestige);
@@ -388,6 +430,44 @@ function buildPmcProfilePayload(user, view = "overview") {
             .setDisabled(raids_1.activeRaidEncounters.has(user.id))
             .addOptions(Object.entries(utils_1.FOLLOWER_SUPPORT_ROLES).map(([value, role]) => ({ value, label: role.label, description: role.description, default: value === (0, utils_1.getFollowerSupportRole)(sirGru) })))).toJSON());
     return JSON.stringify((0, inquiryPanel_1.withHubNavigation)({ embed: embed.toJSON(), components, ...(view === "overview" ? { progressionCard: "pmc" } : {}) }, "pmc"));
+}
+function buildPmcComparisonPayload(left, right) {
+    const summarize = (target) => {
+        const state = (0, utils_1.ensureUser)(target.id);
+        const level = (0, utils_1.getPmcProgress)(state.pmcXP).level;
+        const mastered = Object.values(RaidDomain.RAID_MAPS)
+            .filter(map => !RaidDomain.getMapReputationProgress((0, utils_1.getMapReputationEntry)(target.id, map.key).points).nextTier).length;
+        return {
+            level,
+            prestige: state.pmcPrestige,
+            raids: state.pmcRaids,
+            extractions: state.pmcRaidWins,
+            bossKills: state.pmcBossKills,
+            mapMastery: mastered,
+            collectibles: catalog_1.COLLECTIBLE_ITEM_IDS.filter(id => (state.inventory[id] || 0) > 0).length,
+            collectionTarget: catalog_1.COLLECTIBLE_ITEM_IDS.length
+        };
+    };
+    const leftSummary = summarize(left);
+    const rightSummary = summarize(right);
+    const difference = (0, pmcGoals_1.comparePmcProfiles)(leftSummary, rightSummary);
+    const metric = (label, first, second, delta) => `${label}: **${first.toLocaleString()}** vs **${second.toLocaleString()}** ${delta === 0 ? "(tie)" : `(${delta > 0 ? "+" : ""}${delta.toLocaleString()})`}`;
+    return JSON.stringify({
+        embed: new discord_js_1.EmbedBuilder().setColor(0x7c3aed).setTitle("PMC Profile Comparison")
+            .setDescription(`Read-only comparison: **${left.username}** vs **${right.username}**`)
+            .addFields({ name: "Recorded Progress", value: [
+                metric("Level", leftSummary.level, rightSummary.level, difference.level),
+                metric("Prestige", leftSummary.prestige, rightSummary.prestige, difference.prestige),
+                metric("Raids", leftSummary.raids, rightSummary.raids, difference.raids),
+                metric("Extractions", leftSummary.extractions, rightSummary.extractions, difference.extractions),
+                metric("Boss kills", leftSummary.bossKills, rightSummary.bossKills, difference.bossKills),
+                metric("Map mastery", leftSummary.mapMastery, rightSummary.mapMastery, difference.mapMastery),
+                metric("Collectibles", leftSummary.collectibles, rightSummary.collectibles, difference.collectibles)
+            ].join("\n").slice(0, 1024) })
+            .setFooter({ text: "Comparison only • No rewards, power, balances or progression are changed" })
+            .toJSON(),
+        components: []
+    });
 }
 function chunkDetailLines(lines, maxLines = 8) {
     const chunks = [];

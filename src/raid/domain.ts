@@ -158,6 +158,36 @@ export const RAID_MAP_EVENTS: RaidMapEvent[] = [
     { key: "map_lockdown", label: "Map Lockdown", description: "The map has entered lockdown; only reputation-backed exits remain viable.", mapKeys: ["warlords_warcamp", "sunken_village"], chance: 0.04, successDelta: -0.05, tokenMultiplierDelta: 0.2, lootBonusRolls: 2, requiredReputationLevel: 3 }
 ];
 
+export const RAID_TACTICAL_ROTATIONS = [
+    { label: "Signal Discipline", weather: "Broken cloud cover", objective: "Mark one verified extraction beacon", challenge: "Coordinate a silent route before the final approach." },
+    { label: "Crosswind Extraction", weather: "Cold lateral gusts", objective: "Recover a weather station relay", challenge: "Assign recon and overwatch duties before extraction." },
+    { label: "Low-Visibility Sweep", weather: "Ground fog", objective: "Confirm the active evac lane", challenge: "Share route intel without breaking formation." },
+    { label: "Nightglass Patrol", weather: "Moonlit haze", objective: "Trace a patrol route and withdraw unseen", challenge: "Choose one scout and one extraction caller." },
+    { label: "Ashline Recovery", weather: "Light ashfall", objective: "Secure a field radio cache", challenge: "Rotate point lead after each decision point." },
+    { label: "Radiant Squall", weather: "Ion-heavy drizzle", objective: "Calibrate a damaged route scanner", challenge: "Keep the team within the marked weather window." }
+] as const;
+
+export const RAID_RARE_ENCOUNTERS = [
+    "A dormant rescue beacon answers with a new call sign.",
+    "A rival operator leaves a coded route marker behind.",
+    "A moving cache signature appears beyond the primary lane.",
+    "A field medic reports an abandoned extraction checkpoint.",
+    "A local signal mast begins broadcasting a boss movement warning.",
+    "A damaged drone maps a route that is absent from the current intel packet."
+] as const;
+
+export function getRaidContentBrief(mapKey: RaidMapKey, timestamp = Date.now()): {
+    rotation: typeof RAID_TACTICAL_ROTATIONS[number];
+    rareEncounter: typeof RAID_RARE_ENCOUNTERS[number];
+} {
+    const day = Math.floor(Math.max(0, timestamp) / 86_400_000);
+    const mapSeed = [...mapKey].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    return {
+        rotation: RAID_TACTICAL_ROTATIONS[(day + mapSeed) % RAID_TACTICAL_ROTATIONS.length],
+        rareEncounter: RAID_RARE_ENCOUNTERS[(day * 3 + mapSeed) % RAID_RARE_ENCOUNTERS.length]
+    };
+}
+
 export function rollRaidMapEvent(mapKey: RaidMapKey, reputationLevel: number, random: () => number = Math.random): RaidMapEvent | null {
     const candidates = RAID_MAP_EVENTS.filter(event => event.mapKeys.includes(mapKey) && (!event.requiredReputationLevel || reputationLevel >= event.requiredReputationLevel));
     const event = candidates.find(candidate => random() < candidate.chance);

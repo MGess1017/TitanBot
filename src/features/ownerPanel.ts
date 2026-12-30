@@ -5,7 +5,8 @@ import {
 import { FEATURE_TOGGLES, REWARD_SETTINGS, type FeatureToggle, type RewardSetting } from "./botSettings";
 import { OWNER_VALUE_FIELDS, type OwnerValueField, type OwnerValueOperation } from "../game/ownerControls";
 import {
-    BRAND_BANNERS, BRAND_COLOR_PRESETS, BRAND_EMOJIS, BRAND_LOGOS, DEFAULT_BRAND_DRAFT, type BrandDraft
+    BRAND_BANNERS, BRAND_COLOR_PRESETS, BRAND_EMOJIS, BRAND_LOGOS, DEFAULT_BRAND_DRAFT,
+    type BrandAutomationMode, type BrandDraft
 } from "./brandSettings";
 import {
     getB3arBrandMark, getBrandLogoAttachmentUrl, getDigitalBannerUrl, getDigitalCommandTheme
@@ -21,6 +22,7 @@ export type OwnerWorkspace = {
     feature: FeatureToggle; reward: RewardSetting;
     reviewPage?: number;
     brandDraft?: BrandDraft;
+    brandAutomationMode?: BrandAutomationMode;
 };
 
 export function ownerNavigation(workspace: OwnerWorkspace) {
@@ -133,7 +135,9 @@ export function buildOwnerWorkspace(workspace: OwnerWorkspace, summary: string, 
                 new ButtonBuilder().setCustomId(id("brand_colors")).setLabel("Exact Colors").setEmoji("🎨").setStyle(ButtonStyle.Primary),
                 new ButtonBuilder().setCustomId(id("brand_apply")).setLabel("Apply Brand").setStyle(ButtonStyle.Success),
                 new ButtonBuilder().setCustomId(id("brand_reset")).setLabel("Reset Black / Red").setStyle(ButtonStyle.Danger),
-                new ButtonBuilder().setCustomId(id("home")).setLabel("Owner Home").setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId(id("brand_automation"))
+                    .setLabel((workspace.brandAutomationMode || "automatic") === "automatic" ? "Pause Auto Holidays" : "Enable Auto Holidays")
+                    .setEmoji("🗓️").setStyle(ButtonStyle.Primary),
                 new ButtonBuilder().setCustomId(id("refresh")).setLabel("Refresh Preview").setStyle(ButtonStyle.Secondary)
             )
         );
@@ -160,7 +164,7 @@ export function buildOwnerModal(workspace: OwnerWorkspace, action: string, label
     );
 }
 
-export function buildBrandReasonModal(workspace: OwnerWorkspace, action: "brand_apply_modal" | "brand_reset_modal") {
+export function buildBrandReasonModal(workspace: OwnerWorkspace, action: "brand_apply_modal" | "brand_reset_modal" | "brand_automation_modal") {
     return new ModalBuilder().setCustomId(`${OWNER_PREFIX}${action}:${workspace.id}`).setTitle("FNTCORD | Confirm Brand Update")
         .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
             new TextInputBuilder().setCustomId("reason").setLabel("Reason for the brand change")

@@ -1,0 +1,204 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.MAX_LOCKED_ITEMS = exports.MAX_INVENTORY_FAVORITES = exports.MAX_REWARD_RECEIPTS = exports.INVENTORY_METADATA_VERSION = void 0;
+exports.defaultInventoryMetadata = defaultInventoryMetadata;
+exports.normalizeInventoryMetadata = normalizeInventoryMetadata;
+exports.buildUniversalInventory = buildUniversalInventory;
+exports.filterUniversalInventory = filterUniversalInventory;
+exports.toggleInventoryFlag = toggleInventoryFlag;
+exports.grantUniversalReward = grantUniversalReward;
+const cosmetics_1 = require("./cosmetics");
+const catalog_1 = require("./catalog");
+exports.INVENTORY_METADATA_VERSION = 1;
+exports.MAX_REWARD_RECEIPTS = 500;
+exports.MAX_INVENTORY_FAVORITES = 100;
+exports.MAX_LOCKED_ITEMS = 250;
+function defaultInventoryMetadata() {
+    return {
+        schemaVersion: exports.INVENTORY_METADATA_VERSION,
+        favoriteIds: [],
+        lockedIds: [],
+        rewardReceipts: []
+    };
+}
+function knownItem(id) {
+    return Boolean(catalog_1.ITEM_DEFS[id] || cosmetics_1.COSMETICS.some(item => item.id === id));
+}
+function normalizeInventoryMetadata(raw) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    const receipts = Array.isArray(source.rewardReceipts) ? source.rewardReceipts : [];
+    const seenClaims = new Set();
+    return {
+        schemaVersion: exports.INVENTORY_METADATA_VERSION,
+        favoriteIds: [...new Set(Array.isArray(source.favoriteIds) ? source.favoriteIds : [])]
+            .filter((id) => typeof id === "string" && knownItem(id))
+            .slice(0, exports.MAX_INVENTORY_FAVORITES),
+        lockedIds: [...new Set(Array.isArray(source.lockedIds) ? source.lockedIds : [])]
+            .filter((id) => typeof id === "string" && knownItem(id))
+            .slice(0, exports.MAX_LOCKED_ITEMS),
+        rewardReceipts: receipts.filter(receipt => {
+            if (!receipt || typeof receipt !== "object")
+                return false;
+            const candidate = receipt;
+            if (typeof candidate.claimId !== "string" || !candidate.claimId || seenClaims.has(candidate.claimId))
+                return false;
+            seenClaims.add(candidate.claimId);
+            return typeof candidate.source === "string" && typeof candidate.at === "number";
+        })
+    };
+}
+function categoryFor(item) {
+    if (item.kind === "consumable")
+        return "consumable";
+    if (["collectible", "achievement", "token"].includes(item.kind || ""))
+        return "collection";
+    if (["crate", "key", "intel", "resource", "weapon", "armor", "module"].includes(item.kind || ""))
+        return "raid";
+    return "raid";
+}
+function buildUniversalInventory(inventory, cosmetics, metadata) {
+    const stackItems = Object.entries(inventory)
+        .filter(([, quantity]) => quantity > 0)
+        .map(([id, quantity]) => {
+        const item = catalog_1.ITEM_DEFS[id] || {
+            id, name: id, desc: "Unknown legacy inventory item.", rarity: "common", price: 0
+        };
+        return {
+            id,
+            name: item.name,
+            description: item.desc,
+            category: categoryFor(item),
+            kind: item.kind || "item",
+            rarity: item.rarity,
+            quantity,
+            stackable: true,
+            favorite: metadata.favoriteIds.includes(id),
+            locked: metadata.lockedIds.includes(id),
+            equipped: false
+        };
+    });
+    const cosmeticItems = cosmetics_1.COSMETICS
+        .filter(item => cosmetics.owned.includes(item.id))
+        .map(item => ({
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        category: "cosmetic",
+        kind: item.kind,
+        rarity: item.rarity || "common",
+        quantity: 1,
+        stackable: false,
+        favorite: metadata.favoriteIds.includes(item.id) || cosmetics.favorites.includes(item.id),
+        locked: metadata.lockedIds.includes(item.id),
+        equipped: item.id === cosmetics.themeId
+            || item.id === cosmetics.titleId
+            || cosmetics.badgeIds.includes(item.id)
+            || cosmetics.emojiIds.includes(item.id)
+            || cosmetics.loadout[item.kind] === item.id,
+        ...(item.emoji ? { emoji: item.emoji } : {})
+    }));
+    return [...stackItems, ...cosmeticItems];
+}
+function filterUniversalInventory(items, options = {}) {
+    const query = options.query?.trim().toLowerCase();
+    const rarityWeight = {
+        common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, mythic: 6
+    };
+    const filtered = items.filter(item => (!query || `${item.name} ${item.description} ${item.id}`.toLowerCase().includes(query))
+        && (!options.category || item.category === options.category)
+        && (!options.rarity || item.rarity === options.rarity)
+        && (!options.favoritesOnly || item.favorite));
+    if (options.sort === "rarity") {
+        return filtered.sort((a, b) => (rarityWeight[b.rarity] || 0) - (rarityWeight[a.rarity] || 0) || a.name.localeCompare(b.name));
+    }
+    if (options.sort === "quantity")
+        return filtered.sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name));
+    return filtered.sort((a, b) => a.name.localeCompare(b.name));
+}
+function toggleInventoryFlag(metadata, itemId, kind) {
+    if (!knownItem(itemId))
+        return false;
+    const field = kind === "favorite" ? metadata.favoriteIds : metadata.lockedIds;
+    const limit = kind === "favorite" ? exports.MAX_INVENTORY_FAVORITES : exports.MAX_LOCKED_ITEMS;
+    const index = field.indexOf(itemId);
+    if (index >= 0) {
+        field.splice(index, 1);
+        return false;
+    }
+    if (field.length >= limit)
+        throw new Error(`Your ${kind} list is full.`);
+    field.push(itemId);
+    return true;
+}
+function grantUniversalReward(state, reward, claimId, source, now = Date.now()) {
+    const cleanClaimId = claimId.trim();
+    const cleanSource = source.trim();
+    if (!cleanClaimId || cleanClaimId.length > 200 || !cleanSource || cleanSource.length > 100 || !Number.isSafeInteger(now) || now <= 0) {
+        throw new Error("Invalid reward claim receipt.");
+    }
+    if (state.inventoryMeta.rewardReceipts.some(receipt => receipt.claimId === cleanClaimId)) {
+        return { duplicate: true, granted: {} };
+    }
+    const amount = (raw) => {
+        if (raw === undefined)
+            return 0;
+        if (!Number.isFinite(raw) || raw < 0)
+            throw new Error("Reward amounts must be finite and non-negative.");
+        const value = Math.floor(raw);
+        if (!Number.isSafeInteger(value))
+            throw new Error("Reward amount exceeds the supported safe range.");
+        return value;
+    };
+    const tokens = amount(reward.tokens);
+    const xp = amount(reward.xp);
+    const prestigePoints = amount(reward.prestigePoints);
+    if (!Number.isSafeInteger(state.fnTokens + tokens) || !Number.isSafeInteger(state.xp + xp)
+        || !Number.isSafeInteger(state.prestige + prestigePoints)) {
+        throw new Error("Reward would exceed the supported safe range.");
+    }
+    const rewardItems = (reward.items || [])
+        .filter(item => catalog_1.ITEM_DEFS[item.id])
+        .map(item => ({ id: item.id, quantity: amount(item.quantity ?? 1) }))
+        .filter(item => item.quantity > 0);
+    for (const item of rewardItems) {
+        if (!Number.isSafeInteger((state.inventory[item.id] || 0) + item.quantity)) {
+            throw new Error("Reward inventory quantity exceeds the supported safe range.");
+        }
+    }
+    const granted = {};
+    if (tokens > 0) {
+        granted.tokens = tokens;
+        state.fnTokens += granted.tokens;
+    }
+    if (xp > 0) {
+        granted.xp = xp;
+        state.xp += granted.xp;
+    }
+    if (prestigePoints > 0) {
+        granted.prestigePoints = prestigePoints;
+        state.prestige += granted.prestigePoints;
+    }
+    if (rewardItems.length) {
+        granted.items = [];
+        for (const item of rewardItems) {
+            const quantity = item.quantity;
+            state.inventory[item.id] = (state.inventory[item.id] || 0) + quantity;
+            granted.items.push({ id: item.id, quantity });
+        }
+    }
+    if (reward.cosmeticIds?.length) {
+        granted.cosmeticIds = [];
+        for (const id of reward.cosmeticIds) {
+            if ((0, cosmetics_1.grantCosmetic)(state.cosmetics, id))
+                granted.cosmeticIds.push(id);
+        }
+    }
+    if (reward.reputation || reward.achievementPoints || reward.guildContribution || reward.petIds?.length) {
+        granted.reputation = Math.max(0, Math.floor(reward.reputation || 0));
+        granted.achievementPoints = Math.max(0, Math.floor(reward.achievementPoints || 0));
+        granted.guildContribution = Math.max(0, Math.floor(reward.guildContribution || 0));
+        granted.petIds = reward.petIds?.slice(0, 10);
+    }
+    state.inventoryMeta.rewardReceipts.push({ claimId: cleanClaimId, source: cleanSource, at: now });
+    return { duplicate: false, granted };
+}

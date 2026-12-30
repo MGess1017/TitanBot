@@ -36,6 +36,7 @@ try {
     const legacySex = getPetSex(store.get("pet-4")!);
     store.awardPassiveXp(userId, 100, 1);
     assert.ok(store.get("pet-50000")!.xp > 0, "voice training must update pets beyond the old snapshot limit");
+    assert.equal(store.get("pet-50000")!.training.streak, 1, "daily pet training streak must initialize for legacy records");
 
     const egg = store.breed(userId, "pet-0", "pet-1", () => 0.4, 5 * PET_STAGE_MS);
     const child = store.hatch(userId, egg.id, () => 0.4, 5 * PET_STAGE_MS + 1).pet!;

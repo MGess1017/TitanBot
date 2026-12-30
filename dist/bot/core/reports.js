@@ -20,6 +20,7 @@ const ops_1 = require("./ops");
 const telemetry_1 = require("./telemetry");
 const audit_1 = require("./audit");
 const store_1 = require("../moderation/store");
+const brand_1 = require("../ui/brand");
 const store_2 = require("../tickets/store");
 const roles_1 = require("../xp/roles");
 const embeds_1 = require("../ui/embeds");
@@ -92,6 +93,10 @@ function buildHealthEmbed() {
             `Average downtime: ${(0, metrics_1.formatMetricDuration)(avgDowntimeMs)}`,
             `Total downtime tracked: ${(0, metrics_1.formatMetricDuration)(availability.trackedDowntimeMs)}`
         ].join("\n"),
+        inline: false
+    }, {
+        name: "External APIs",
+        value: (0, metrics_1.runtimeExternalSummary)(),
         inline: false
     })
         .setTimestamp(new Date()), "Titan Runtime Health Monitor", "Automated diagnostics");
@@ -222,7 +227,7 @@ function buildRaidUnlockBroadcastEmbed(input) {
         .setColor(0xf59e0b)
         .setTitle("🌟 Premium Unlock Broadcast")
         .setDescription(`${user.username} completed a standout raid operation on **${result.mapLabel || "Unknown AO"}**.`)
-        .setThumbnail((0, bossPortraits_1.getBossPortraitUrl)(result.bossName) || config_1.ARMY_ICON_URL)
+        .setThumbnail((0, bossPortraits_1.getBossPortraitUrl)(result.bossName) || (0, brand_1.getBrandLogoAttachmentUrl)())
         .addFields({
         name: "Operator",
         value: `<@${user.id}>`,

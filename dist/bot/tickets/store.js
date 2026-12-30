@@ -24,11 +24,14 @@ exports.evaluateTicketDeflection = evaluateTicketDeflection;
 exports.applyTicketMetadata = applyTicketMetadata;
 exports.purgeResolvedTicketsByRetention = purgeResolvedTicketsByRetention;
 const fs_extra_1 = __importDefault(require("fs-extra"));
+const node_path_1 = __importDefault(require("node:path"));
 const ticketEnhancements_1 = require("../../services/ticketEnhancements");
 const staffDesk_1 = require("../../features/staffDesk");
 const ticketState_1 = require("../../services/ticketState");
 const config_1 = require("../core/config");
+const paths_1 = require("../core/paths");
 const client_1 = require("../core/client");
+const ticketTranscript_1 = require("../../services/ticketTranscript");
 const settings_1 = require("../core/settings");
 const metrics_1 = require("../core/metrics");
 const audit_1 = require("../core/audit");
@@ -402,12 +405,27 @@ function applyTicketMetadata(ticket, reason) {
 function purgeResolvedTicketsByRetention(guildId, now = Date.now()) {
     const cfg = ensureTicketConfig(guildId);
     const retentionDays = Math.max(1, Number(cfg.retentionDays || 45));
-    const before = exports.ticketStore.tickets.length;
-    exports.ticketStore.tickets = exports.ticketStore.tickets.filter(ticket => !(ticket.guildId === guildId && (0, ticketEnhancements_1.shouldPurgeResolvedTicket)(ticket, retentionDays, now)));
-    const removed = before - exports.ticketStore.tickets.length;
-    if (removed > 0) {
-        saveTicketStore();
-        (0, audit_1.appendAuditEvent)("ticket_retention_purge", { guildId, retentionDays, removed });
+    const expired = exports.ticketStore.tickets.filter(ticket => ticket.guildId === guildId && (0, ticketEnhancements_1.shouldPurgeResolvedTicket)(ticket, retentionDays, now));
+    if (!expired.length)
+        return 0;
+    const previousTickets = exports.ticketStore.tickets;
+    exports.ticketStore.tickets = previousTickets.filter(ticket => !expired.includes(ticket));
+    if (!saveTicketStore()) {
+        exports.ticketStore.tickets = previousTickets;
+        return 0;
     }
-    return removed;
+    for (const ticket of expired) {
+        try {
+            (0, ticketTranscript_1.removeTicketTranscript)(ticket.transcript?.transcriptPath, node_path_1.default.resolve(paths_1.BOT_SRC_DIR, ".."), config_1.TICKET_TRANSCRIPT_DIR);
+        }
+        catch (error) {
+            (0, audit_1.appendAuditEvent)("ticket_transcript_cleanup_failed", {
+                guildId,
+                ticketId: ticket.id,
+                message: error instanceof Error ? error.message : String(error)
+            });
+        }
+    }
+    (0, audit_1.appendAuditEvent)("ticket_retention_purge", { guildId, retentionDays, removed: expired.length });
+    return expired.length;
 }

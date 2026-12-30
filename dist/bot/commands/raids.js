@@ -50,6 +50,7 @@ const ids_1 = require("../ui/ids");
 const raids_1 = require("../raid/raids");
 const reports_1 = require("../core/reports");
 const autocomplete_1 = require("../ui/autocomplete");
+const brand_1 = require("../ui/brand");
 const items_1 = require("../economy/items");
 const views_1 = require("../raid/views");
 /** Raid, loadout, shop, inventory, and item commands. */
@@ -93,6 +94,7 @@ exports.raidEconomyCommands = {
         const mapReputation = (0, utils_1.getMapReputationEntry)(interaction.user.id, mapCfg.key);
         const mapReputationProgress = RaidDomain.getMapReputationProgress(mapReputation.points);
         const condition = RaidDomain.rollRaidCondition();
+        const contentBrief = RaidDomain.getRaidContentBrief(mapCfg.key);
         const details = RaidRuntime.formatLoadoutSummary({ userId: interaction.user.id, condition, mapCfg, selectedWeaponId, selectedArmorId, getInventoryCount: utils_1.getInventoryCount, getBestOwnedGear: autocomplete_1.getBestOwnedGear });
         if (details.startsWith("Selected weapon") || details.startsWith("Selected armor") || details.startsWith("You do not own")) {
             return details;
@@ -123,6 +125,12 @@ exports.raidEconomyCommands = {
             `Base Trigger Success Delta: ${(condition.successDelta * 100).toFixed(1)}% | Effective: ${(effectiveConditionSuccess * 100).toFixed(1)}%`,
             `Base Trigger Token Delta: ${(condition.tokenMultiplierDelta * 100).toFixed(1)}% | Effective: ${(effectiveConditionToken * 100).toFixed(1)}%`,
             `Base Trigger Raid XP Multiplier: ${condition.xpMultiplier.toFixed(2)}x | Effective: ${effectiveConditionXp.toFixed(2)}x`,
+            "",
+            `Daily Tactical Brief: ${contentBrief.rotation.label} • ${contentBrief.rotation.weather}`,
+            `Field Objective: ${contentBrief.rotation.objective}`,
+            `Rare Contact: ${contentBrief.rareEncounter}`,
+            `Squad Challenge: ${contentBrief.rotation.challenge}`,
+            "Content briefs are presentation-only and do not alter raid odds or rewards.",
             "",
             details
         ].join("\n");
@@ -204,7 +212,7 @@ exports.raidEconomyCommands = {
                     pmcTierUnlockedLabel: result.pmcTierUnlockedLabel || null
                 });
             }
-            return (0, payloads_1.buildRaidResultPayload)({ result, mapCfg, fallbackTension: tensionLabel, armyIconUrl: config_1.ARMY_ICON_URL });
+            return (0, payloads_1.buildRaidResultPayload)({ result, mapCfg, fallbackTension: tensionLabel, armyIconUrl: (0, brand_1.getBrandLogoAttachmentUrl)() });
         }
         finally {
             raids_1.activeRaidEncounters.delete(userId);

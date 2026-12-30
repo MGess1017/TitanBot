@@ -986,12 +986,19 @@ export class PetStore {
         if (!baseGain) return;
         const trainingPath = voiceMinutesDelta > 0 ? "$.training.voiceXp" : "$.training.chatXp";
         const now = Date.now();
+        const today = new Date(now).toISOString().slice(0, 10);
+        const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10);
         this.db.prepare(`UPDATE pets SET data = json_set(data,
             '$.xp', COALESCE(json_extract(data, '$.xp'), 0) + ? * CASE
                 WHEN ? - json_extract(data, '$.hatchedAt') < ? THEN 1
                 WHEN ? - json_extract(data, '$.hatchedAt') < ? THEN 0.7 ELSE 0.25 END,
-            ?, COALESCE(json_extract(data, ?), 0) + ?)
-            WHERE user_id = ?`).run(baseGain, now, PET_STAGE_MS, now, 3 * PET_STAGE_MS, trainingPath, trainingPath, amount, userId);
+            ?, COALESCE(json_extract(data, ?), 0) + ?,
+            '$.training.lastTrainingDay', ?,
+            '$.training.streak', CASE
+                WHEN json_extract(data, '$.training.lastTrainingDay') = ? THEN MAX(1, COALESCE(json_extract(data, '$.training.streak'), 1))
+                WHEN json_extract(data, '$.training.lastTrainingDay') = ? THEN COALESCE(json_extract(data, '$.training.streak'), 0) + 1
+                ELSE 1 END)
+            WHERE user_id = ?`).run(baseGain, now, PET_STAGE_MS, now, 3 * PET_STAGE_MS, trainingPath, trainingPath, amount, today, today, yesterday, userId);
     }
 
     sell(userId: string, petId: string, now = Date.now()): { value: number; pet: OwnedPet } {

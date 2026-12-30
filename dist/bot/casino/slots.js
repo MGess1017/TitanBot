@@ -4,72 +4,16 @@ exports.buildCrashMeter = buildCrashMeter;
 exports.playSlots = playSlots;
 // Magic slots reels, paytable, and scoring.
 const utils_1 = require("../../utils");
+const casinoBalance_1 = require("../../game/casinoBalance");
 const ui_1 = require("./ui");
-const MAGIC_SLOT_REELS = 6;
-const MAGIC_SLOT_ROWS = 6;
-const MAGIC_SLOT_RETURN_SCALE = 0.93;
-const MAGIC_SLOT_MAX_PAID_PATTERNS = 3;
-const MAGIC_SLOT_ULTRA_MAX_PAID_PATTERNS = 4;
-const MAGIC_SLOT_BONUS_ROW_JACKPOT_MULTIPLIER = 220;
-const MAGIC_SLOT_ULTRA_BONUS_ROW_JACKPOT_MULTIPLIER = 1500;
-const MAGIC_SLOT_ZIGZAG_PAYOUT_FACTOR = 0.88;
-const MAGIC_SLOT_PAYTABLE = {
-    WAND: { 3: 0.28, 4: 0.9, 5: 2.8, 6: 7 },
-    POTION: { 3: 0.36, 4: 1.2, 5: 3.8, 6: 9.5 },
-    SPELLBOOK: { 3: 0.48, 4: 1.7, 5: 5.6, 6: 13.5 },
-    CRYSTAL: { 3: 0.72, 4: 2.6, 5: 8.9, 6: 22 },
-    DRAGON: { 3: 1.2, 4: 4.8, 5: 17, 6: 68 }
-};
-const MAGIC_SLOT_REEL_TABLES = [
-    [
-        { symbol: "WAND", weight: 40 },
-        { symbol: "POTION", weight: 30 },
-        { symbol: "SPELLBOOK", weight: 20 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 4 },
-        { symbol: "BONUS", weight: 0.9 }
-    ],
-    [
-        { symbol: "WAND", weight: 38 },
-        { symbol: "POTION", weight: 31 },
-        { symbol: "SPELLBOOK", weight: 19 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 4 },
-        { symbol: "BONUS", weight: 0.95 }
-    ],
-    [
-        { symbol: "WAND", weight: 36 },
-        { symbol: "POTION", weight: 31 },
-        { symbol: "SPELLBOOK", weight: 20 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 5 },
-        { symbol: "BONUS", weight: 1.05 }
-    ],
-    [
-        { symbol: "WAND", weight: 36 },
-        { symbol: "POTION", weight: 30 },
-        { symbol: "SPELLBOOK", weight: 20 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 5 },
-        { symbol: "BONUS", weight: 1.05 }
-    ],
-    [
-        { symbol: "WAND", weight: 37 },
-        { symbol: "POTION", weight: 30 },
-        { symbol: "SPELLBOOK", weight: 19 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 5 },
-        { symbol: "BONUS", weight: 0.95 }
-    ],
-    [
-        { symbol: "WAND", weight: 39 },
-        { symbol: "POTION", weight: 29 },
-        { symbol: "SPELLBOOK", weight: 19 },
-        { symbol: "CRYSTAL", weight: 10 },
-        { symbol: "DRAGON", weight: 4 },
-        { symbol: "BONUS", weight: 0.9 }
-    ]
-];
+const MAGIC_SLOT_REELS = casinoBalance_1.MAGIC_SLOT_CONFIG.reels;
+const MAGIC_SLOT_ROWS = casinoBalance_1.MAGIC_SLOT_CONFIG.rows;
+const MAGIC_SLOT_RETURN_SCALE = casinoBalance_1.MAGIC_SLOT_CONFIG.returnScale;
+const MAGIC_SLOT_MAX_PAID_PATTERNS = casinoBalance_1.MAGIC_SLOT_CONFIG.maxPaidPatterns;
+const MAGIC_SLOT_ULTRA_MAX_PAID_PATTERNS = casinoBalance_1.MAGIC_SLOT_CONFIG.ultraMaxPaidPatterns;
+const MAGIC_SLOT_BONUS_ROW_JACKPOT_MULTIPLIER = casinoBalance_1.MAGIC_SLOT_CONFIG.bonusRowJackpotMultiplier;
+const MAGIC_SLOT_ULTRA_BONUS_ROW_JACKPOT_MULTIPLIER = casinoBalance_1.MAGIC_SLOT_CONFIG.ultraBonusRowJackpotMultiplier;
+const MAGIC_SLOT_ZIGZAG_PAYOUT_FACTOR = casinoBalance_1.MAGIC_SLOT_CONFIG.zigzagPayoutFactor;
 const MAGIC_SLOT_PATTERNS = [
     { name: "Runic Row 1", kind: "straight", path: [0, 0, 0, 0, 0, 0] },
     { name: "Runic Row 2", kind: "straight", path: [1, 1, 1, 1, 1, 1] },
@@ -85,7 +29,7 @@ const MAGIC_SLOT_PATTERNS = [
     { name: "Arcane Crown", kind: "zigzag", path: [0, 1, 2, 1, 0, 1] }
 ];
 function spinMagicSlotSymbol(reelIndex) {
-    const table = MAGIC_SLOT_REEL_TABLES[reelIndex] || MAGIC_SLOT_REEL_TABLES[0];
+    const table = casinoBalance_1.MAGIC_SLOT_REEL_TABLES[reelIndex] || casinoBalance_1.MAGIC_SLOT_REEL_TABLES[0];
     const total = table.reduce((sum, entry) => sum + entry.weight, 0);
     let roll = Math.random() * total;
     for (const entry of table) {
@@ -167,7 +111,7 @@ function scoreMagicPattern(symbols, kind) {
         };
     }
     const payoutKey = Math.min(6, Math.max(3, streak));
-    let base = MAGIC_SLOT_PAYTABLE[anchor][payoutKey];
+    let base = casinoBalance_1.MAGIC_SLOT_PAYTABLE[anchor][payoutKey];
     let rule = `${payoutKey}-${anchor.toLowerCase()} ${kind}`;
     if (kind === "zigzag") {
         base *= MAGIC_SLOT_ZIGZAG_PAYOUT_FACTOR;
@@ -203,6 +147,9 @@ function buildCrashMeter(target, crashPoint) {
     return `[${cells.join("")}]`;
 }
 function playSlots(userId, bet) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleSlots(userId, bet));
+}
+function settleSlots(userId, bet) {
     const totalBet = bet;
     const betError = (0, ui_1.validateCasinoBet)(userId, totalBet);
     if (betError)

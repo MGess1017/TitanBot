@@ -3,7 +3,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.handleFormInteraction = handleFormInteraction;
 // Interaction handlers: ticket, report, gear, and giveaway forms.
 const discord_js_1 = require("discord.js");
-const utils_1 = require("../../utils");
 const ticketEnhancements_1 = require("../../services/ticketEnhancements");
 const catalog_1 = require("../../game/catalog");
 const gearEconomy_1 = require("../../game/gearEconomy");
@@ -14,6 +13,8 @@ const giveaways_1 = require("../giveaways/giveaways");
 const audit_1 = require("../core/audit");
 const store_1 = require("../moderation/store");
 const store_2 = require("../tickets/store");
+const support_1 = require("../tickets/support");
+const utils_1 = require("../../utils");
 const modals_1 = require("../ui/modals");
 const guards_1 = require("../core/guards");
 const ids_1 = require("../ui/ids");
@@ -100,6 +101,28 @@ async function handleFormInteraction(interaction) {
             await interaction.reply({ content: `Please include a screenshot or message link for a ${intakeCategory} ticket, then submit again.${retentionWarning}`, components: retry, flags: discord_js_1.MessageFlags.Ephemeral });
             return true;
         }
+        const appealCaseId = intakeCategory === "appeal"
+            ? (0, store_1.parseAppealCaseId)(summary, details, evidence)
+            : null;
+        if (intakeCategory === "appeal" && !appealCaseId) {
+            await interaction.reply({
+                content: `Appeal tickets must reference your moderation receipt, for example: Case #123.${retentionWarning}`,
+                components: retry,
+                flags: discord_js_1.MessageFlags.Ephemeral
+            });
+            return true;
+        }
+        if (appealCaseId) {
+            const appealValidation = (0, store_1.validateModerationAppeal)(guild.id, interaction.user.id, appealCaseId);
+            if (!appealValidation.ok) {
+                await interaction.reply({
+                    content: `${appealValidation.error}${retentionWarning}`,
+                    components: retry,
+                    flags: discord_js_1.MessageFlags.Ephemeral
+                });
+                return true;
+            }
+        }
         const reason = (0, ticketEnhancements_1.buildTicketIntakeReason)({ category, summary, details, platform: draft.platform, evidence });
         const priority = category.toLowerCase().includes("billing") ? "high" : "normal";
         await interaction.deferReply({ flags: discord_js_1.MessageFlags.Ephemeral });
@@ -123,6 +146,25 @@ async function handleFormInteraction(interaction) {
         }
         if (!(0, drafts_1.saveTicketDraft)(guild.id, interaction.user.id, null))
             console.warn("Could not clear the submitted ticket draft.");
+        if (appealCaseId && created.ticketId) {
+            try {
+                (0, store_1.submitModerationAppeal)({
+                    guildId: guild.id,
+                    caseId: appealCaseId,
+                    appellantId: interaction.user.id,
+                    ticketId: created.ticketId,
+                    reason: `${summary}\n${details}`.trim(),
+                    evidence
+                });
+            }
+            catch (error) {
+                console.error("Appeal ticket was created but its moderation link could not be saved:", error);
+                await interaction.editReply({
+                    content: `Your appeal ticket <#${created.channelId}> was created, but its Case #${appealCaseId} link could not be saved. Do not open a duplicate; ask staff to inspect the ticket.`
+                });
+                return true;
+            }
+        }
         await interaction.editReply({
             embeds: [new discord_js_1.EmbedBuilder()
                     .setColor(0x9b59b6)
@@ -265,33 +307,85 @@ async function handleFormInteraction(interaction) {
             }
             return true;
         }
-        ticket.csat = {
-            rating,
-            submittedAt: Date.now(),
-            submittedById: interaction.user.id
-        };
-        ticket.updatedAt = Date.now();
-        const saved = (0, store_2.saveTicketStore)();
-        if (!saved) {
-            if (interaction.guildId) {
-                await interaction.reply({ content: "Unable to save feedback due to a store conflict. Please try again.", flags: discord_js_1.MessageFlags.Ephemeral }).catch(() => undefined);
-            }
-            else {
-                await interaction.reply({ content: "Unable to save feedback due to a store conflict. Please try again." }).catch(() => undefined);
-            }
+        if (ticket.ownerId !== interaction.user.id) {
+            await interaction.reply({ content: "Only the member who opened this ticket can review it.", ...(interaction.guildId ? { flags: discord_js_1.MessageFlags.Ephemeral } : {}) });
             return true;
         }
-        (0, audit_1.appendAuditEvent)("ticket_csat", {
-            ticketId: ticket.id,
-            guildId: ticket.guildId,
-            rating,
-            submittedById: interaction.user.id
-        });
-        if (interaction.guildId) {
-            await interaction.reply({ content: `Thanks for rating ticket #${ticket.id} with ${rating}/5.`, flags: discord_js_1.MessageFlags.Ephemeral }).catch(() => undefined);
+        if (ticket.status !== "resolved" || !ticket.assignedToId) {
+            await interaction.reply({ content: "This ticket is not eligible for review yet.", ...(interaction.guildId ? { flags: discord_js_1.MessageFlags.Ephemeral } : {}) });
+            return true;
         }
-        else {
-            await interaction.reply({ content: `Thanks for rating ticket #${ticket.id} with ${rating}/5.` }).catch(() => undefined);
+        const modal = new discord_js_1.ModalBuilder()
+            .setCustomId(`${ids_1.TICKET_IDS.csatModal}:${ticket.id}:${rating}`)
+            .setTitle(`Support Review • ${"⭐".repeat(rating)}`)
+            .addComponents(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.TextInputBuilder().setCustomId(ids_1.TICKET_IDS.csatComment).setLabel("Optional written review")
+            .setStyle(discord_js_1.TextInputStyle.Paragraph).setRequired(false).setMaxLength(500)));
+        await interaction.showModal(modal);
+        return true;
+    }
+    if (interaction.isModalSubmit() && interaction.customId.startsWith(`${ids_1.TICKET_IDS.csatModal}:`)) {
+        const [, , ticketIdRaw, ratingRaw] = interaction.customId.split(":");
+        const ticket = (0, store_2.findTicketById)(Number(ticketIdRaw));
+        const rating = Number(ratingRaw);
+        if (!ticket || ticket.ownerId !== interaction.user.id || ticket.status !== "resolved" || !ticket.assignedToId) {
+            await interaction.reply({ content: "This ticket review is no longer available.", flags: discord_js_1.MessageFlags.Ephemeral });
+            return true;
+        }
+        const comment = interaction.fields.getTextInputValue(ids_1.TICKET_IDS.csatComment).trim();
+        const guild = client_1.client.guilds.cache.get(ticket.guildId) || await client_1.client.guilds.fetch(ticket.guildId).catch(() => null);
+        const handler = guild ? await (0, support_1.getOfficialHandler)(guild, ticket.assignedToId) : null;
+        if (!handler) {
+            await interaction.reply({ content: "This handler is no longer eligible for official support ratings.", flags: discord_js_1.MessageFlags.Ephemeral });
+            return true;
+        }
+        try {
+            const supportReviews = (0, support_1.getSupportReviews)();
+            const review = supportReviews.submit({
+                guildId: ticket.guildId,
+                ticketId: ticket.id,
+                ownerId: ticket.ownerId,
+                handlerId: ticket.assignedToId,
+                category: ticket.category || "general",
+                rating,
+                comment
+            });
+            ticket.csat = {
+                rating,
+                submittedAt: review.at,
+                submittedById: interaction.user.id,
+                ...(comment ? { comment } : {})
+            };
+            ticket.updatedAt = Date.now();
+            if (!(0, store_2.saveTicketStore)()) {
+                supportReviews.rollbackReview(ticket.guildId, ticket.id);
+                throw new Error("The ticket review could not be linked to the ticket record.");
+            }
+            const stats = supportReviews.stats(ticket.guildId, ticket.assignedToId);
+            const handlerState = (0, utils_1.ensureUser)(ticket.assignedToId);
+            handlerState.progression.reputation = stats.reputation.lifetime;
+            handlerState.progression.support.ratingCount += 1;
+            handlerState.progression.support.ratingSum += rating;
+            if (rating === 5) {
+                handlerState.progression.support.fiveStarReviews += 1;
+                handlerState.progression.support.fiveStarStreak += 1;
+            }
+            else
+                handlerState.progression.support.fiveStarStreak = 0;
+            handlerState.progression.support.reputation = stats.reputation.lifetime;
+            handlerState.progression.support.perfectMonths = stats.perfectMonths;
+            (0, utils_1.syncProgressAchievements)(ticket.assignedToId);
+            (0, utils_1.savePoints)();
+            (0, audit_1.appendAuditEvent)("ticket_csat", {
+                ticketId: ticket.id,
+                guildId: ticket.guildId,
+                handlerId: ticket.assignedToId,
+                rating,
+                submittedById: interaction.user.id
+            });
+            await interaction.reply({ content: `Thanks for rating ticket #${ticket.id}: ${"⭐".repeat(rating)}`, flags: discord_js_1.MessageFlags.Ephemeral });
+        }
+        catch (error) {
+            await interaction.reply({ content: error instanceof Error ? error.message : "The review could not be saved.", flags: discord_js_1.MessageFlags.Ephemeral });
         }
         return true;
     }

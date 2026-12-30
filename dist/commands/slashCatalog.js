@@ -24,7 +24,8 @@ exports.SLASH_COMMAND_GROUPS = {
             coinflip: "coinflip",
             baccarat: "baccarat",
             hilo: "hilo",
-            keno: "keno"
+            keno: "keno",
+            limits: "casinolimits"
         }
     }
 };
@@ -186,7 +187,8 @@ function buildCommandDefinitions(input) {
             .setDescription("Show your XP and level."),
         new discord_js_1.SlashCommandBuilder()
             .setName("pmc")
-            .setDescription("Show your persistent PMC raid profile."),
+            .setDescription("Show your persistent PMC raid profile or compare public progression records.")
+            .addUserOption(o => o.setName("compare_user").setDescription("Optional player to compare against").setRequired(false)),
         new discord_js_1.SlashCommandBuilder()
             .setName("daily")
             .setDescription("Claim daily rewards."),
@@ -244,6 +246,10 @@ function buildCommandDefinitions(input) {
             .addIntegerOption(o => o.setName("quantity").setDescription("Quantity to use (default 1)").setRequired(false)),
         new discord_js_1.SlashCommandBuilder().setName("casino").setDescription("Open the interactive casino floor")
             .addIntegerOption(o => o.setName("bet").setDescription("Stake used by game buttons (default 10)").setRequired(false).setMinValue(1)),
+        new discord_js_1.SlashCommandBuilder().setName("casinolimits").setDescription("Set private casino wager and daily loss protection limits")
+            .addIntegerOption(o => o.setName("max_bet").setDescription("Maximum wager per round; leave blank to keep current value").setRequired(false).setMinValue(1))
+            .addIntegerOption(o => o.setName("daily_loss").setDescription("Maximum daily net loss; leave blank to keep current value").setRequired(false).setMinValue(1))
+            .addBooleanOption(o => o.setName("clear").setDescription("Remove both protection limits").setRequired(false)),
         new discord_js_1.SlashCommandBuilder().setName("dice").setDescription("Bet on a dice roll")
             .addIntegerOption(o => o.setName("bet").setDescription("Amount").setRequired(true))
             .addStringOption(o => o.setName("choice").setDescription("1-6, high, low, odd, even").setRequired(true)),
@@ -252,8 +258,8 @@ function buildCommandDefinitions(input) {
             .addStringOption(o => o.setName("choice").setDescription("red, black, green, odd, even, 0-36").setRequired(true)),
         new discord_js_1.SlashCommandBuilder().setName("blackjack").setDescription("Play blackjack")
             .addIntegerOption(o => o.setName("bet").setDescription("Amount").setRequired(true))
-            .addStringOption(o => o.setName("style").setDescription("safe|aggressive").setRequired(false)
-            .addChoices({ name: "safe", value: "safe" }, { name: "aggressive", value: "aggressive" })),
+            .addStringOption(o => o.setName("style").setDescription("interactive or automatic play style").setRequired(false)
+            .addChoices({ name: "safe", value: "safe" }, { name: "aggressive", value: "aggressive" }, { name: "interactive", value: "interactive" })),
         new discord_js_1.SlashCommandBuilder().setName("crash").setDescription("Play crash")
             .addIntegerOption(o => o.setName("bet").setDescription("Amount").setRequired(true))
             .addNumberOption(o => o.setName("target").setDescription("Multiplier (1.05-10.0)").setRequired(true)),
@@ -282,15 +288,34 @@ function buildCommandDefinitions(input) {
         new discord_js_1.SlashCommandBuilder().setName("kick").setDescription("Kick user")
             .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("User").setRequired(true)),
-        new discord_js_1.SlashCommandBuilder().setName("ban").setDescription("Ban user")
-            .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
-            .addUserOption(o => o.setName("user").setDescription("User").setRequired(true)),
+        new discord_js_1.SlashCommandBuilder().setName("ban").setDescription("Ban a user with a required accountability reason")
+            .addUserOption(o => o.setName("user").setDescription("User").setRequired(true))
+            .addStringOption(o => o.setName("reason").setDescription("Required case reason and evidence summary").setRequired(true).setMaxLength(500)),
         new discord_js_1.SlashCommandBuilder().setName("unban").setDescription("Unban user by ID")
             .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
             .addStringOption(o => o.setName("user_id").setDescription("User ID to unban").setRequired(true))
             .addStringOption(o => o.setName("reason").setDescription("Optional unban reason").setRequired(false)),
         new discord_js_1.SlashCommandBuilder().setName("profile").setDescription("Open your FNT profile: progression, achievements, collections, and preferences")
             .addUserOption(o => o.setName("user").setDescription("View another member's profile").setRequired(false)),
+        new discord_js_1.SlashCommandBuilder().setName("pet").setDescription("Open your private pet sanctuary or view a selected player pet")
+            .addUserOption(o => o.setName("user").setDescription("View another member's selected pet or inspect their recovery archive").setRequired(false))
+            .addBooleanOption(o => o.setName("recovery").setDescription("Staff only: open the protected pet recovery center").setRequired(false)),
+        new discord_js_1.SlashCommandBuilder().setName("fncredit").setDescription("Owner: view a private FN Credit member report")
+            .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
+            .addUserOption(o => o.setName("user").setDescription("Member to review").setRequired(true)),
+        new discord_js_1.SlashCommandBuilder().setName("botmessage").setDescription("Server owner: send a plain-text DM or channel message")
+            .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
+            .addStringOption(o => o.setName("message").setDescription("Message text (up to 2,000 characters)").setRequired(true).setMaxLength(2000))
+            .addUserOption(o => o.setName("user").setDescription("Send a DM to this user").setRequired(false))
+            .addStringOption(o => o.setName("user_id").setDescription("Send a DM to a user by Discord ID").setRequired(false))
+            .addChannelOption(o => o.setName("channel").setDescription("Send to a server text channel or thread").setRequired(false)
+            .addChannelTypes(discord_js_1.ChannelType.GuildText, discord_js_1.ChannelType.GuildAnnouncement, discord_js_1.ChannelType.PublicThread, discord_js_1.ChannelType.PrivateThread, discord_js_1.ChannelType.AnnouncementThread)),
+        new discord_js_1.SlashCommandBuilder().setName("banking").setDescription("Manage clan treasury and opt-in bank or wallet raids")
+            .addStringOption(o => o.setName("action").setDescription("Banking action").setRequired(true).addChoices({ name: "View banking status", value: "status" }, { name: "Opt in personally", value: "personal_on" }, { name: "Opt out personally", value: "personal_off" }, { name: "Opt in clan", value: "clan_on" }, { name: "Opt out clan", value: "clan_off" }, { name: "Deposit to clan treasury", value: "deposit" }, { name: "Withdraw from clan treasury", value: "withdraw" }, { name: "Raid a bank", value: "bank_raid" }, { name: "Raid a player's wallet", value: "wallet_raid" }))
+            .addUserOption(o => o.setName("user").setDescription("Player target for a raid"))
+            .addStringOption(o => o.setName("clan_tag").setDescription("Target clan tag for a bank raid"))
+            .addIntegerOption(o => o.setName("amount").setDescription("Amount to deposit or withdraw").setMinValue(1))
+            .addBooleanOption(o => o.setName("as_clan").setDescription("Raid on behalf of your clan")),
         new discord_js_1.SlashCommandBuilder().setName("health").setDescription("Admin: runtime and persistence diagnostics")
             .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator),
         new discord_js_1.SlashCommandBuilder().setName("balancereport").setDescription("Admin: weekly raid economy telemetry snapshot")
@@ -318,9 +343,9 @@ function buildCommandDefinitions(input) {
         new discord_js_1.SlashCommandBuilder().setName("reportintake").setDescription("Admin: file a formal user report")
             .setDefaultMemberPermissions(discord_js_1.PermissionFlagsBits.Administrator)
             .addUserOption(o => o.setName("user").setDescription("User being reported").setRequired(true))
-            .addStringOption(o => o.setName("summary").setDescription("Short report summary").setRequired(true))
-            .addStringOption(o => o.setName("details").setDescription("Detailed report context").setRequired(false))
-            .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false)),
+            .addStringOption(o => o.setName("summary").setDescription("Short report summary").setRequired(true).setMaxLength(120))
+            .addStringOption(o => o.setName("details").setDescription("Detailed report context").setRequired(false).setMaxLength(900))
+            .addStringOption(o => o.setName("evidence").setDescription("Evidence links or references").setRequired(false).setMaxLength(500)),
         new discord_js_1.SlashCommandBuilder().setName("ticketintake").setDescription("Open the private support ticket form"),
         new discord_js_1.SlashCommandBuilder().setName("ticketforce").setDescription("Open a ticket and bypass duplicate/KB deflection checks")
             .addStringOption(o => o.setName("reason").setDescription("Short reason for your ticket").setRequired(true))

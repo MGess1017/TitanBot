@@ -113,6 +113,8 @@ export type PetTraining = {
     voiceXp: number;
     battles: number;
     wins: number;
+    streak?: number;
+    lastTrainingDay?: string | null;
 };
 export type PetPhenotype = {
     bodyTint: string;
@@ -817,6 +819,23 @@ export function getPetBattleRecord(pet: Pick<OwnedPet, "training">): PetBattleRe
     return { battles, wins, losses: battles - wins, winRate: battles ? wins / battles : 0 };
 }
 
+export function getPetTrainingSummary(pet: Pick<OwnedPet, "training" | "xp">): {
+    totalXp: number;
+    chatSharePct: number;
+    voiceSharePct: number;
+    battleWinRate: number;
+    streak: number;
+} {
+    const trainingXp = Math.max(0, pet.training.chatXp + pet.training.voiceXp);
+    return {
+        totalXp: Math.max(0, Math.floor(trainingXp)),
+        chatSharePct: trainingXp ? Math.round(pet.training.chatXp / trainingXp * 100) : 0,
+        voiceSharePct: trainingXp ? Math.round(pet.training.voiceXp / trainingXp * 100) : 0,
+        battleWinRate: pet.training.battles ? Math.round(pet.training.wins / pet.training.battles * 100) : 0,
+        streak: Math.max(0, Math.floor(pet.training.streak || 0))
+    };
+}
+
 export function getPetSex(pet: Pick<OwnedPet, "id" | "sex">): PetSex {
     if (pet.sex === "female" || pet.sex === "male") return pet.sex;
     return (createHash("sha256").update(pet.id).digest()[0] & 1) === 0 ? "female" : "male";
@@ -1127,7 +1146,10 @@ function normalizeOwnedPet(value: unknown): OwnedPet | null {
             chatXp: Math.max(0, Number(raw.training.chatXp) || 0),
             voiceXp: Math.max(0, Number(raw.training.voiceXp) || 0),
             battles: Math.max(0, Math.floor(Number(raw.training.battles) || 0)),
-            wins: Math.max(0, Math.floor(Number(raw.training.wins) || 0))
+            wins: Math.max(0, Math.floor(Number(raw.training.wins) || 0)),
+            streak: Math.max(0, Math.floor(Number(raw.training.streak) || 0)),
+            lastTrainingDay: typeof raw.training.lastTrainingDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.training.lastTrainingDay)
+                ? raw.training.lastTrainingDay : null
         } : defaults.training,
         battleCooldownUntil: Number.isFinite(raw.battleCooldownUntil) ? Math.max(0, Number(raw.battleCooldownUntil)) : 0,
         mutationCount: Math.max(0, Math.floor(Number(raw.mutationCount) || 0)),
@@ -1204,7 +1226,7 @@ export function createOwnedPet(userId: string, species: PetSpecies, now = Date.n
         ])],
         phenotype,
         lineage: { parentOneId: null, parentTwoId: null, speciesIds: [species.id] },
-        training: { chatXp: 0, voiceXp: 0, battles: 0, wins: 0 },
+        training: { chatXp: 0, voiceXp: 0, battles: 0, wins: 0, streak: 0, lastTrainingDay: null },
         battleCooldownUntil: 0,
         mutationCount: 0,
         mutationLabel: null,

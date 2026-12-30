@@ -7,7 +7,7 @@ exports.buildAchievementTitleModal = buildAchievementTitleModal;
 const discord_js_1 = require("discord.js");
 const achievements_1 = require("../game/achievements");
 exports.ACHIEVEMENT_TITLE_BUTTON_ID = "achievement_title_equip";
-const ALL_PROGRESS_ACHIEVEMENTS = [...achievements_1.XP_ACHIEVEMENTS, ...achievements_1.VOICE_ACHIEVEMENTS];
+const ALL_PROGRESS_ACHIEVEMENTS = [...achievements_1.XP_ACHIEVEMENTS, ...achievements_1.VOICE_ACHIEVEMENTS, ...achievements_1.MESSAGE_ACHIEVEMENTS, ...achievements_1.CASINO_ACHIEVEMENTS];
 function resolveEarnedAchievementTitle(title, earnedIds) {
     const normalizedTitle = title.trim().toLowerCase();
     return ALL_PROGRESS_ACHIEVEMENTS.find(achievement => achievement.title.toLowerCase() === normalizedTitle && earnedIds.includes(achievement.id)) || null;

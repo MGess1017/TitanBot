@@ -17,6 +17,7 @@ exports.claimTicketByChannel = claimTicketByChannel;
 exports.resolveTicketByChannel = resolveTicketByChannel;
 exports.setTicketWorkflowStatus = setTicketWorkflowStatus;
 exports.assignTicketToUser = assignTicketToUser;
+exports.unclaimTicketByChannel = unclaimTicketByChannel;
 exports.reopenTicketByChannel = reopenTicketByChannel;
 exports.getTicketSlaState = getTicketSlaState;
 exports.setTicketPanelMessageId = setTicketPanelMessageId;
@@ -34,7 +35,10 @@ const ids_1 = require("../ui/ids");
 const embeds_1 = require("../ui/embeds");
 const ticketExperience_1 = require("../../services/ticketExperience");
 function buildTicketCsatButtons(ticketId) {
-    return new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.csatPrefix}:${ticketId}:1`).setLabel("1").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.csatPrefix}:${ticketId}:2`).setLabel("2").setStyle(discord_js_1.ButtonStyle.Secondary), new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.csatPrefix}:${ticketId}:3`).setLabel("3").setStyle(discord_js_1.ButtonStyle.Primary), new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.csatPrefix}:${ticketId}:4`).setLabel("4").setStyle(discord_js_1.ButtonStyle.Success), new discord_js_1.ButtonBuilder().setCustomId(`${ids_1.TICKET_IDS.csatPrefix}:${ticketId}:5`).setLabel("5").setStyle(discord_js_1.ButtonStyle.Success));
+    return new discord_js_1.ActionRowBuilder().addComponents(...[1, 2, 3, 4, 5].map(rating => new discord_js_1.ButtonBuilder()
+        .setCustomId(`${ids_1.TICKET_IDS.csatPrefix}:${ticketId}:${rating}`)
+        .setLabel("⭐".repeat(rating))
+        .setStyle(rating >= 4 ? discord_js_1.ButtonStyle.Success : rating === 3 ? discord_js_1.ButtonStyle.Primary : discord_js_1.ButtonStyle.Secondary)));
 }
 function addTicketInternalNote(ticket, note) {
     if (!ticket.internalNotes)
@@ -191,6 +195,11 @@ function assignTicketToUser(channelId, assigneeId, ownsLock = false) {
     if (!ownsLock && ticketExperience_1.ticketActions.isBusy(channelId))
         return null;
     return (0, ticketState_1.assignTicketToUser)(store_1.ticketStore.tickets, channelId, assigneeId, store_1.saveTicketStore);
+}
+function unclaimTicketByChannel(channelId, actorId, ownsLock = false) {
+    if (!ownsLock && ticketExperience_1.ticketActions.isBusy(channelId))
+        return null;
+    return (0, ticketState_1.unclaimTicketByChannel)(store_1.ticketStore.tickets, channelId, actorId, store_1.saveTicketStore);
 }
 function reopenTicketByChannel(channelId, reopenedById, reopenReason) {
     if (ticketExperience_1.ticketActions.isBusy(channelId))

@@ -10,6 +10,7 @@ const audit_1 = require("../core/audit");
 const store_1 = require("../moderation/store");
 const ids_1 = require("../ui/ids");
 const embeds_1 = require("../ui/embeds");
+const componentsV2_1 = require("../ui/componentsV2");
 function buildBotFeatureBriefPayload() {
     const embed = (0, embeds_1.brandLiveEmbed)(new discord_js_1.EmbedBuilder()
         .setColor(0x9b59b6)
@@ -43,7 +44,9 @@ async function upsertBotFeatureBriefInChannel(guild, channelId) {
             throw error;
         });
         if (stored && stored.author.id === client_1.client.user?.id) {
-            await stored.edit({ embeds: [embed], components, allowedMentions: { parse: [] } });
+            const edited = await stored.edit({ embeds: [embed], components, allowedMentions: { parse: [] } });
+            if (edited.id !== storedMessageId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, "featureBrief", edited.id);
             return { ok: true, action: "updated" };
         }
         (0, store_1.setGuildPanelMessageId)(guild.id, "featureBrief", null);
@@ -57,9 +60,9 @@ async function upsertBotFeatureBriefInChannel(guild, channelId) {
         if (!batch.size)
             break;
         const candidates = batch.filter(message => message.author.id === (client_1.client.user?.id || "")
-            && (message.embeds[0]?.title === "Welcome to FNT"
+            && ((0, componentsV2_1.messageHasTitle)(message, "Welcome to FNT")
                 || message.embeds[0]?.footer?.text?.includes("FNT • Member Guide")
-                || message.embeds[0]?.title === expectedPrefix
+                || (0, componentsV2_1.messageHasTitle)(message, expectedPrefix)
                 || message.embeds[0]?.footer?.text?.includes("About Titan Bot")));
         const candidate = candidates.first();
         if (candidate) {
@@ -81,7 +84,7 @@ async function upsertBotFeatureBriefInChannel(guild, channelId) {
         if (!edited) {
             return { ok: false, error: "Failed to refresh bot feature brief message. Check bot permissions for this channel." };
         }
-        (0, store_1.setGuildPanelMessageId)(guild.id, "featureBrief", candidateId);
+        (0, store_1.setGuildPanelMessageId)(guild.id, "featureBrief", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId)
                 continue;

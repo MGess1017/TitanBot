@@ -4,7 +4,7 @@ exports.getAccessPointBadge = getAccessPointBadge;
 exports.getPrestigeBadge = getPrestigeBadge;
 exports.getPmcTierVisual = getPmcTierVisual;
 // PMC badges, prestige badges, and tier visuals.
-const config_1 = require("../core/config");
+const brand_1 = require("../ui/brand");
 const ACCESS_POINT_BADGES = [
     {
         key: "elite",
@@ -137,7 +137,7 @@ const PMC_TIER_VISUALS = [
     {
         level: 0,
         label: "Field Recruit",
-        iconUrl: config_1.ARMY_ICON_URL,
+        iconUrl: (0, brand_1.getBrandLogoAttachmentUrl)(),
         color: 0x0b1f3a
     }
 ];

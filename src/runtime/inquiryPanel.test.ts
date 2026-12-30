@@ -146,9 +146,10 @@ function verifySearchAndComponents(): void {
     assert.equal(hubParent("preview:xp"), "settings:appearance");
     assert.equal(hubParent("xp:details"), "xp");
     const dashboard = withHubNavigation(buildHubDashboard({
-        xpLevel: 4, pmcLevel: 8, next: "100 XP to next level", arenaProgress: "2/5 setup steps complete", rs3Name: null, shortcut: "xp"
+        xpLevel: 4, pmcLevel: 8, next: "100 XP to next level", arenaProgress: "2/5 setup steps complete", rs3Name: null, shortcut: "xp", ownerBrandStudio: true
     }), "home");
     assertValidComponents(dashboard.components!, "dashboard");
+    assert.match(JSON.stringify(dashboard.components), /owner:brand_start/);
     assert.match(JSON.stringify(dashboard), /FNTCORD|2\/5/);
     for (const label of ["Home", "Back", "Refresh", "Customize"]) assert.match(JSON.stringify(dashboard), new RegExp(label));
     for (const target of ["home", "settings", "settings:appearance", "settings:privacy", "settings:notifications", "settings:games",
@@ -549,7 +550,8 @@ function verifyDashboardAndPrivacy(): void {
         }),
         normalizeHubPreferences, CHECKPOINT_SECTION_IDS, isSectionComplete, buildHubDashboard, EmbedBuilder, buildHubSettings, withHubNavigation,
         getProgressionCardSnapshot: (kind: string) => ({ level: kind === "xp" ? 7 : 12, next: "45 XP to next level" }),
-        buildProfileSnapshot: () => { throw new Error("Private visitors must never build a snapshot"); }
+        buildProfileSnapshot: () => { throw new Error("Private visitors must never build a snapshot"); },
+        OWNER_PANEL_USER_IDS: ["member"]
     });
     vm.runInContext(functionCode("buildDashboardPayload") + functionCode("buildProfilePayload"), context);
     const dashboard = context.buildDashboardPayload({ id: "member" }, null);

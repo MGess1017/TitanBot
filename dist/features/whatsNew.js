@@ -8,32 +8,48 @@ exports.buildWhatsNewEmbed = buildWhatsNewEmbed;
 const fs_extra_1 = __importDefault(require("fs-extra"));
 const node_path_1 = __importDefault(require("node:path"));
 const discord_js_1 = require("discord.js");
-exports.WHATS_NEW_COLOR = 0x9b59b6;
+const brand_1 = require("../bot/ui/brand");
+exports.WHATS_NEW_COLOR = 0xdc2626;
 exports.WHATS_NEW_RELEASE = {
-    id: "fnt-patch-027",
-    title: "FNTCORD — Patch 027: Restricted Staff Operations",
-    intro: "Staff Workspace access is now governed by a dedicated four-member authorization allowlist.",
+    id: "fnt-patch-070",
+    title: "FNTCORD — Patch 070: Adaptive Holiday Command System",
+    intro: "TitanBot now rotates through major-holiday command themes automatically, adds immediate New Year fireworks styling, and gives authorized owners a private Command Hub route to preview, pause or manually override the active brand.",
     sections: [
         {
-            name: "01 • Explicit Workspace Authorization",
+            name: "01 • Automatic Holiday Themes",
             lines: [
-                "Only the four configured leadership members can open the Staff Workspace or its Staff Desk controls.",
-                "Discord Administrator permission and legacy staff roles no longer bypass this workspace allowlist."
+                "New Year, Valentine's, St. Patrick's, Easter, Memorial Day, Independence Day, Labor Day, Halloween, Veterans Day, Thanksgiving and Christmas windows rotate automatically.",
+                "Christmas styling ends before the New Year window, so fireworks colors and presentation activate immediately for December 26-January 5."
             ]
         },
         {
-            name: "02 • Owner Safeguards Preserved",
+            name: "02 • Owner Brand Studio",
             lines: [
-                "Owner-only controls, restart confirmations and existing ticket-handler permissions remain independently protected.",
-                "Unauthorized workspace attempts are rejected at the interaction boundary before any staff data is shown."
+                "Configured owners can open Holiday Brand Studio directly from the private Command Hub dashboard.",
+                "The owner sees the active and upcoming holiday, can pause automation, or apply controlled logo, banner, color and emoji overrides."
+            ]
+        },
+        {
+            name: "03 • Previous Endgame Batch",
+            lines: [
+                "Casino protection, durable round receipts, raid content briefs, PMC endgame goals and profile comparison are included.",
+                "Pet training streaks, Sir Gru mission summaries and compact shared UI states are also included."
+            ]
+        },
+        {
+            name: "04 • Safety & Compatibility",
+            lines: [
+                "Legacy brand files migrate safely to automatic mode; all new presets use bundled controlled assets and validated colors.",
+                "Holiday styling changes presentation only and does not affect AP, rewards, odds, prestige, level progression or existing records."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 027 • Restricted Staff Operations"
+    footer: "FNTCORD • Patch 070 • Adaptive Holiday Command System"
 };
 function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
+    const theme = (0, brand_1.getDigitalCommandTheme)("holiday announcement");
     return new discord_js_1.EmbedBuilder()
-        .setColor(exports.WHATS_NEW_COLOR)
+        .setColor(theme.color)
         .setTitle(release.title.slice(0, 256))
         .setDescription(release.intro.slice(0, 4096))
         .addFields(release.sections.slice(0, 25).map(section => ({
@@ -41,6 +57,8 @@ function buildWhatsNewEmbed(release = exports.WHATS_NEW_RELEASE) {
         value: section.lines.map(line => `• ${line}`).join("\n").slice(0, 1024),
         inline: false
     })))
+        .setThumbnail((0, brand_1.getBrandLogoAttachmentUrl)())
+        .setImage((0, brand_1.getDigitalBannerUrl)(theme))
         .setFooter({ text: release.footer.slice(0, 2048) })
         .setTimestamp();
 }

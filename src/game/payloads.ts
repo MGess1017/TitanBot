@@ -544,6 +544,9 @@ export function buildRaidResultPayload(input: {
         sirGruMaxPerkUnlocked?: boolean;
         sirGruAbilities?: string[];
         sirGruTriggeredAbilities?: string[];
+        tacticalBrief?: string;
+        rareEncounter?: string;
+        cooperativeChallenge?: string;
     };
     mapCfg: { key?: string; label: string; bossName: string; lootTier: string };
     fallbackTension: string;
@@ -635,6 +638,15 @@ export function buildRaidResultPayload(input: {
             ...(notableEvents.length ? [{
                 name: "Unlocks",
                 value: notableEvents.slice(0, 3).join("\n").slice(0, 500),
+                inline: false
+            }] : []),
+            ...(result.tacticalBrief || result.rareEncounter || result.cooperativeChallenge ? [{
+                name: "Operation Brief",
+                value: [
+                    result.tacticalBrief ? `Rotation: ${result.tacticalBrief}` : null,
+                    result.rareEncounter ? `Rare contact: ${result.rareEncounter}` : null,
+                    result.cooperativeChallenge ? `Squad challenge: ${result.cooperativeChallenge}` : null
+                ].filter(Boolean).join("\n").slice(0, 950),
                 inline: false
             }] : [])
         );

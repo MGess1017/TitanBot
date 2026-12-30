@@ -36,6 +36,7 @@ const metrics_1 = require("../core/metrics");
 const visuals_1 = require("../pmc/visuals");
 const audit_1 = require("../core/audit");
 const storage_1 = require("../core/storage");
+const brand_1 = require("../ui/brand");
 exports.XP_ROLE_SYNC_RUNNING_GUILDS = new Set();
 const XP_ROLE_SYNC_RUNNING_MEMBERS = new Set();
 exports.XP_ROLE_SYNC_QUEUE = [];
@@ -665,7 +666,7 @@ function buildXpIntelligenceEmbed(interaction) {
         ].join("\n"),
         inline: true
     }, {
-        name: "🪖 Raid Progression",
+        name: `${(0, brand_1.getB3arBrandMark)()} Raid Progression`,
         value: [
             `PMC Level: **${pmcLevel.toLocaleString()}**`,
             `Raid XP: **${user.pmcXP.toLocaleString()}**`,

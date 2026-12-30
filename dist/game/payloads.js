@@ -496,6 +496,14 @@ function buildRaidResultPayload(input) {
             name: "Unlocks",
             value: notableEvents.slice(0, 3).join("\n").slice(0, 500),
             inline: false
+        }] : []), ...(result.tacticalBrief || result.rareEncounter || result.cooperativeChallenge ? [{
+            name: "Operation Brief",
+            value: [
+                result.tacticalBrief ? `Rotation: ${result.tacticalBrief}` : null,
+                result.rareEncounter ? `Rare contact: ${result.rareEncounter}` : null,
+                result.cooperativeChallenge ? `Squad challenge: ${result.cooperativeChallenge}` : null
+            ].filter(Boolean).join("\n").slice(0, 950),
+            inline: false
         }] : []));
     const actionRow = new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder()
         .setCustomId(exports.RAID_RESULT_ACTION_IDS.inventory)

@@ -21,6 +21,7 @@ const ids_1 = require("../ui/ids");
 const staffHub_1 = require("../../features/staffHub");
 const ticketExperience_1 = require("../../services/ticketExperience");
 const experience_1 = require("./experience");
+const componentsV2_1 = require("../ui/componentsV2");
 function buildTicketCommandEmbed(title, description, ticket, fields = []) {
     const statusEmoji = {
         open: "🟢",
@@ -108,7 +109,8 @@ function buildTicketOpsComponents(ticket) {
     if (!closed) {
         row.addComponents(new discord_js_1.ButtonBuilder().setCustomId(ids_1.TICKET_IDS.claim)
             .setLabel(ticket.claimedById ? "Claimed" : "Claim Ticket")
-            .setStyle(discord_js_1.ButtonStyle.Primary).setDisabled(Boolean(ticket.claimedById)), new discord_js_1.ButtonBuilder().setCustomId(ids_1.TICKET_IDS.close).setLabel("Close Ticket").setStyle(discord_js_1.ButtonStyle.Secondary));
+            .setStyle(discord_js_1.ButtonStyle.Primary).setDisabled(Boolean(ticket.claimedById)), new discord_js_1.ButtonBuilder().setCustomId(ids_1.TICKET_IDS.unclaim)
+            .setLabel("Unclaim").setStyle(discord_js_1.ButtonStyle.Danger).setDisabled(!ticket.assignedToId), new discord_js_1.ButtonBuilder().setCustomId(ids_1.TICKET_IDS.close).setLabel("Close Ticket").setStyle(discord_js_1.ButtonStyle.Secondary));
         row.addComponents(new discord_js_1.ButtonBuilder().setCustomId(ids_1.TICKET_IDS.requestClose)
             .setLabel(ticket.closureRequestedAt ? "Closure Requested" : "Request Closure")
             .setDisabled(Boolean(ticket.closureRequestedAt)).setStyle(discord_js_1.ButtonStyle.Secondary));
@@ -219,7 +221,10 @@ async function performTicketPanelUpdate(guild, ticket) {
             if (!batch || !batch.size)
                 break;
             const candidate = batch.find(message => message.author.id === (client_1.client.user?.id || "")
-                && (message.embeds[0]?.title?.startsWith(legacyPrefix)
+                && ((0, componentsV2_1.getMessageTitles)(message).some(title => title.startsWith(legacyPrefix)
+                    || title.startsWith(premiumPrefix)
+                    || title === `Support Ticket #${ticket.id}`) ||
+                    message.embeds[0]?.title?.startsWith(legacyPrefix)
                     || message.embeds[0]?.title?.startsWith(premiumPrefix)
                     || message.embeds[0]?.title === `Support Ticket #${ticket.id}`));
             if (candidate) {
@@ -243,7 +248,9 @@ async function performTicketPanelUpdate(guild, ticket) {
         (0, records_1.setTicketPanelMessageId)(ticket.channelId, panelMessage.id);
     }
     else if (!unchanged || panelMessage.id !== savedPanelId) {
-        await panelMessage.edit({ embeds, components, allowedMentions: { parse: [] } });
+        const edited = await panelMessage.edit({ embeds, components, allowedMentions: { parse: [] } });
+        if (edited.id !== ticket.panelMessageId)
+            (0, records_1.setTicketPanelMessageId)(ticket.channelId, edited.id);
     }
     exports.ticketPanelCheckedAt.set(ticket.channelId, Date.now());
     exports.ticketPanelSignatures.set(ticket.channelId, JSON.stringify({
@@ -256,6 +263,8 @@ async function refreshTicketPanelsForGuild(guild) {
             await updateTicketOpsPanelMessage(guild, ticket);
         }
         catch (error) {
+            if (error instanceof discord_js_1.DiscordAPIError && error.code === 10003)
+                continue;
             console.error(`Could not migrate ticket #${ticket.id} panel:`, error);
         }
     }

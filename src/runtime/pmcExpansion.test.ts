@@ -11,6 +11,7 @@ import { withHubNavigation } from "../features/inquiryPanel";
 import { RAID_RESULT_ACTION_IDS, RAID_ENCOUNTER_IDS, buildRaidBranchDecisionPayload, buildRaidResultPayload } from "../game/payloads";
 import { getRaidLoadoutBonus, rollRaidLoot } from "../raid/runtime";
 import { CRAFT_RECIPES, getDynamicVendorPrice, getGearDurability, repairGear } from "../game/gearEconomy";
+import { comparePmcProfiles, getPmcCommendations, getPmcSeasonalChallenges } from "../game/pmcGoals";
 const { readBotSource } = require("../../scripts/lib/bot-source") as { readBotSource: () => string };
 
 const userId = "__test_pmc_expansion__";
@@ -142,8 +143,9 @@ try {
     assert.ok(profile);
     const activeRaids = new Set<string>();
     const context = vm.createContext({ ...Discord, ...Utils, ...Catalog, RaidDomain, RAID_RESULT_ACTION_IDS, withHubNavigation,
+        getPmcCommendations, getPmcSeasonalChallenges, comparePmcProfiles,
         PMC_PROFILE_IDS: { view: "pmc_profile_view", followerRole: "pmc_follower_role" },
-        PMC_PROFILE_VIEWS: { overview: "Overview", follower: "Follower", prestige: "Prestige", mastery: "Mastery", collection: "Collection" },
+        PMC_PROFILE_VIEWS: { overview: "Overview", follower: "Follower", prestige: "Prestige", mastery: "Mastery", collection: "Collection", goals: "Endgame Goals" },
         PMC_PRESTIGE_IDS: { identity: "pmc_identity", request: "pmc_prestige_request" },
         activeRaidEncounters: activeRaids,
         getPmcTierVisual: () => ({ color: 0x008877, label: "Veteran", iconUrl: "https://example.com/pmc.png" }),
@@ -156,7 +158,7 @@ try {
         state.pmcXP = prestige === 10 ? Utils.PMC_LEVEL_THRESHOLDS[49999] : 0;
         if (!prestige) delete state.followers.sir_gru;
         else Utils.ensureSirGruFollower(state);
-        for (const view of ["overview", "follower", "prestige", "mastery", "collection"]) {
+        for (const view of ["overview", "follower", "prestige", "mastery", "collection", "goals"]) {
             const payload = JSON.parse(context.buildPmcProfilePayload({ id: userId, username: "PMC Tester" }, view));
             const fields: Array<{ name: string; value: string }> = payload.embed.fields;
             assert.ok(fields.length <= 25);
@@ -174,6 +176,14 @@ try {
                 assert.equal(payload.embed.image, undefined);
             }
         }
+        const summary = {
+            level: 50_000, prestige: 10, raids: 2_500, extractions: 2_000, bossKills: 25,
+            mapMastery: 11, collectibles: Catalog.COLLECTIBLE_ITEM_IDS.length,
+            collectionTarget: Catalog.COLLECTIBLE_ITEM_IDS.length
+        };
+        assert.equal(getPmcCommendations(summary).every(item => item.earned), true);
+        assert.equal(comparePmcProfiles(summary, { ...summary, prestige: 9 }).prestige, 1);
+        assert.equal(getPmcSeasonalChallenges(state).every(item => item.cosmeticOnly), true);
     }
     console.log("PMC, follower and prestige expansion tests passed");
 } finally {

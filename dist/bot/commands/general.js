@@ -21,14 +21,55 @@ const help_1 = require("../ui/help");
 const views_1 = require("../raid/views");
 const profile_1 = require("../profile/profile");
 const cards_1 = require("../profile/cards");
+const hubPreferences_1 = require("../../game/hubPreferences");
+const support_1 = require("../tickets/support");
 /** General, bank, trade, XP, and profile commands. */
 exports.generalCommands = {
+    supportleaderboard: async (interaction) => {
+        if (!interaction.guild)
+            return "Support leaderboards are only available in a server.";
+        const metric = (interaction.options.getString("metric") || "rating");
+        const seasonal = interaction.options.getBoolean("seasonal") || false;
+        const rows = (0, support_1.getSupportReviews)().leaderboard(interaction.guild.id, metric, seasonal).slice(0, 25);
+        const official = [];
+        for (const row of rows) {
+            const member = await interaction.guild.members.fetch(row.handlerId).catch(() => null);
+            if ((0, support_1.isOfficialTicketHandler)(member))
+                official.push(row);
+            if (official.length >= 10)
+                break;
+        }
+        const labels = {
+            rating: "Average Rating",
+            tickets: "Tickets Resolved",
+            reputation: "Support Reputation",
+            response: "Fastest Response",
+            fiveStar: "Five-Star Reviews"
+        };
+        const embed = new discord_js_1.EmbedBuilder()
+            .setColor(0xf1c40f)
+            .setTitle(`⭐ Official Support Leaders • ${labels[metric]}`)
+            .setDescription(`${seasonal ? "Current season" : "All time"} • Only members with the configured Ticket Handler role are ranked.`);
+        embed.addFields({
+            name: "Rankings",
+            value: official.length ? official.map((row, index) => {
+                const value = metric === "rating"
+                    ? `${(0, support_1.visualStars)(row.averageRating || 0)} ${(row.averageRating || 0).toFixed(2)}`
+                    : metric === "tickets" ? `${row.ticketsResolved} resolved`
+                        : metric === "reputation" ? `${seasonal ? row.reputation.seasonal : row.reputation.lifetime} reputation`
+                            : metric === "response" ? (0, support_1.formatResponseTime)(row.responseTimeMs)
+                                : `${row.fiveStarReviews} five-star reviews`;
+                return `**#${index + 1}** <@${row.handlerId}> — ${value}`;
+            }).join("\n") : "No official support statistics yet."
+        });
+        return JSON.stringify({ embed: embed.toJSON(), profilePayload: true });
+    },
     ping: async () => {
         return "Pong.";
     },
     rs3: async (interaction) => {
         const playerName = interaction.options.getString("player")?.trim() || runescapeProfile_1.DEFAULT_RS3_PLAYER;
-        return JSON.stringify({ embed: (0, runescapeProfile_1.buildRs3ProfileEmbed)(await (0, runescapeProfile_1.fetchRs3Profile)(playerName)).toJSON() });
+        return JSON.stringify({ embed: (0, runescapeProfile_1.buildRs3ProfileEmbed)(await (0, runescapeProfile_1.fetchRs3ProfileResilient)(playerName)).toJSON() });
     },
     help: async (interaction) => {
         return JSON.stringify(await (0, help_1.buildHelpPayload)("general", interaction.guild));
@@ -255,7 +296,18 @@ exports.generalCommands = {
         return `${target.username} has ${(0, utils_1.getPoints)(target.id)} Access Points.`;
     },
     xp: async (interaction) => (0, cards_1.buildXpProfilePayload)(interaction.user, interaction.guild),
-    pmc: async (interaction) => (0, views_1.buildPmcProfilePayload)(interaction.user),
+    pmc: async (interaction) => {
+        const compareUser = interaction.options.getUser("compare_user");
+        if (!compareUser)
+            return (0, views_1.buildPmcProfilePayload)(interaction.user);
+        if (compareUser.bot)
+            return "Bots do not have PMC progression records.";
+        if (compareUser.id !== interaction.user.id
+            && (0, hubPreferences_1.normalizeHubPreferences)((0, utils_1.ensureUser)(compareUser.id).preferences.hub).cardVisibility === "private") {
+            return "That member has set their PMC card to private.";
+        }
+        return (0, views_1.buildPmcComparisonPayload)(interaction.user, compareUser);
+    },
     profile: async (interaction) => {
         const target = interaction.options.getUser("user") || interaction.user;
         if (target.bot)

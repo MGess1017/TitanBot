@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PROFILE_IDS = exports.PROFILE_PAGES = void 0;
+exports.ACHIEVEMENTS_PER_PAGE = exports.PROFILE_IDS = exports.PROFILE_PAGES = void 0;
 exports.getThemeColor = getThemeColor;
 exports.formatShowcase = formatShowcase;
 exports.buildProfileEmbed = buildProfileEmbed;
+exports.mergeFeaturedAchievements = mergeFeaturedAchievements;
 exports.buildProfileComponents = buildProfileComponents;
 exports.buildShopPayload = buildShopPayload;
 exports.buildIdentityModal = buildIdentityModal;
@@ -29,7 +30,8 @@ exports.PROFILE_IDS = {
     editIdentity: "profile:identity",
     identityModal: "profile:identity_modal",
     bioInput: "profile_bio",
-    featureAchievements: "profile:feature_achievements"
+    featureAchievements: "profile:feature_achievements",
+    achievementPage: "profile:achievement_page"
 };
 const rel = (ms) => `<t:${Math.floor(ms / 1000)}:R>`;
 function getThemeColor(state) {
@@ -99,7 +101,7 @@ function buildProfileEmbed(snapshot, page, progressionEmbed) {
             });
             break;
         case "achievements":
-            embed.addFields({ name: `XP Awards (${snapshot.xpAchievements.earned.length}/${snapshot.xpAchievements.total})`, value: snapshot.xpAchievements.earned.slice(-8).join("\n") || "None yet", inline: true }, { name: `Voice Awards (${snapshot.voiceAchievements.earned.length}/${snapshot.voiceAchievements.total})`, value: snapshot.voiceAchievements.earned.slice(-8).join("\n") || "None yet", inline: true }, { name: "Next Targets", value: [snapshot.xpAchievements.next, snapshot.voiceAchievements.next].filter(Boolean).join("\n") || "Every tracked award earned", inline: false }, { name: "Recent", value: snapshot.recentAchievements.slice(-5).reverse().join("\n") || "No achievements yet", inline: false }, {
+            embed.addFields({ name: `XP Awards (${snapshot.xpAchievements.earned.length}/${snapshot.xpAchievements.total})`, value: snapshot.xpAchievements.earned.slice(-8).join("\n") || "None yet", inline: true }, { name: `Voice Awards (${snapshot.voiceAchievements.earned.length}/${snapshot.voiceAchievements.total})`, value: snapshot.voiceAchievements.earned.slice(-8).join("\n") || "None yet", inline: true }, ...(snapshot.messageAchievements ? [{ name: `Message Awards (${snapshot.messageAchievements.earned.length}/${snapshot.messageAchievements.total})`, value: snapshot.messageAchievements.earned.slice(-8).join("\n") || "None yet", inline: true }] : []), { name: "Next Targets", value: [snapshot.xpAchievements.next, snapshot.voiceAchievements.next, snapshot.messageAchievements?.next].filter(Boolean).join("\n") || "Every tracked award earned", inline: false }, { name: "Recent", value: snapshot.recentAchievements.slice(-5).reverse().join("\n") || "No achievements yet", inline: false }, {
                 name: "Completion",
                 value: snapshot.achievementShowcase
                     ? `${snapshot.achievementShowcase.earned}/${snapshot.achievementShowcase.total} • **${snapshot.achievementShowcase.percentage.toFixed(1)}%**`
@@ -189,7 +191,17 @@ function buildProfileEmbed(snapshot, page, progressionEmbed) {
     }
     return embed.toJSON();
 }
-function buildProfileComponents(snapshot, page, viewerId) {
+exports.ACHIEVEMENTS_PER_PAGE = 25;
+function mergeFeaturedAchievements(current, pageIds, selected) {
+    const pageSet = new Set(pageIds);
+    if (new Set(selected).size !== selected.length || selected.some(id => !pageSet.has(id)))
+        return null;
+    const selectedSet = new Set(selected);
+    const merged = [...current.filter(id => !pageSet.has(id) || selectedSet.has(id)),
+        ...selected.filter(id => !current.includes(id))];
+    return merged.length <= profileIdentity_1.MAX_FEATURED_ACHIEVEMENTS ? merged : null;
+}
+function buildProfileComponents(snapshot, page, viewerId, achievementPage = 0) {
     const rows = [
         new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder()
             .setCustomId(`${exports.PROFILE_IDS.page}:${snapshot.userId}`)
@@ -206,16 +218,25 @@ function buildProfileComponents(snapshot, page, viewerId) {
             .setStyle(snapshot.preferences.showCheckpointRating ? discord_js_1.ButtonStyle.Success : discord_js_1.ButtonStyle.Secondary)).toJSON());
     }
     if (page === "achievements" && viewerId === snapshot.userId && snapshot.achievementShowcase?.available.length) {
+        const available = snapshot.achievementShowcase.available;
+        const pageCount = Math.ceil(available.length / exports.ACHIEVEMENTS_PER_PAGE);
+        const currentPage = Math.max(0, Math.min(Math.floor(achievementPage), pageCount - 1));
+        const pageItems = available.slice(currentPage * exports.ACHIEVEMENTS_PER_PAGE, (currentPage + 1) * exports.ACHIEVEMENTS_PER_PAGE);
         rows.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder()
-            .setCustomId(exports.PROFILE_IDS.featureAchievements)
-            .setPlaceholder("Feature up to 10 achievements")
+            .setCustomId(`${exports.PROFILE_IDS.featureAchievements}:${snapshot.userId}:${currentPage}`)
+            .setPlaceholder(`Feature up to 10 achievements (${currentPage + 1}/${pageCount})`)
             .setMinValues(0)
-            .setMaxValues(Math.min(10, snapshot.achievementShowcase.available.length))
-            .addOptions(snapshot.achievementShowcase.available.slice(0, 25).map(item => ({
+            .setMaxValues(Math.min(profileIdentity_1.MAX_FEATURED_ACHIEVEMENTS, pageItems.length))
+            .addOptions(pageItems.map(item => ({
             label: item.title.slice(0, 100),
             value: item.id,
-            default: snapshot.achievementShowcase?.featured.includes(item.title) || false
+            default: snapshot.identity?.showcase.achievementIds.includes(item.id) || false
         })))).toJSON());
+        if (pageCount > 1) {
+            rows.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(`${exports.PROFILE_IDS.achievementPage}:${snapshot.userId}:${currentPage - 1}`)
+                .setLabel("Previous achievements").setStyle(discord_js_1.ButtonStyle.Secondary).setDisabled(currentPage === 0), new discord_js_1.ButtonBuilder().setCustomId(`${exports.PROFILE_IDS.achievementPage}:${snapshot.userId}:${currentPage + 1}`)
+                .setLabel("Next achievements").setStyle(discord_js_1.ButtonStyle.Secondary).setDisabled(currentPage === pageCount - 1)).toJSON());
+        }
     }
     if ((page === "overview" || page === "collections" || page === "progression") && snapshot.cosmeticShopEnabled) {
         rows.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(exports.PROFILE_IDS.shop).setLabel("Cosmetic Shop").setEmoji("🛍️").setStyle(discord_js_1.ButtonStyle.Primary)).toJSON());
@@ -276,15 +297,25 @@ function buildShopPayload(state, fnTokens, kind, multiplier) {
         rows.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder()
             .setCustomId(`${exports.PROFILE_IDS.buy}:${kind}`).setPlaceholder("Buy a cosmetic")
             .addOptions(buyable.map(item => ({
-            label: `${item.name} — ${(0, cosmetics_1.getCosmeticPrice)(item, multiplier).toLocaleString()}`.slice(0, 100),
-            value: item.id, description: item.description.slice(0, 100), ...(item.emoji ? { emoji: item.emoji } : {})
+            label: `${item.emoji ? `${item.emoji} ` : ""}${item.name} — ${(0, cosmetics_1.getCosmeticPrice)(item, multiplier).toLocaleString()}`.slice(0, 100),
+            value: item.id, description: item.description.slice(0, 100)
         })))).toJSON());
     }
     if (owned.length) {
-        rows.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder()
-            .setCustomId(`${exports.PROFILE_IDS.equip}:${kind}`)
-            .setPlaceholder(kind === "badge" ? "Add/remove a showcased badge" : kind === "title" ? "Equip or remove a title" : "Equip a theme")
-            .addOptions(owned.map(item => ({ label: item.name, value: item.id, ...(item.emoji ? { emoji: item.emoji } : {}) })))).toJSON());
+        const ownedPages = [];
+        for (let index = 0; index < owned.length; index += 25)
+            ownedPages.push(owned.slice(index, index + 25));
+        for (const [page, items] of ownedPages.slice(0, 2).entries()) {
+            rows.push(new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.StringSelectMenuBuilder()
+                .setCustomId(`${exports.PROFILE_IDS.equip}:${kind}:${page}`)
+                .setPlaceholder(kind === "badge"
+                ? `Showcase badge page ${page + 1}/${ownedPages.length}`
+                : kind === "title" ? "Equip or remove a title" : "Equip a theme")
+                .addOptions(items.map(item => ({
+                label: `${item.emoji ? `${item.emoji} ` : ""}${item.name}`.slice(0, 100),
+                value: item.id
+            })))).toJSON());
+        }
     }
     return { embeds: [embed.toJSON()], components: rows };
 }

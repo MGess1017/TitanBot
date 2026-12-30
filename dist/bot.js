@@ -47,6 +47,19 @@ const raids_1 = require("./bot/interactions/raids");
 const commands_1 = require("./bot/interactions/commands");
 const opsPanel_1 = require("./bot/tickets/opsPanel");
 const experience_1 = require("./bot/tickets/experience");
+const ignGamesNews_1 = require("./bot/core/ignGamesNews");
+const tarkovNews_1 = require("./bot/core/tarkovNews");
+const clans_1 = require("./bot/panels/clans");
+const clans_2 = require("./bot/core/clans");
+const promotion_1 = require("./bot/panels/promotion");
+const pets_1 = require("./bot/panels/pets");
+const pets_2 = require("./bot/core/pets");
+const bannedWords_1 = require("./bot/moderation/bannedWords");
+const blackjack_1 = require("./bot/casino/blackjack");
+const lobby_1 = require("./bot/casino/lobby");
+const roulette_1 = require("./bot/casino/roulette");
+const brand_1 = require("./bot/ui/brand");
+const memberJoinLog_1 = require("./bot/panels/memberJoinLog");
 // Entry point: wires Discord events, timers, and startup. Feature code lives in src/bot/ (see README "Project layout").
 let shuttingDown = false;
 async function shutdown(reason, exitCode) {
@@ -55,6 +68,8 @@ async function shutdown(reason, exitCode) {
     shuttingDown = true;
     (0, embedBuilder_1.stopStaffEmbedScheduler)();
     (0, lfg_1.stopLfgSchedulers)();
+    (0, ignGamesNews_1.stopIgnGamesNews)();
+    (0, tarkovNews_1.stopTarkovNewsPollers)();
     const deadline = setTimeout(() => {
         console.error("[shutdown] Persistence flush timed out; pending saves may not be durable.");
         (0, ops_1.releaseInstanceLock)();
@@ -65,6 +80,7 @@ async function shutdown(reason, exitCode) {
         (0, metrics_1.recordRuntimeShutdown)(reason);
         if (!(0, checkpoint_1.checkpointState)(reason))
             exitCode = 1;
+        (0, pets_2.backupPetStore)();
         await client_1.client.destroy();
     }
     catch (error) {
@@ -88,14 +104,16 @@ client_1.client.once("clientReady", () => (0, metrics_1.runAsyncWithBoundary)("c
     console.log(`Logged in as ${client_1.client.user?.tag ?? "unknown-user"}`);
     console.log(`[startup] Preparing to register ${registry_1.slashCommands.length} guild slash commands.`);
     if (registry_1.slashCommands.length > 100) {
-        console.error(`[startup] Slash command count ${registry_1.slashCommands.length} exceeds Discord guild limit (100). Some commands will not register.`);
+        throw new Error(`Slash command count ${registry_1.slashCommands.length} exceeds Discord's 100-command guild limit.`);
     }
     (0, ops_1.updateBotPresence)();
     (0, engagement_1.seedConnectedVoiceXpSessions)();
+    (0, metrics_1.runAsyncWithBoundary)("petIncubatorAutomationInit", async () => (0, pets_2.startPetIncubatorAutomation)());
     (0, metrics_1.runAsyncWithBoundary)("xpLeaderboardInit", xpPanels_1.refreshXpLeaderboardPanel);
     (0, metrics_1.runAsyncWithBoundary)("xpCratePanelInit", xpPanels_1.ensureXpCratePanel);
     (0, metrics_1.runAsyncWithBoundary)("checkpointCardPanelInit", playerCards_1.ensureCheckpointCardPanel);
     (0, metrics_1.runAsyncWithBoundary)("whatsNewPost", announcements_1.postWhatsNewIfNeeded);
+    (0, ignGamesNews_1.startIgnGamesNews)();
     console.log(`[startup] ${(0, health_1.buildStartupSummary)(client_1.client.guilds.cache.size, Math.floor(process.uptime()), process.memoryUsage())}`);
     (0, audit_1.appendAuditEvent)("startup", {
         userTag: client_1.client.user?.tag,
@@ -106,6 +124,10 @@ client_1.client.once("clientReady", () => (0, metrics_1.runAsyncWithBoundary)("c
     if (config_1.DISCORD_GUILD_ID) {
         const guild = await client_1.client.guilds.fetch(config_1.DISCORD_GUILD_ID).catch(() => null);
         if (guild) {
+            await (0, brand_1.ensureB3arSantaEmoji)(guild);
+            (0, metrics_1.runAsyncWithBoundary)("tarkovNewsSetup", () => (0, tarkovNews_1.setupTarkovNews)(guild));
+            (0, metrics_1.runAsyncWithBoundary)("clanPanelInit", () => (0, clans_1.ensureClanPanelForGuild)(guild));
+            (0, metrics_1.runAsyncWithBoundary)("promotionPanelInit", () => (0, promotion_1.ensurePromotionPanelForGuild)(guild));
             await (0, embedBuilder_1.ensureStaffEmbedSchedulerForGuild)(guild);
             await guild.commands.set(registry_1.slashCommands);
             console.log(`Registered slash commands for guild ${guild.id}`);
@@ -141,6 +163,10 @@ client_1.client.once("clientReady", () => (0, metrics_1.runAsyncWithBoundary)("c
     }
     if (client_1.client.guilds.cache.size > 0) {
         for (const guild of client_1.client.guilds.cache.values()) {
+            await (0, brand_1.ensureB3arSantaEmoji)(guild);
+            (0, metrics_1.runAsyncWithBoundary)("tarkovNewsSetup", () => (0, tarkovNews_1.setupTarkovNews)(guild));
+            (0, metrics_1.runAsyncWithBoundary)("clanPanelInit", () => (0, clans_1.ensureClanPanelForGuild)(guild));
+            (0, metrics_1.runAsyncWithBoundary)("promotionPanelInit", () => (0, promotion_1.ensurePromotionPanelForGuild)(guild));
             await (0, embedBuilder_1.ensureStaffEmbedSchedulerForGuild)(guild);
             await guild.commands.set(registry_1.slashCommands).catch(() => undefined);
             (0, records_1.purgeLegacyImportedTicketRecords)(guild.id);
@@ -183,6 +209,21 @@ client_1.client.on("guildBanAdd", ban => (0, metrics_1.runAsyncWithBoundary)("gu
     });
     const moderatorId = entry?.executor?.id;
     const reason = entry?.reason || "No reason provided";
+    (0, store_2.recordModerationCase)(guildId, {
+        targetId: userId,
+        actorId: moderatorId || "unknown",
+        actorMode: "administrator",
+        actorAccessPoints: 0,
+        action: "ban",
+        reason,
+        status: "active",
+        durationMs: null,
+        requestId: null,
+        quotaReservationId: null,
+        relatedCaseId: null,
+        appealTicketId: null,
+        evidence: "Created from Discord audit log because the ban did not originate from a tracked bot command."
+    });
     await (0, store_2.sendModLog)(guildId, "Ban", [
         { name: "Moderator", value: moderatorId ? `<@${moderatorId}>` : "Unknown", inline: true },
         { name: "Target", value: `<@${userId}>`, inline: true },
@@ -192,6 +233,17 @@ client_1.client.on("guildBanAdd", ban => (0, metrics_1.runAsyncWithBoundary)("gu
 client_1.client.on("guildMemberAdd", member => (0, metrics_1.runAsyncWithBoundary)("guildMemberAdd", async () => {
     // Every new member is welcome: joins are never rate-limited, flagged, kicked, or banned.
     (0, playerCounts_1.trackGuildMemberChange)(member, 1);
+    await (0, memberJoinLog_1.logMemberJoin)(member);
+    const priorCase = (0, store_2.getModerationRejoinPrior)(member.guild.id, member.id);
+    const rejoinCase = (0, store_2.recordModerationRejoin)(member.guild.id, member.id);
+    if (rejoinCase && priorCase) {
+        await (0, store_2.sendModLog)(member.guild.id, `Rejoin Review #${rejoinCase.id}`, [
+            { name: "Member", value: `<@${member.id}>`, inline: true },
+            { name: "Linked Case", value: `Case #${priorCase.id} • ${priorCase.action.toUpperCase()}`, inline: true },
+            { name: "Previous Reason", value: priorCase.reason || "No reason recorded", inline: false },
+            { name: "Action", value: "Review only — the bot did not automatically ban, kick, or timeout the member.", inline: false }
+        ]);
+    }
     const channel = await member.guild.channels.fetch(config_1.JOIN_WELCOME_CHANNEL_ID).catch(() => null);
     if (!channel || channel.type !== discord_js_1.ChannelType.GuildText) {
         console.warn(`[welcome] Join channel ${config_1.JOIN_WELCOME_CHANNEL_ID} is missing or is not a text channel.`);
@@ -241,6 +293,21 @@ client_1.client.on("guildMemberRemove", member => (0, metrics_1.runAsyncWithBoun
         return;
     const moderatorId = entry.executor?.id;
     const reason = entry.reason || "No reason provided";
+    (0, store_2.recordModerationCase)(guildId, {
+        targetId: userId,
+        actorId: moderatorId || "unknown",
+        actorMode: "administrator",
+        actorAccessPoints: 0,
+        action: "kick",
+        reason,
+        status: "active",
+        durationMs: null,
+        requestId: null,
+        quotaReservationId: null,
+        relatedCaseId: null,
+        appealTicketId: null,
+        evidence: "Created from Discord audit log because the kick did not originate from a tracked bot command."
+    });
     await (0, store_2.sendModLog)(guildId, "Kick", [
         { name: "Moderator", value: moderatorId ? `<@${moderatorId}>` : "Unknown", inline: true },
         { name: "Target", value: `<@${userId}>`, inline: true },
@@ -275,6 +342,10 @@ setInterval(() => {
 setInterval(() => {
     (0, metrics_1.runAsyncWithBoundary)("healthWatchdogInterval", () => (0, reports_1.runHealthWatchdog)("interval_10m"));
     (0, metrics_1.runAsyncWithBoundary)("staffHealthMonitor", () => (0, safety_1.runStaffHealthMonitor)("interval_10m"));
+    for (const guild of client_1.client.guilds.cache.values()) {
+        (0, metrics_1.runAsyncWithBoundary)(`clanAccessSync:${guild.id}`, () => (0, clans_2.syncClanChannelAccess)(guild));
+        (0, clans_2.evaluateClanAchievements)(guild.id);
+    }
     settings_1.antiRaidDetector.prune(Date.now());
 }, config_1.HEALTH_WATCHDOG_INTERVAL_MS).unref();
 setInterval(() => {
@@ -309,6 +380,20 @@ process.on("beforeExit", () => {
 });
 client_1.client.on("interactionCreate", interaction => (0, metrics_1.runAsyncWithBoundary)("interactionCreate", async () => {
     if (shuttingDown)
+        return;
+    if (await (0, bannedWords_1.handleBannedWordsInteraction)(interaction))
+        return;
+    if (await (0, blackjack_1.handleBlackjackInteraction)(interaction))
+        return;
+    if (await (0, lobby_1.handleCasinoLobbyInteraction)(interaction))
+        return;
+    if (await (0, roulette_1.handleRouletteInteraction)(interaction))
+        return;
+    if (await (0, promotion_1.handlePromotionInteraction)(interaction))
+        return;
+    if (await (0, pets_1.handlePetInteraction)(interaction))
+        return;
+    if (await (0, clans_1.handleClanInteraction)(interaction))
         return;
     if (await (0, owner_1.handleOwnerInteraction)(interaction))
         return;
@@ -366,6 +451,8 @@ client_1.client.on("messageCreate", message => (0, metrics_1.runAsyncWithBoundar
         return;
     if (message.author.bot)
         return;
+    if (await (0, bannedWords_1.filterBannedMessage)(message))
+        return;
     await (0, experience_1.trackTicketReply)(message);
     if (message.guildId) {
         const state = (0, store_2.ensureGuildModeration)(message.guildId);
@@ -409,6 +496,8 @@ client_1.client.on("messageCreate", message => (0, metrics_1.runAsyncWithBoundar
         if (detection)
             (0, metrics_1.runAsyncWithBoundary)("antiRaidAlert", () => (0, safety_1.raiseAntiRaidAlert)(message.guild, detection));
     }
+    if (message.guild)
+        (0, pets_2.onPetEggDiscovery)(message.guild.id, message.author.id, "message", 1);
     const messageXpGain = (0, settings_1.getMessageXpGain)();
     if (isCommunicationEvent && messageXpGain > 0 && (0, settings_1.isFeatureEnabled)("messageXp")) {
         const { totalXp: nextXp } = (0, engagement_1.awardEngagementXp)(message.guild, message.author.id, messageXpGain);
@@ -426,6 +515,10 @@ client_1.client.on("messageCreate", message => (0, metrics_1.runAsyncWithBoundar
     if (message.content.trim().toLowerCase() === `${config_1.PREFIX}ping`) {
         await message.reply("Pong.");
     }
+}));
+client_1.client.on("messageUpdate", (_previous, message) => (0, metrics_1.runAsyncWithBoundary)("messageUpdateBannedWords", async () => {
+    if (!shuttingDown)
+        await (0, bannedWords_1.filterBannedMessage)(message);
 }));
 process.on("unhandledRejection", reason => {
     console.error("Unhandled promise rejection:", reason);

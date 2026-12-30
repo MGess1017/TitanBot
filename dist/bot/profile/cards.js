@@ -15,6 +15,8 @@ const profileHub_1 = require("../../features/profileHub");
 const inquiryPanel_1 = require("../../features/inquiryPanel");
 const checkpointRating_1 = require("../../game/checkpointRating");
 const cosmetics_1 = require("../../game/cosmetics");
+const clans_1 = require("../core/clans");
+const config_1 = require("../core/config");
 function buildDashboardPayload(user, guild) {
     const state = (0, utils_1.ensureUser)(user.id);
     const preferences = (0, hubPreferences_1.normalizeHubPreferences)(state.preferences.hub);
@@ -25,7 +27,8 @@ function buildDashboardPayload(user, guild) {
         + checkpointRating_1.CHECKPOINT_SECTION_IDS.filter(id => (0, checkpointRating_1.isSectionComplete)(profile?.stats || {}, id)).length;
     return (0, inquiryPanel_1.buildHubDashboard)({
         xpLevel: xp.level, pmcLevel: pmc.level, next: xp.next,
-        arenaProgress: `${steps}/5 setup steps complete`, rs3Name: preferences.rs3Name, shortcut: preferences.shortcut
+        arenaProgress: `${steps}/5 setup steps complete`, rs3Name: preferences.rs3Name, shortcut: preferences.shortcut,
+        ownerBrandStudio: config_1.OWNER_PANEL_USER_IDS.includes(user.id)
     });
 }
 function getProgressionCardSnapshot(kind, user, guild) {
@@ -87,6 +90,7 @@ async function progressionCardAttachment(kind, user, guild) {
     const configuredBackground = preferences.background !== "automatic"
         ? preferences.background
         : background?.asset === "checkpoint" ? "checkpoint" : "radio";
+    const clan = kind === "xp" && guild ? (0, clans_1.getClanBadgeForUser)(guild.id, user.id) : null;
     return new discord_js_1.AttachmentBuilder(await (0, progressionCard_1.renderProgressionCard)({
         ...snapshot,
         stats: preferences.highlights === "none" ? [] : preferences.highlights === "primary" ? snapshot.stats.slice(0, 1) : snapshot.stats,
@@ -100,7 +104,8 @@ async function progressionCardAttachment(kind, user, guild) {
             borderId: border?.id,
             effectId: state.cosmetics.loadout.effect,
             decoration: (0, cosmetics_1.getCosmetic)(state.cosmetics.loadout.decoration)?.emoji || null,
-            cardId: state.cosmetics.loadout.card
+            cardId: state.cosmetics.loadout.card,
+            ...(clan ? { clan } : {})
         }
     }), {
         name: `${kind}-profile.png`

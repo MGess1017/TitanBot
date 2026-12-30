@@ -8,6 +8,7 @@ const client_1 = require("../core/client");
 const audit_1 = require("../core/audit");
 const store_1 = require("../moderation/store");
 const embeds_1 = require("../ui/embeds");
+const componentsV2_1 = require("../ui/componentsV2");
 function buildWelcomePayload(guildName) {
     const embed = (0, embeds_1.brandLiveEmbed)(new discord_js_1.EmbedBuilder()
         .setColor(0x3b82f6)
@@ -31,6 +32,8 @@ async function upsertWelcomePanelInChannel(guild, channelId) {
         const stored = await channel.messages.fetch(storedMessageId).catch(() => null);
         const edited = await stored?.edit({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
         if (edited) {
+            if (edited.id !== storedMessageId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, "welcome", edited.id);
             return { ok: true, action: "updated" };
         }
         (0, store_1.setGuildPanelMessageId)(guild.id, "welcome", null);
@@ -44,7 +47,7 @@ async function upsertWelcomePanelInChannel(guild, channelId) {
         if (!batch || !batch.size)
             break;
         const candidates = batch.filter(message => message.author.id === (client_1.client.user?.id || "")
-            && (message.embeds[0]?.title === expectedTitle
+            && ((0, componentsV2_1.messageHasTitle)(message, expectedTitle)
                 || message.embeds[0]?.footer?.text?.includes("welcome page")));
         const candidate = candidates.first();
         if (candidate) {
@@ -66,7 +69,7 @@ async function upsertWelcomePanelInChannel(guild, channelId) {
         if (!edited) {
             return { ok: false, error: "Failed to refresh welcome panel message. Check bot permissions for this channel." };
         }
-        (0, store_1.setGuildPanelMessageId)(guild.id, "welcome", candidateId);
+        (0, store_1.setGuildPanelMessageId)(guild.id, "welcome", edited.id);
         for (const duplicateId of duplicateIds) {
             if (duplicateId === candidateId)
                 continue;

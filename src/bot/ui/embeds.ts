@@ -141,6 +141,43 @@ export function clampText(text: string, limit: number): string {
     return `${text.slice(0, Math.max(0, limit - 3))}...`;
 }
 
+export function interactionOwnerMessage(ownerId: string, actorId: string, label = "control"): string | null {
+    return ownerId && ownerId !== actorId
+        ? `This ${label} belongs to another player. Open your own workspace.`
+        : null;
+}
+
+export function buildInteractionStateEmbed(input: {
+    title: string;
+    description: string;
+    kind?: "loading" | "error" | "expired";
+}): APIEmbed {
+    const kind = input.kind || "loading";
+    const color = kind === "error" ? 0xdc2626 : kind === "expired" ? 0xf59e0b : 0x2563eb;
+    const icon = kind === "error" ? "⚠️" : kind === "expired" ? "⏳" : "⌛";
+    return new EmbedBuilder().setColor(color).setTitle(`${icon} ${input.title}`)
+        .setDescription(clampText(input.description, 2048))
+        .setFooter({ text: "Private interaction state • retry from the original command if controls expire" })
+        .toJSON();
+}
+
+export function formatRewardSummary(input: {
+    earned?: number;
+    lost?: number;
+    returned?: number;
+    balance?: number;
+    currency?: string;
+}): string {
+    const currency = input.currency || "FN Token$";
+    const rows = [
+        input.earned === undefined ? null : `Earned: +${input.earned.toLocaleString()} ${currency}`,
+        input.lost === undefined ? null : `Lost: ${Math.max(0, input.lost).toLocaleString()} ${currency}`,
+        input.returned === undefined ? null : `Returned: ${Math.max(0, input.returned).toLocaleString()} ${currency}`,
+        input.balance === undefined ? null : `Balance: ${input.balance.toLocaleString()} ${currency}`
+    ].filter(Boolean);
+    return rows.join("\n");
+}
+
 export function sanitizeEmbedBuilder(embed: EmbedBuilder): EmbedBuilder {
     const raw = embed.toJSON();
     const fields = (raw.fields || []).slice(0, 25).map(field => ({

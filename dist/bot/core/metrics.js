@@ -5,9 +5,11 @@ exports.saveRuntimeMetrics = saveRuntimeMetrics;
 exports.recordCommandOutcome = recordCommandOutcome;
 exports.recordTicketCreateAttempt = recordTicketCreateAttempt;
 exports.recordTicketCreateFailure = recordTicketCreateFailure;
+exports.recordExternalRequest = recordExternalRequest;
 exports.recordRuntimeStartup = recordRuntimeStartup;
 exports.recordRuntimeShutdown = recordRuntimeShutdown;
 exports.formatMetricDuration = formatMetricDuration;
+exports.runtimeExternalSummary = runtimeExternalSummary;
 exports.runAsyncWithBoundary = runAsyncWithBoundary;
 // Runtime metrics, audit events, async error boundaries, and state checkpoints.
 require("./env");
@@ -47,7 +49,8 @@ function defaultRuntimeMetricsStore() {
             lastAnnouncedCommit: null,
             lastAnnouncedAt: null,
             lastAnnouncedChannelId: null
-        }
+        },
+        external: {}
     };
 }
 function parseRuntimeMetricsStore(raw) {
@@ -59,6 +62,7 @@ function parseRuntimeMetricsStore(raw) {
     const tickets = value.tickets || seed.tickets;
     const availability = value.availability || seed.availability;
     const deployment = value.deployment || seed.deployment;
+    const external = value.external && typeof value.external === "object" ? value.external : {};
     return {
         createdAt: typeof value.createdAt === "number" ? value.createdAt : seed.createdAt,
         updatedAt: typeof value.updatedAt === "number" ? value.updatedAt : seed.updatedAt,
@@ -97,7 +101,21 @@ function parseRuntimeMetricsStore(raw) {
             lastAnnouncedCommit: typeof deployment.lastAnnouncedCommit === "string" ? deployment.lastAnnouncedCommit : null,
             lastAnnouncedAt: typeof deployment.lastAnnouncedAt === "number" ? deployment.lastAnnouncedAt : null,
             lastAnnouncedChannelId: typeof deployment.lastAnnouncedChannelId === "string" ? deployment.lastAnnouncedChannelId : null
-        }
+        },
+        external: Object.fromEntries(Object.entries(external).map(([name, raw]) => {
+            const value = raw && typeof raw === "object" ? raw : {};
+            return [name, {
+                    total: Number(value.total) || 0,
+                    failed: Number(value.failed) || 0,
+                    retries: Number(value.retries) || 0,
+                    retryableFailures: Number(value.retryableFailures) || 0,
+                    totalDurationMs: Number(value.totalDurationMs) || 0,
+                    maxDurationMs: Number(value.maxDurationMs) || 0,
+                    lastSuccessAt: typeof value.lastSuccessAt === "number" ? value.lastSuccessAt : null,
+                    lastFailureAt: typeof value.lastFailureAt === "number" ? value.lastFailureAt : null,
+                    lastFailureReason: typeof value.lastFailureReason === "string" ? value.lastFailureReason : null
+                }];
+        }))
     };
 }
 function readRuntimeMetrics() {
@@ -144,6 +162,35 @@ function recordTicketCreateFailure(reason) {
     exports.runtimeMetrics.tickets.lastFailureReason = (0, embeds_1.clampText)(String(reason || "unknown failure"), 240);
     saveRuntimeMetrics();
 }
+function recordExternalRequest(dependency, success, durationMs, attempt, retryable, failureReason = null) {
+    const name = dependency.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").slice(0, 80) || "external";
+    const entry = exports.runtimeMetrics.external[name] || {
+        total: 0, failed: 0, retries: 0, retryableFailures: 0,
+        totalDurationMs: 0, maxDurationMs: 0, lastSuccessAt: null,
+        lastFailureAt: null, lastFailureReason: null
+    };
+    entry.total += 1;
+    entry.retries += Math.max(0, attempt);
+    entry.totalDurationMs += Math.max(0, durationMs);
+    entry.maxDurationMs = Math.max(entry.maxDurationMs, durationMs);
+    if (success)
+        entry.lastSuccessAt = Date.now();
+    else {
+        entry.failed += 1;
+        entry.retryableFailures += retryable ? 1 : 0;
+        entry.lastFailureAt = Date.now();
+        entry.lastFailureReason = (0, embeds_1.clampText)((0, ops_1.toSafeString)(failureReason || "request failed"), 180);
+        if (entry.failed >= 3 && entry.failed % 3 === 0) {
+            (0, ops_1.postOpsAlert)("warn", `External dependency degraded: ${name}`, {
+                failures: entry.failed,
+                retries: entry.retries,
+                lastFailure: entry.lastFailureReason
+            });
+        }
+    }
+    exports.runtimeMetrics.external[name] = entry;
+    saveRuntimeMetrics();
+}
 function recordRuntimeStartup() {
     const now = Date.now();
     const lastShutdown = exports.runtimeMetrics.availability.lastShutdownAt;
@@ -174,6 +221,21 @@ function formatMetricDuration(ms) {
     const secs = seconds % 60;
     return `${days}d ${hours}h ${minutes}m ${secs}s`;
 }
+function runtimeExternalSummary() {
+    const rows = Object.entries(exports.runtimeMetrics.external)
+        .sort(([, a], [, b]) => b.failed - a.failed
+        || b.total - a.total
+        || (b.lastFailureAt || 0) - (a.lastFailureAt || 0)
+        || (b.lastSuccessAt || 0) - (a.lastSuccessAt || 0))
+        .slice(0, 8)
+        .map(([name, metrics]) => {
+        const requests = Math.max(0, metrics.total);
+        const errorRate = requests > 0 ? (metrics.failed / requests * 100).toFixed(1) : "0.0";
+        const average = requests > 0 ? Math.round(metrics.totalDurationMs / requests) : 0;
+        return `**${name}** — ${metrics.failed}/${requests} failed (${errorRate}%) • ${metrics.retries} retries • ${average}ms avg`;
+    });
+    return rows.join("\n").slice(0, 1024) || "No external API requests recorded.";
+}
 function runAsyncWithBoundary(context, task) {
     void Promise.resolve().then(task).catch(error => {
         const reason = (0, embeds_1.clampText)((0, ops_1.toSafeString)(error), 240);
@@ -182,5 +244,9 @@ function runAsyncWithBoundary(context, task) {
         exports.ASYNC_FAILURES.push({ context, at: Date.now(), reason });
         if (exports.ASYNC_FAILURES.length > 50)
             exports.ASYNC_FAILURES.splice(0, exports.ASYNC_FAILURES.length - 50);
+        const repeated = exports.ASYNC_FAILURES.filter(failure => failure.context === context && Date.now() - failure.at < 5 * 60000).length;
+        if (repeated >= 3) {
+            (0, ops_1.postOpsAlert)("error", `Repeated async failure: ${context}`, { failuresInFiveMinutes: repeated, reason });
+        }
     });
 }

@@ -15,6 +15,7 @@ const store_1 = require("../moderation/store");
 const reportPanels_1 = require("./reportPanels");
 const ids_1 = require("../ui/ids");
 const embeds_1 = require("../ui/embeds");
+const componentsV2_1 = require("../ui/componentsV2");
 function buildTicketPanelPayload(guildName) {
     const embed = (0, embeds_1.brandLiveEmbed)(new discord_js_1.EmbedBuilder()
         .setColor(0x9b59b6)
@@ -82,7 +83,9 @@ async function upsertTicketPanelInChannel(guild, channelId) {
         if (!batch.size)
             break;
         const candidate = batch.find(message => message.author.id === (client_1.client.user?.id || "")
-            && (messageHasTicketOpenButton(message) || message.embeds[0]?.title === expectedTitle || message.embeds[0]?.title === "⌛ FN Support Desk"));
+            && (messageHasTicketOpenButton(message)
+                || (0, componentsV2_1.messageHasTitle)(message, expectedTitle)
+                || (0, componentsV2_1.messageHasTitle)(message, "⌛ FN Support Desk")));
         if (candidate) {
             candidateId = candidate.id;
             break;
@@ -144,7 +147,7 @@ async function removeLegacyReportPanelForGuild(guild) {
         if (!batch || !batch.size)
             break;
         const legacy = batch.filter(message => message.author.id === (client_1.client.user?.id || "")
-            && (message.embeds[0]?.title === "🚨 FN Report Desk" || messageHasReportOpenButton(message)));
+            && ((0, componentsV2_1.messageHasTitle)(message, "🚨 FN Report Desk") || messageHasReportOpenButton(message)));
         for (const message of legacy.values()) {
             await message.delete().catch(() => undefined);
         }

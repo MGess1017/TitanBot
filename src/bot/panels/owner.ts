@@ -27,7 +27,8 @@ import type { StoreFulfillment } from "../../runtime/storeReviews";
 import { messageHasTitle } from "../ui/componentsV2";
 import {
     BRAND_BANNERS, BRAND_COLOR_PRESETS, BRAND_EMOJIS, BRAND_LOGOS, DEFAULT_BRAND_DRAFT, brandDraftFingerprint,
-    normalizeBrandDraft, toBrandDraft, type BrandDraft
+    getActiveBrandHoliday, getUpcomingBrandHoliday, normalizeBrandDraft, toBrandDraft,
+    type BrandAutomationMode, type BrandDraft
 } from "../../features/brandSettings";
 import { brandSettingsStore } from "../ui/brand";
 
@@ -37,14 +38,15 @@ type PendingOwnerChange =
     | { kind: "quota"; userId: string | null; action: "ban" | "kick"; policy: QuotaPolicy | null; before: string; reason: string }
     | { kind: "feature"; key: FeatureToggle; before: boolean; after: boolean; reason: string }
     | { kind: "reward"; key: RewardSetting; before: number; after: number; reason: string }
-    | { kind: "brand"; draft: BrandDraft; before: string; reason: string };
+    | { kind: "brand"; draft: BrandDraft; before: string; reason: string; mode: BrandAutomationMode }
+    | { kind: "brandAutomation"; before: BrandAutomationMode; after: BrandAutomationMode; reason: string };
 type OwnerSession = OwnerWorkspace & { pending?: { id: string; change: PendingOwnerChange } };
 const ownerSessions = new Map<string, OwnerSession>();
 const ownerPanelUpdates = new Map<string, Promise<void>>();
 const OWNER_SESSION_MS = 15 * 60_000;
 
 function currentBrandDraft(session: OwnerSession): BrandDraft {
-    session.brandDraft ||= toBrandDraft(brandSettingsStore.get());
+    session.brandDraft ||= brandSettingsStore.getActiveDraft();
     return session.brandDraft;
 }
 
@@ -136,11 +138,19 @@ function describeOwnerSession(session: OwnerSession) {
         const logo = BRAND_LOGOS.find(item => item.id === draft.logo)!;
         const banner = BRAND_BANNERS.find(item => item.id === draft.banner)!;
         const emoji = BRAND_EMOJIS.find(item => item.id === draft.emoji)!;
+        const activeHoliday = getActiveBrandHoliday();
+        const upcomingHoliday = getUpcomingBrandHoliday();
+        session.brandAutomationMode = brandSettingsStore.get().automationMode;
         return buildOwnerWorkspace(session, "Live B3AR preview. Choose a controlled logo, banner and emoji style, then set exact colors and apply the change with a reason and final confirmation.\nNothing is saved until the confirmation succeeds.", [
             { name: "Logo", value: `**${logo.name}**\n${logo.description}` },
             { name: "Banner", value: `**${banner.name}**\n${banner.description}` },
             { name: "Emoji", value: `**${emoji.preview} ${emoji.name}**` },
             { name: "Exact Colors", value: `Primary ${draft.primaryColor}\nSecondary ${draft.secondaryColor}\nAccent ${draft.accentColor}` },
+            { name: "Holiday Automation", value: [
+                `Mode: **${session.brandAutomationMode === "automatic" ? "Automatic" : "Manual"}**`,
+                activeHoliday ? `Active: **${activeHoliday.name}** through <t:${Math.floor(activeHoliday.endsAt / 1000)}:D>` : "No seasonal window is active; the saved base brand is used.",
+                upcomingHoliday ? `Next: **${upcomingHoliday.name}** on <t:${Math.floor(upcomingHoliday.startsAt / 1000)}:D>` : "The annual calendar is complete."
+            ].join("\n") },
             { name: "Protection", value: "Controlled presets only. Exact URL uploads are rejected. Every save creates a `.bak`, rolls back on failure and retains the latest 20 owner changes." }
         ]);
     }
@@ -165,7 +175,12 @@ function fulfillmentSnapshot(ticket: TicketEntry): string {
 export async function handleOwnerInteraction(interaction: Interaction): Promise<boolean> {
     if (!(interaction.isButton() || interaction.isStringSelectMenu() || interaction.isUserSelectMenu() || interaction.isModalSubmit())
         || !interaction.customId.startsWith(OWNER_PREFIX)) return false;
-    if (!interaction.guild || interaction.channelId !== OWNER_PANEL_CHANNEL_ID || !OWNER_PANEL_USER_IDS.includes(interaction.user.id)) {
+    const [, requestedAction, requestedSessionId] = interaction.customId.split(":");
+    const ownsRequestedSession = Boolean(requestedSessionId && ownerSessions.get(requestedSessionId)?.actorId === interaction.user.id
+        && ownerSessions.get(requestedSessionId)?.guildId === interaction.guildId);
+    const isHubBrandStart = requestedAction === "brand_start";
+    if (!interaction.guild || !OWNER_PANEL_USER_IDS.includes(interaction.user.id)
+        || (interaction.channelId !== OWNER_PANEL_CHANNEL_ID && !isHubBrandStart && !ownsRequestedSession)) {
         await interaction.reply({ content: "Owner Control is restricted to its authorized owners in the designated channel.", flags: MessageFlags.Ephemeral });
         return true;
     }
@@ -179,14 +194,15 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
         const [, action, sessionId, confirmationId] = interaction.customId.split(":");
         const now = Date.now();
         for (const [id, session] of ownerSessions) if (session.expiresAt <= now) ownerSessions.delete(id);
-        if (action === "start") {
+        if (action === "start" || action === "brand_start") {
             for (const [id, session] of ownerSessions) if (session.actorId === interaction.user.id && session.guildId === interaction.guild.id) ownerSessions.delete(id);
             if (ownerSessions.size >= 100) throw new Error("Owner sessions are full. Try again after an existing session expires.");
             const session: OwnerSession = {
                 id: randomUUID(), actorId: interaction.user.id, guildId: interaction.guild.id, expiresAt: now + OWNER_SESSION_MS,
-                page: "home", targetId: null, field: "xp", operation: "set", quotaScope: "guild", quotaUserId: null,
+                page: action === "brand_start" ? "brand" : "home", targetId: null, field: "xp", operation: "set", quotaScope: "guild", quotaUserId: null,
                 quotaAction: "ban", period: "month", feature: "messageXp", reward: "messageXp",
-                brandDraft: toBrandDraft(brandSettingsStore.get())
+                brandDraft: brandSettingsStore.getActiveDraft(),
+                brandAutomationMode: brandSettingsStore.get().automationMode
             };
             ownerSessions.set(session.id, session);
             await interaction.reply({ ...describeOwnerSession(session), flags: MessageFlags.Ephemeral });
@@ -200,7 +216,7 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
             await interaction.showModal(buildFulfillmentModal(session));
             return true;
         }
-        if (interaction.isButton() && ["amount", "quota_edit", "feature_edit", "reward_edit", "brand_colors", "brand_apply", "brand_reset"].includes(action)) {
+        if (interaction.isButton() && ["amount", "quota_edit", "feature_edit", "reward_edit", "brand_colors", "brand_apply", "brand_reset", "brand_automation"].includes(action)) {
             if (action === "amount") {
                 if (!session.targetId) throw new Error("Choose a player first.");
                 await interaction.showModal(buildOwnerModal(session, "amount_modal", `${session.operation} ${OWNER_VALUE_FIELDS[session.field]}`, "Whole number / no commas"));
@@ -217,7 +233,8 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
             } else {
                 await interaction.showModal(buildBrandReasonModal(
                     session,
-                    action === "brand_reset" ? "brand_reset_modal" : "brand_apply_modal"
+                    action === "brand_reset" ? "brand_reset_modal"
+                        : action === "brand_automation" ? "brand_automation_modal" : "brand_apply_modal"
                 ));
             }
             return true;
@@ -245,7 +262,8 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
                     kind: "brand",
                     draft,
                     before: brandDraftFingerprint(brandSettingsStore.get()),
-                    reason
+                    reason,
+                    mode: "manual"
                 };
                 description = `Apply B3AR colors **${draft.primaryColor} / ${draft.secondaryColor} / ${draft.accentColor}** across command branding?\nLogo: **${draft.logo}**\nBanner: **${draft.banner}**\nEmoji: **${draft.emoji}**\nReason: ${reason}`;
             } else if (action === "brand_apply_modal") {
@@ -254,7 +272,8 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
                     kind: "brand",
                     draft,
                     before: brandDraftFingerprint(brandSettingsStore.get()),
-                    reason
+                    reason,
+                    mode: "manual"
                 };
                 description = `Apply the selected B3AR brand configuration?\nLogo: **${draft.logo}**\nBanner: **${draft.banner}**\nEmoji: **${draft.emoji}**\nColors: **${draft.primaryColor} / ${draft.secondaryColor} / ${draft.accentColor}**\nReason: ${reason}`;
             } else if (action === "brand_reset_modal") {
@@ -264,9 +283,15 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
                     kind: "brand",
                     draft,
                     before: brandDraftFingerprint(brandSettingsStore.get()),
-                    reason
+                    reason,
+                    mode: "manual"
                 };
                 description = `Restore the approved B3AR black/red defaults?\nLogo: **Tactical Santa**\nBanner: **Redline Command**\nColors: **${draft.primaryColor} / ${draft.secondaryColor} / ${draft.accentColor}**\nReason: ${reason}`;
+            } else if (action === "brand_automation_modal") {
+                const before = brandSettingsStore.get().automationMode;
+                const after: BrandAutomationMode = before === "automatic" ? "manual" : "automatic";
+                change = { kind: "brandAutomation", before, after, reason };
+                description = `${after === "automatic" ? "Enable" : "Pause"} automatic major-holiday themes?\nMode: **${before} -> ${after}**\n${after === "automatic" ? "The bot will switch immediately for the active holiday window and return to the saved base brand when the window ends." : "The currently previewed/saved brand remains fixed until automatic mode is enabled again."}\nReason: ${reason}`;
             } else {
                 const value = interaction.fields.getTextInputValue(action === "fulfill_modal" ? "ticket" : "value").trim();
                 if (action === "fulfill_modal") {
@@ -366,10 +391,22 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
                     session.actorId,
                     change.draft,
                     change.reason,
-                    change.before
+                    change.before,
+                    change.mode
                 );
                 if (!saved) throw new Error("The brand settings could not be saved. The previous logo, banner, colors and emoji remain active.");
                 session.brandDraft = change.draft;
+                session.brandAutomationMode = change.mode;
+            } else if (change.kind === "brandAutomation") {
+                const saved = brandSettingsStore.updateAutomationMode(
+                    session.actorId,
+                    change.after,
+                    change.reason,
+                    change.before
+                );
+                if (!saved) throw new Error("The holiday automation mode could not be saved. The previous mode remains active.");
+                session.brandAutomationMode = change.after;
+                session.brandDraft = brandSettingsStore.getActiveDraft();
             } else {
                 const settings = botSettingsStore.get();
                 const before = change.kind === "feature" ? settings.features[change.key] : settings.rewards[change.key];
@@ -384,6 +421,7 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
             notice = "Owner change saved. Existing open cards are snapshots; reopen or refresh to see current values.";
             if (change.kind === "fulfillment") notice = "Fulfillment saved in the owner review log. The member can now open this item in the store and choose Leave Verified Review.";
             if (change.kind === "brand") notice = "B3AR brand saved. Reopen any command to see the selected logo, banner, colors and emoji.";
+            if (change.kind === "brandAutomation") notice = `Holiday automation is now ${change.after}. Reopen any command to see the active brand.`;
             try {
                 appendAuditEvent("owner_control_change", { guildId: session.guildId, actorId: session.actorId, confirmationId, change });
             } catch (error) {
@@ -395,7 +433,8 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
             if (action === "home" || action === "back" || action === "cancel") session.page = "home";
             else if (action === "customize") {
                 session.page = "brand";
-                session.brandDraft = toBrandDraft(brandSettingsStore.get());
+                session.brandDraft = brandSettingsStore.getActiveDraft();
+                session.brandAutomationMode = brandSettingsStore.get().automationMode;
             }
             else if (action === "reviews_previous" || action === "reviews_next") {
                 session.page = "reviews";
@@ -415,7 +454,10 @@ export async function handleOwnerInteraction(interaction: Interaction): Promise<
                 const value = interaction.values[0];
                 if (action === "page" && ["home", "values", "quotas", "features", "guardrails", "reviews", "brand"].includes(value)) {
                     session.page = value as OwnerPage;
-                    if (session.page === "brand") session.brandDraft = toBrandDraft(brandSettingsStore.get());
+                    if (session.page === "brand") {
+                        session.brandDraft = brandSettingsStore.getActiveDraft();
+                        session.brandAutomationMode = brandSettingsStore.get().automationMode;
+                    }
                 }
                 else if (action === "field" && Object.prototype.hasOwnProperty.call(OWNER_VALUE_FIELDS, value)) session.field = value as OwnerValueField;
                 else if (action === "operation" && ["set", "add", "remove"].includes(value)) session.operation = value as OwnerValueOperation;

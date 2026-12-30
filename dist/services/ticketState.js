@@ -14,6 +14,7 @@ exports.claimTicketByChannel = claimTicketByChannel;
 exports.resolveTicketByChannel = resolveTicketByChannel;
 exports.setTicketWorkflowStatus = setTicketWorkflowStatus;
 exports.assignTicketToUser = assignTicketToUser;
+exports.unclaimTicketByChannel = unclaimTicketByChannel;
 exports.getTicketSlaState = getTicketSlaState;
 exports.setTicketPanelMessageId = setTicketPanelMessageId;
 exports.reopenTicketByChannel = reopenTicketByChannel;
@@ -224,11 +225,34 @@ function assignTicketToUser(tickets, channelId, assigneeId, save) {
     restoreTicket(ticket, snapshot);
     return null;
 }
+function unclaimTicketByChannel(tickets, channelId, actorId, save) {
+    const ticket = tickets.find(t => t.channelId === channelId
+        && ["open", "claimed"].includes(normalizeTicketStatus(t.status)));
+    if (!ticket)
+        return null;
+    const snapshot = cloneTicket(ticket);
+    ticket.status = "open";
+    ticket.claimedById = null;
+    ticket.assignedToId = null;
+    ticket.workflowStatus = ticket.firstResponseAt ? "responded" : "new";
+    ticket.updatedAt = Date.now();
+    recordEvent(ticket, actorId, "unclaimed", `Ticket returned to the support queue by ${actorId}.`);
+    if (save())
+        return ticket;
+    restoreTicket(ticket, snapshot);
+    return null;
+}
 function getTicketSlaState(ticket, now = Date.now(), thresholds = ticketSlaConfig_1.TICKET_SLA_THRESHOLDS_MS) {
-    const pausedMs = Math.max(0, ticket.slaPausedMs || 0) + (ticket.workflowStatus === "waiting_user" && ticket.slaPausedAt ? Math.max(0, now - ticket.slaPausedAt) : 0);
-    const effectiveAge = Math.max(0, now - ticket.createdAt - pausedMs);
+    const status = normalizeTicketStatus(ticket.status);
+    const clockEnd = status === "archived" && ticket.archivedAt ? ticket.archivedAt : now;
+    const pausedMs = Math.max(0, ticket.slaPausedMs || 0) + (ticket.workflowStatus === "waiting_user" && ticket.slaPausedAt
+        ? Math.max(0, clockEnd - ticket.slaPausedAt)
+        : 0);
+    const effectiveAge = Math.max(0, clockEnd - ticket.createdAt - pausedMs);
     const firstResponseOverdue = !ticket.firstResponseAt && effectiveAge > thresholds.firstResponseBreachMs;
-    const resolveOverdue = normalizeTicketStatus(ticket.status) !== "resolved" && effectiveAge > thresholds.resolveBreachMs;
+    const resolveOverdue = status === "open" || status === "claimed"
+        ? effectiveAge > thresholds.resolveBreachMs
+        : false;
     return { firstResponseOverdue, resolveOverdue };
 }
 function setTicketPanelMessageId(tickets, channelId, panelMessageId, save) {

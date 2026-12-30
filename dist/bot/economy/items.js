@@ -89,28 +89,36 @@ function buyItem(userId, itemId, qty) {
         return { error: "Item does not exist." };
     if (!catalog_1.SHOP_ITEMS.includes(itemId))
         return { error: "This item is not sold by the vendor. Raid-only discoveries must be recovered in raids." };
-    if (qty < 1)
-        return { error: "Quantity must be at least 1." };
+    if (!Number.isSafeInteger(qty) || qty < 1)
+        return { error: "Quantity must be a positive whole number." };
     const cost = (0, gearEconomy_1.getDynamicVendorPrice)((0, utils_1.ensureUser)(userId), itemId) * qty;
+    if (!Number.isSafeInteger(cost))
+        return { error: "Purchase total exceeds the supported safe range." };
     if (!(0, utils_1.canAffordTokens)(userId, cost))
         return { error: `You need ${cost} FN Token$.` };
-    (0, utils_1.removeTokens)(userId, cost);
-    const total = (0, utils_1.addInventoryItem)(userId, itemId, qty);
-    return { cost, total };
+    return (0, utils_1.withCasinoTransaction)(userId, () => {
+        (0, utils_1.removeTokens)(userId, cost);
+        const total = (0, utils_1.addInventoryItem)(userId, itemId, qty);
+        return { cost, total };
+    });
 }
 function sellItem(userId, itemId, qty) {
     const item = catalog_1.ITEM_DEFS[itemId];
     if (!item)
         return { error: "Item does not exist." };
-    if (qty < 1)
-        return { error: "Quantity must be at least 1." };
+    if (!Number.isSafeInteger(qty) || qty < 1)
+        return { error: "Quantity must be a positive whole number." };
     const owned = (0, utils_1.getInventoryCount)(userId, itemId);
     if (owned < qty)
         return { error: "Not enough item to sell." };
     const payout = (0, catalog_1.getVendorSellPrice)(itemId) * qty;
-    const remaining = (0, utils_1.removeInventoryItem)(userId, itemId, qty);
-    (0, utils_1.addTokens)(userId, payout);
-    return { payout, remaining };
+    if (!Number.isSafeInteger(payout))
+        return { error: "Sale total exceeds the supported safe range." };
+    return (0, utils_1.withCasinoTransaction)(userId, () => {
+        const remaining = (0, utils_1.removeInventoryItem)(userId, itemId, qty);
+        (0, utils_1.addTokens)(userId, payout);
+        return { payout, remaining };
+    });
 }
 function openCrate(userId, crateId) {
     if (!["common_crate", "rare_crate", "epic_crate", "tactical_crate", "mythic_crate"].includes(crateId)) {

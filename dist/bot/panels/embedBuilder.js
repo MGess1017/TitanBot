@@ -18,6 +18,7 @@ const staffDesk_1 = require("../staff/staffDesk");
 const audit_1 = require("../core/audit");
 const paths_1 = require("../core/paths");
 const embedStudioStore_1 = require("../../runtime/embedStudioStore");
+const componentsV2_1 = require("../ui/componentsV2");
 const staffEmbedDrafts = new Map();
 const DRAFT_TTL_MS = 30 * 60 * 1000;
 let studioStore;
@@ -152,14 +153,16 @@ async function ensureStaffEmbedPanelForGuild(guild) {
             throw error;
         });
         if (message?.author.id === guild.client.user.id
-            && [embedBuilder_1.STAFF_EMBED_PANEL_TITLE, embedBuilder_1.STAFF_EMBED_LEGACY_PANEL_TITLE].includes(message.embeds[0]?.title || "")) {
-            await message.edit(payload);
+            && [embedBuilder_1.STAFF_EMBED_PANEL_TITLE, embedBuilder_1.STAFF_EMBED_LEGACY_PANEL_TITLE].some(title => (0, componentsV2_1.messageHasTitle)(message, title))) {
+            const edited = await message.edit(payload);
+            if (edited.id !== storedId)
+                (0, store_1.setGuildPanelMessageId)(guild.id, "staffEmbed", edited.id);
             return;
         }
     }
     const recent = await channel.messages.fetch({ limit: 100 });
     const existing = recent.find(message => message.author.id === guild.client.user.id
-        && [embedBuilder_1.STAFF_EMBED_PANEL_TITLE, embedBuilder_1.STAFF_EMBED_LEGACY_PANEL_TITLE].includes(message.embeds[0]?.title || ""));
+        && [embedBuilder_1.STAFF_EMBED_PANEL_TITLE, embedBuilder_1.STAFF_EMBED_LEGACY_PANEL_TITLE].some(title => (0, componentsV2_1.messageHasTitle)(message, title)));
     const message = existing ? await existing.edit(payload) : await channel.send(payload);
     (0, store_1.setGuildPanelMessageId)(guild.id, "staffEmbed", message.id);
 }

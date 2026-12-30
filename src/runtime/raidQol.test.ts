@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import { EmbedBuilder } from "discord.js";
 import { getBossAttackIntent, getBossBattlePhase, isBossBattleFinished, resolveBossTurn, type BossBattleState } from "../raid/combat";
 import { getBossPortraitFiles, getBossPortraitUrl } from "../game/bossPortraits";
-import { RAID_BOSS_ROSTER, getBossCombatProfile } from "../raid/domain";
+import { RAID_BOSS_ROSTER, getBossCombatProfile, getRaidContentBrief } from "../raid/domain";
 import { buildBossBattlePayload, buildBossIntelPayload, buildBossRosterPayload, buildRaidBranchDecisionPayload, buildRareRouteDecisionPayload, buildRaidResultPayload, RAID_ENCOUNTER_IDS, RAID_RESULT_ACTION_IDS } from "../game/payloads";
 import { ITEM_DEFS } from "../game/catalog";
 const { readBotSource } = require("../../scripts/lib/bot-source") as { readBotSource: () => string };
@@ -86,6 +86,9 @@ for (const boss of RAID_BOSS_ROSTER) {
 }
 assert.equal(getBossBattlePhase("Wizard Of Chaos", 550, 1000).name, "Chaos Ascension");
 assert.equal(getBossBattlePhase("Wizard Of Chaos", 200, 1000).name, "Apocalypse Cast");
+const dayBrief = getRaidContentBrief("plagued_cemetary", 10 * 86_400_000);
+assert.deepEqual(getRaidContentBrief("plagued_cemetary", 10 * 86_400_000), dayBrief);
+assert.ok(dayBrief.rotation.weather && dayBrief.rotation.objective && dayBrief.rotation.challenge && dayBrief.rareEncounter);
 
 const payloadInput = { bossName: "The Grave Warden", bossHpMax: 800, pmcHpMax: 600, turn: 1, totalTurns: 8, bossHpCurrent: 400, pmcHpCurrent: 500 };
 const noHeal = JSON.parse(buildBossBattlePayload({ ...payloadInput, medPatchCount: 0, bossCurrentPhase: "Enraged", phaseMechanic: "Signature attack incoming.", decisionDeadline: 20000, counteredTraits: ["Reactive Armor"] }));
@@ -152,6 +155,12 @@ assert.match(result.embed.fields.find((field: { name: string }) => field.name ==
 const lootField = result.embed.fields.find((field: { name: string }) => field.name === "Recovered Loot").value;
 assert.ok(lootField.indexOf(ITEM_DEFS.chaos_staff.name) < lootField.indexOf(ITEM_DEFS.scrap.name));
 assert.match(lootField, /5x/);
+const contentResult = JSON.parse(buildRaidResultPayload({ ...resultInput, result: {
+    tacticalBrief: dayBrief.rotation.label,
+    rareEncounter: dayBrief.rareEncounter,
+    cooperativeChallenge: dayBrief.rotation.challenge
+} }));
+assert.match(contentResult.embed.fields.find((field: { name: string }) => field.name === "Operation Brief").value, /Squad challenge/);
 assert.ok(result.components[0].components.some((button: { custom_id: string }) => button.custom_id === `${RAID_RESULT_ACTION_IDS.mastery}:plagued_cemetary`));
 assert.ok(result.components[0].components.some((button: { custom_id: string }) => button.custom_id === RAID_RESULT_ACTION_IDS.supplies));
 const largeResult = JSON.parse(buildRaidResultPayload({ ...resultInput, result: { loot: Object.keys(ITEM_DEFS).map(id => ({ id, qty: 1 })) } }));

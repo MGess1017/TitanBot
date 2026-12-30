@@ -10,7 +10,8 @@ import {
     getDigitalBannerUrl, getDigitalCommandTheme, referencedBrandFiles
 } from "../bot/ui/brand";
 import {
-    BRAND_BANNERS, BRAND_COLOR_PRESETS, BRAND_EMOJIS, BRAND_LOGOS, DEFAULT_BRAND_DRAFT
+    BRAND_BANNERS, BRAND_COLOR_PRESETS, BRAND_EMOJIS, BRAND_LOGOS, DEFAULT_BRAND_DRAFT,
+    getActiveBrandHoliday, listBrandHolidays
 } from "../features/brandSettings";
 
 const converted = componentsV2Payload({
@@ -56,6 +57,11 @@ assert.ok(BRAND_LOGOS.length >= 12, "Owner Brand Studio must provide at least tw
 assert.equal(BRAND_BANNERS.length, 10, "Owner Brand Studio must provide exactly ten animated banner families");
 assert.ok(BRAND_COLOR_PRESETS.length >= 16, "Owner Brand Studio must provide at least sixteen palettes");
 assert.ok(BRAND_EMOJIS.length >= 16, "Owner Brand Studio must provide at least sixteen emoji choices");
+assert.ok(listBrandHolidays(Date.UTC(2026, 11, 30), "UTC").length >= 11, "major holiday schedule must include the annual themes");
+assert.equal(new Set(listBrandHolidays(Date.UTC(2026, 11, 30), "UTC").map(item => item.id)).size, 11,
+    "automatic branding must cover the complete major-holiday set");
+assert.equal(getActiveBrandHoliday(Date.UTC(2026, 11, 30), "UTC")?.id, "new-year", "New Year fireworks must supersede Christmas after December 25");
+assert.equal(getActiveBrandHoliday(Date.UTC(2026, 11, 25), "UTC")?.id, "christmas");
 for (const logo of BRAND_LOGOS.map(item => `b3ar-${item.id}.gif`)) {
     assert.ok(fs.statSync(path.join(mascotDirectory, logo)).size < 256 * 1024,
         `${logo} must fit Discord's animated emoji limit`);
@@ -192,23 +198,23 @@ void (async () => {
         body: {
             embeds: [{
                 title: "Branded command",
-                thumbnail: { url: getBrandLogoAttachmentUrl() },
-                image: { url: getDigitalBannerUrl(getDigitalCommandTheme("holiday announcement")) }
+                thumbnail: { url: getBrandLogoAttachmentUrl(DEFAULT_BRAND_DRAFT) },
+                image: { url: getDigitalBannerUrl(getDigitalCommandTheme("holiday announcement", DEFAULT_BRAND_DRAFT)) }
             }]
         }
     });
     const brandedCall = calls[calls.length - 1];
     const brandedFiles = brandedCall.files as Array<{ name: string; data: Buffer }>;
-    assert.ok(brandedFiles.some(file => file.name === getBrandLogoAttachmentUrl().slice("attachment://".length)));
+    assert.ok(brandedFiles.some(file => file.name === getBrandLogoAttachmentUrl(DEFAULT_BRAND_DRAFT).slice("attachment://".length)));
     assert.ok(brandedFiles.some(file =>
-        file.name === getDigitalBannerUrl(getDigitalCommandTheme("holiday announcement")).slice("attachment://".length)));
+        file.name === getDigitalBannerUrl(getDigitalCommandTheme("holiday announcement", DEFAULT_BRAND_DRAFT)).slice("attachment://".length)));
     assert.equal(brandedFiles.every(file => file.data.byteLength > 0), true);
     const brandedData = brandedCall.body as { attachments?: Array<{ id: string }> };
     assert.deepEqual(brandedData.attachments?.map(attachment => attachment.id), ["0", "1"],
         "channel messages also need metadata for files added after MessagePayload resolution");
     await assertNoCoolColor(
         brandedFiles.find(file =>
-            file.name === getDigitalBannerUrl(getDigitalCommandTheme("holiday announcement")).slice("attachment://".length))!.data,
+            file.name === getDigitalBannerUrl(getDigitalCommandTheme("holiday announcement", DEFAULT_BRAND_DRAFT)).slice("attachment://".length))!.data,
         "default black/red command banner"
     );
     const brandedBody = brandedCall.body as {

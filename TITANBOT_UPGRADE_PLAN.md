@@ -60,6 +60,25 @@
 - [x] Verified readiness health reporting, backup recovery, retry, and shutdown flush tests.
 - [x] Kept the current PM2/VPS startup shape unchanged.
 
+### Batch 7 — Casino, Raid, PMC, Pet & UI Content
+
+- [x] Centralize casino odds, slot weights/paytables, profiles, session summaries, and contribution-accounting labels.
+- [x] Add private opt-in `/casino limits` controls and reject wagers that exceed self-set maximum-wager or daily-loss budgets.
+- [x] Add restart-safe blackjack settlement receipts and duplicate settlement rejection.
+- [x] Add deterministic presentation-only raid rotations, weather, extraction objectives, rare contacts, and cooperative challenges.
+- [x] Add cosmetic PMC commendations, seasonal goals, collection goals, and read-only `/pmc` profile comparison.
+- [x] Add durable daily Pet training streaks and compact Sir Gru role missions while keeping Pets and followers separate.
+- [x] Add shared compact owner/error/loading and reward-summary UI helpers.
+
+### Batch 8 — Adaptive Holiday Brand System
+
+- [x] Add automatic calendar themes for eleven major US holiday windows, including December 26-January 5 New Year fireworks.
+- [x] Preserve and migrate legacy Brand Studio settings with automatic/manual mode and rollback-safe backups.
+- [x] Resolve seasonal logos, banners, emojis and colors at render time so theme changes do not require a restart.
+- [x] Add active/upcoming holiday status plus pause/re-enable controls to Owner Brand Studio.
+- [x] Expose Holiday Brand Studio directly in the private Command Hub dashboard for configured owners only.
+- [x] Keep automatic and manual theme changes presentation-only, with no AP, reward, odds or progression changes.
+
 ## Important Findings
 
 - Startup over-limit slash catalogs now fail closed before registration: `src/bot.ts`.
@@ -83,9 +102,14 @@
 - [x] Build, contract checks, AP contract, focused ticket tests, and full runtime regression passed after Batch 2.
 - [x] Focused economy, casino, pet, raid, inventory, Command Hub, persistence, and health tests passed after Batches 3-6.
 - [x] Combined build, AP/contract/regression verification, and the full runtime suite passed after all six batches.
+- [x] Final strict health verification passed build, contracts, AP, data integrity, premium regression, and every runtime test group on 2026-12-29.
+- [x] Full `npm run verify:all` passed after Batch 7 on 2026-12-30, including build, AP/command contracts, data integrity, premium checks, preflight and every runtime test group.
+- [ ] Live boot smoke is blocked by the locally configured Discord token being rejected as invalid; no credential or production change was attempted.
 
 ## Deferred / Conflict Log
 
 - No AP changes, integrations, rewards, refactors, or schema changes permitted.
 - No payout table, token value, pet/PMC progression, or economy price changes in these safe batches.
 - No automatic GitHub push or deployment.
+- Discord live login verification requires a valid local `DISCORD_TOKEN`; the strict preflight and code-level boot path were otherwise verified.
+- Batch 7 raid and PMC additions are presentation/derived-record features only; no loot, XP, AP, prestige, level-cap, or token calculations changed.

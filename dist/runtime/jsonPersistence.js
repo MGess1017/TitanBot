@@ -7,6 +7,7 @@ exports.queueJsonWrite = queueJsonWrite;
 exports.writeJsonSnapshotSync = writeJsonSnapshotSync;
 exports.getJsonSaveHealth = getJsonSaveHealth;
 exports.getJsonSaveFailures = getJsonSaveFailures;
+exports.flushJsonWrite = flushJsonWrite;
 exports.flushJsonWrites = flushJsonWrites;
 exports.readJsonSnapshot = readJsonSnapshot;
 const node_fs_1 = __importDefault(require("node:fs"));
@@ -159,6 +160,19 @@ function getJsonSaveHealth(filePath) {
 function getJsonSaveFailures() {
     return [...queues].filter(([, queue]) => queue.health.lastError)
         .map(([file, queue]) => ({ file, error: queue.health.lastError }));
+}
+async function flushJsonWrite(filePath) {
+    const file = node_path_1.default.resolve(filePath);
+    const queue = getQueue(file);
+    while (queue.running || queue.pending !== undefined) {
+        if (!queue.running)
+            startWriting(file, queue);
+        await queue.running;
+        if (queue.health.lastError)
+            throw new Error(`Persistence flush failed for ${file}: ${queue.health.lastError}`);
+    }
+    if (queue.health.lastError)
+        throw new Error(`Persistence flush failed for ${file}: ${queue.health.lastError}`);
 }
 /** Await durable completion; reject rather than report success when a store is still failing. */
 async function flushJsonWrites() {

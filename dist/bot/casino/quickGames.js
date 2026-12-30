@@ -46,6 +46,9 @@ const ui_1 = require("./ui");
 const tableGames_1 = require("./tableGames");
 const slots_1 = require("./slots");
 function playCoinflip(userId, bet, side) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleCoinflip(userId, bet, side));
+}
+function settleCoinflip(userId, bet, side) {
     const betError = (0, ui_1.validateCasinoBet)(userId, bet);
     if (betError)
         return betError;
@@ -98,6 +101,9 @@ function playCoinflip(userId, bet, side) {
     });
 }
 function playBaccarat(userId, bet, side) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleBaccarat(userId, bet, side));
+}
+function settleBaccarat(userId, bet, side) {
     const betError = (0, ui_1.validateCasinoBet)(userId, bet);
     if (betError)
         return betError;
@@ -182,6 +188,9 @@ function playBaccarat(userId, bet, side) {
     });
 }
 function playHiLo(userId, bet, call) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleHiLo(userId, bet, call));
+}
+function settleHiLo(userId, bet, call) {
     const betError = (0, ui_1.validateCasinoBet)(userId, bet);
     if (betError)
         return betError;
@@ -266,6 +275,9 @@ function playHiLo(userId, bet, call) {
     });
 }
 function playKeno(userId, bet, picksRaw) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleKeno(userId, bet, picksRaw));
+}
+function settleKeno(userId, bet, picksRaw) {
     const numericTokens = (picksRaw.match(/\d+/g) || [])
         .map(part => Number.parseInt(part, 10))
         .filter(n => Number.isInteger(n) && n >= 1 && n <= 40);
@@ -344,9 +356,16 @@ async function playCrash(userId, bet, target) {
         return betError;
     if (!target || target < 1.05 || target > 10)
         return "Target multiplier must be between 1.05 and 10.0.";
+    const { resolveCrash } = await Promise.resolve().then(() => __importStar(require("../../game/economy")));
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleCrash(userId, bet, target, resolveCrash));
+}
+function settleCrash(userId, bet, target, resolveCrash) {
+    const betError = (0, ui_1.validateCasinoBet)(userId, bet);
+    if (betError)
+        return betError;
     const walletBefore = (0, utils_1.getTokens)(userId);
     (0, utils_1.removeTokens)(userId, bet);
-    const result = (await Promise.resolve().then(() => __importStar(require("../../game/economy")))).resolveCrash(bet, target);
+    const result = resolveCrash(bet, target);
     if (result.win) {
         const lucky = (0, casinoBalance_1.rollWinBonus)();
         const payout = Math.max(1, Math.floor(result.payout * lucky.multiplier));

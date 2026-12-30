@@ -8,6 +8,9 @@ const utils_1 = require("../../utils");
 const casinoBalance_1 = require("../../game/casinoBalance");
 const ui_1 = require("./ui");
 function playDice(userId, bet, choice) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleDice(userId, bet, choice));
+}
+function settleDice(userId, bet, choice) {
     const betError = (0, ui_1.validateCasinoBet)(userId, bet);
     if (betError)
         return betError;
@@ -67,6 +70,9 @@ function playDice(userId, bet, choice) {
     });
 }
 function playRoulette(userId, bet, choice) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleRoulette(userId, bet, choice));
+}
+function settleRoulette(userId, bet, choice) {
     const betError = (0, ui_1.validateCasinoBet)(userId, bet);
     if (betError)
         return betError;
@@ -100,6 +106,7 @@ function playRoulette(userId, bet, choice) {
                 { label: "Landed", value: `${number} (${color})` }
             ],
             boardSnapshot,
+            roulettePocket: number,
             notes: ["Color/parity calls have lower variance than exact number calls."],
             actionMeta: { bet, arg: c }
         });
@@ -125,10 +132,14 @@ function playRoulette(userId, bet, choice) {
             { label: "Base Multiplier", value: `${payoutMultiplier.toFixed(2)}x` }
         ],
         boardSnapshot,
+        roulettePocket: number,
         actionMeta: { bet, arg: c }
     });
 }
 function playBlackjack(userId, bet, style) {
+    return (0, utils_1.withCasinoTransaction)(userId, () => settleBlackjack(userId, bet, style));
+}
+function settleBlackjack(userId, bet, style) {
     const betError = (0, ui_1.validateCasinoBet)(userId, bet);
     if (betError)
         return betError;

@@ -16,6 +16,10 @@ const keys_1 = require("../commands/keys");
 const cards_1 = require("../profile/cards");
 const utils_1 = require("../../utils");
 const hubPreferences_1 = require("../../game/hubPreferences");
+const playerProgression_1 = require("../../game/playerProgression");
+const petCard_1 = require("../../features/petCard");
+const pets_1 = require("../core/pets");
+const rouletteTable_1 = require("../../features/rouletteTable");
 /** Runs a slash command handler and renders its reply. */
 async function handleChatInputCommand(interaction) {
     if (!interaction.isChatInputCommand())
@@ -52,6 +56,8 @@ async function handleChatInputCommand(interaction) {
             ? rawResult
             : JSON.stringify(rawResult ?? "No response returned.");
         const elapsedMs = Date.now() - startedAt;
+        (0, playerProgression_1.recordCommandProgress)((0, utils_1.ensureUser)(interaction.user.id).progression);
+        (0, utils_1.savePoints)();
         (0, metrics_1.recordCommandOutcome)(commandKey, true, elapsedMs);
         (0, audit_1.appendAuditEvent)("slash_command", {
             command: commandKey,
@@ -67,7 +73,36 @@ async function handleChatInputCommand(interaction) {
         catch {
             parsed = null;
         }
-        if (parsed?.embed && (parsed.progressionCard === "xp" || parsed.progressionCard === "pmc")) {
+        if (parsed?.mutationRevealPetId) {
+            const pet = (0, pets_1.getPetStore)().get(parsed.mutationRevealPetId);
+            if (!pet || pet.userId !== interaction.user.id)
+                throw new Error("The mutation reveal is no longer available.");
+            const rendered = await (0, petCard_1.renderPetMutationReveal)(pet);
+            await interaction.editReply({
+                embeds: parsed.embeds || (parsed.embed ? [parsed.embed] : []),
+                components: Array.isArray(parsed.components) ? parsed.components : [],
+                files: [new discord_js_1.AttachmentBuilder(rendered.buffer, { name: rendered.filename })],
+                attachments: [],
+                allowedMentions: { parse: [] }
+            });
+        }
+        else if (parsed?.petCardId) {
+            const pet = (0, pets_1.getPetStore)().get(parsed.petCardId);
+            if (!pet)
+                throw new Error("The selected pet no longer exists.");
+            const rendered = await (0, petCard_1.renderPetCard)(pet);
+            const petEmbeds = (parsed.embeds || (parsed.embed ? [parsed.embed] : [])).map((embed, index) => index === 0
+                ? { ...embed, image: { url: `attachment://${rendered.filename}` } }
+                : embed);
+            await interaction.editReply({
+                embeds: petEmbeds,
+                components: Array.isArray(parsed.components) ? parsed.components : [],
+                files: [new discord_js_1.AttachmentBuilder(rendered.buffer, { name: rendered.filename })],
+                attachments: [],
+                allowedMentions: { parse: [] }
+            });
+        }
+        else if (parsed?.embed && (parsed.progressionCard === "xp" || parsed.progressionCard === "pmc")) {
             await interaction.editReply({
                 embeds: [parsed.embed],
                 components: parsed.components || [],
@@ -82,6 +117,20 @@ async function handleChatInputCommand(interaction) {
                 embeds: parsed.embeds || (parsed.embed ? [parsed.embed] : []),
                 components: Array.isArray(parsed.components) ? parsed.components : [],
                 allowedMentions: { parse: [] }
+            });
+        }
+        else if (parsed?.embed && parsed.roulettePocket && parsed.rouletteChoice) {
+            let image = null;
+            try {
+                image = new discord_js_1.AttachmentBuilder((0, rouletteTable_1.renderRouletteTable)(parsed.roulettePocket, parsed.rouletteChoice), { name: "roulette-result.png" });
+                parsed.embed.image = { url: "attachment://roulette-result.png" };
+            }
+            catch (error) {
+                console.error("[roulette] Could not render result image:", error);
+            }
+            await interaction.editReply({
+                content: image ? "" : "The roulette image could not be displayed; the recorded result is shown below.",
+                embeds: [parsed.embed], components: parsed.components || [], files: image ? [image] : [], allowedMentions: { parse: [] }
             });
         }
         else if (parsed?.embed) {

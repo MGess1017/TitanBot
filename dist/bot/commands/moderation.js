@@ -9,6 +9,7 @@ const store_1 = require("../moderation/store");
 const guards_1 = require("../core/guards");
 const quotas_1 = require("../moderation/quotas");
 const registry_1 = require("./registry");
+const fnCredit_1 = require("../core/fnCredit");
 /** Moderation commands. */
 exports.moderationSlashCommands = {
     addpoints: async (interaction) => {
@@ -60,7 +61,22 @@ exports.moderationSlashCommands = {
             { name: "Duration", value: "5m", inline: true },
             { name: "Reason", value: "Timeout by administrator action" }
         ]);
-        return `${target.username} has been timed out for 5 minutes.`;
+        (0, fnCredit_1.recordFnCreditAction)(interaction.guildId, target.id, interaction.user.id, "timeout", "Timeout by administrator action (5m)");
+        const moderationCase = (0, store_1.recordModerationCase)(interaction.guildId, {
+            targetId: target.id,
+            actorId: interaction.user.id,
+            actorMode: "administrator",
+            actorAccessPoints: (0, utils_1.getPoints)(interaction.user.id),
+            action: "timeout",
+            reason: "Timeout by administrator action",
+            durationMs: 5 * 60 * 1000,
+            requestId: interaction.id,
+            quotaReservationId: null,
+            relatedCaseId: null,
+            appealTicketId: null,
+            evidence: null
+        });
+        return `${target.username} has been timed out for 5 minutes. Moderation Case #${moderationCase.id}.`;
     },
     kick: async (interaction) => {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
@@ -80,18 +96,40 @@ exports.moderationSlashCommands = {
         if (!result.ok && !result.discordSucceeded)
             return result.message;
         (0, ops_1.rememberModerationLog)("kick", interaction.guildId, target.id);
-        await (0, store_1.sendModLog)(interaction.guildId, "Kick", [
-            { name: "Moderator", value: `<@${interaction.user.id}>`, inline: true },
-            { name: "Target", value: `<@${target.id}>`, inline: true },
-            { name: "Reason", value: "Kick by administrator action" }
-        ]);
-        return result.ok ? `${target.username} has been kicked.` : result.message;
+        if (result.ok || result.discordSucceeded) {
+            (0, fnCredit_1.recordFnCreditAction)(interaction.guildId, target.id, interaction.user.id, "kick", "Kick by administrator action");
+            const moderationCase = (0, store_1.recordModerationCase)(interaction.guildId, {
+                targetId: target.id,
+                actorId: interaction.user.id,
+                actorMode: "administrator",
+                actorAccessPoints: (0, utils_1.getPoints)(interaction.user.id),
+                action: "kick",
+                reason: "Kick by administrator action",
+                status: result.ok || result.discordSucceeded ? "active" : "uncertain",
+                durationMs: null,
+                requestId: interaction.id,
+                quotaReservationId: result.reservationId || null,
+                relatedCaseId: null,
+                appealTicketId: null,
+                evidence: null
+            });
+            await (0, store_1.sendModLog)(interaction.guildId, `Kick Case #${moderationCase.id}`, [
+                { name: "Moderator", value: `<@${interaction.user.id}>`, inline: true },
+                { name: "Target", value: `<@${target.id}>`, inline: true },
+                { name: "Case", value: `#${moderationCase.id}`, inline: true },
+                { name: "Reason", value: "Kick by administrator action" }
+            ]);
+            return result.ok
+                ? `${target.username} has been kicked. Moderation Case #${moderationCase.id}.`
+                : `${result.message} Moderation Case #${moderationCase.id} records the uncertain outcome.`;
+        }
+        return result.message;
     },
     ban: async (interaction) => {
-        const adminError = (0, guards_1.requireAdministrator)(interaction);
-        if (adminError)
-            return adminError;
         const target = interaction.options.getUser("user", true);
+        const reason = interaction.options.getString("reason", true).trim();
+        if (!reason || reason.length > 500)
+            return "Provide a ban reason between 1 and 500 characters.";
         const banDedupeError = (0, ops_1.rejectIfDuplicateCommand)(interaction, `ban:user:${target.id}`);
         if (banDedupeError)
             return banDedupeError;
@@ -100,17 +138,40 @@ exports.moderationSlashCommands = {
             return authorized.error;
         const result = await (0, quotas_1.executeModerationQuotaAction)({
             guildId: authorized.guild.id, action: "ban", userId: interaction.user.id, targetId: target.id,
-            requestId: interaction.id, ownerId: authorized.guild.ownerId, reason: "Ban by administrator action"
-        }, () => authorized.member.ban({ reason: "Ban by administrator action" }));
+            requestId: interaction.id, ownerId: authorized.guild.ownerId, reason
+        }, () => authorized.member.ban({ reason: `${reason} • Case action by ${interaction.user.id}` }));
         if (!result.ok && !result.discordSucceeded)
             return result.message;
         (0, ops_1.rememberModerationLog)("ban", interaction.guildId, target.id);
-        await (0, store_1.sendModLog)(interaction.guildId, "Ban", [
-            { name: "Moderator", value: `<@${interaction.user.id}>`, inline: true },
-            { name: "Target", value: `<@${target.id}>`, inline: true },
-            { name: "Reason", value: "Ban by administrator action" }
-        ]);
-        return result.ok ? `${target.username} has been banned.` : result.message;
+        if (result.ok || result.discordSucceeded) {
+            (0, fnCredit_1.recordFnCreditAction)(interaction.guildId, target.id, interaction.user.id, "ban", reason);
+            const moderationCase = (0, store_1.recordModerationCase)(interaction.guildId, {
+                targetId: target.id,
+                actorId: interaction.user.id,
+                actorMode: authorized.actorMode,
+                actorAccessPoints: authorized.actorAccessPoints,
+                action: "ban",
+                reason,
+                status: result.ok ? "active" : "uncertain",
+                durationMs: null,
+                requestId: interaction.id,
+                quotaReservationId: result.reservationId || null,
+                relatedCaseId: null,
+                appealTicketId: null,
+                evidence: null
+            });
+            await (0, store_1.sendModLog)(interaction.guildId, `Ban Case #${moderationCase.id}`, [
+                { name: "Moderator", value: `<@${interaction.user.id}>`, inline: true },
+                { name: "Target", value: `<@${target.id}>`, inline: true },
+                { name: "Authority", value: `${authorized.actorMode === "access-points" ? `${authorized.actorAccessPoints.toLocaleString()} Access Points` : "Administrator"}`, inline: true },
+                { name: "Case", value: `#${moderationCase.id}`, inline: true },
+                { name: "Reason", value: reason }
+            ]);
+            return result.ok
+                ? `${target.username} has been banned. Moderation Case #${moderationCase.id}.`
+                : `${result.message} Moderation Case #${moderationCase.id} records the uncertain outcome.`;
+        }
+        return result.message;
     },
     unban: async (interaction) => {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
@@ -136,7 +197,23 @@ exports.moderationSlashCommands = {
             { name: "Target", value: `<@${userId}> (${userId})`, inline: true },
             { name: "Reason", value: reason }
         ]);
-        return `User ${userId} has been unbanned.`;
+        (0, fnCredit_1.recordFnCreditAction)(interaction.guildId, userId, interaction.user.id, "unban", reason);
+        const reversed = (0, store_1.reverseLatestModerationCase)(interaction.guildId, userId, "ban");
+        const moderationCase = (0, store_1.recordModerationCase)(interaction.guildId, {
+            targetId: userId,
+            actorId: interaction.user.id,
+            actorMode: "administrator",
+            actorAccessPoints: (0, utils_1.getPoints)(interaction.user.id),
+            action: "unban",
+            reason,
+            relatedCaseId: reversed?.id || null,
+            durationMs: null,
+            requestId: interaction.id,
+            quotaReservationId: null,
+            appealTicketId: null,
+            evidence: null
+        });
+        return `User ${userId} has been unbanned. Moderation Case #${moderationCase.id}.`;
     },
     setmodlog: async (interaction) => {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
@@ -160,19 +237,52 @@ exports.moderationSlashCommands = {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
         if (adminError)
             return adminError;
-        return await registry_1.moderationCommandHandlers.modconfig(interaction);
+        const base = await registry_1.moderationCommandHandlers.modconfig(interaction);
+        const cases = (0, store_1.getModerationCases)(interaction.guildId);
+        const appeals = cases.filter(entry => entry.appealTicketId !== null).length;
+        return `${base}\n📁 Unified moderation cases: ${cases.length}\n📨 Linked appeals: ${appeals}`;
     },
     warn: async (interaction) => {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
         if (adminError)
             return adminError;
-        return await registry_1.moderationCommandHandlers.warn(interaction);
+        const result = await registry_1.moderationCommandHandlers.warn(interaction);
+        const target = interaction.options.getUser("user", true);
+        if (result.startsWith("⚠️ Warned")) {
+            const reason = interaction.options.getString("reason", true);
+            (0, fnCredit_1.recordFnCreditAction)(interaction.guildId, target.id, interaction.user.id, "warning", reason);
+            const caseMatch = result.match(/Case #(\d+)/);
+            const moderationCase = (0, store_1.recordModerationCase)(interaction.guildId, {
+                id: caseMatch ? Number(caseMatch[1]) : undefined,
+                targetId: target.id,
+                actorId: interaction.user.id,
+                actorMode: "administrator",
+                actorAccessPoints: (0, utils_1.getPoints)(interaction.user.id),
+                action: "warning",
+                reason,
+                durationMs: null,
+                requestId: interaction.id,
+                quotaReservationId: null,
+                relatedCaseId: null,
+                appealTicketId: null,
+                evidence: null
+            });
+            return `${result} Moderation Case #${moderationCase.id}.`;
+        }
+        return result;
     },
     warnings: async (interaction) => {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
         if (adminError)
             return adminError;
-        return await registry_1.moderationCommandHandlers.warnings(interaction);
+        const target = interaction.options.getUser("user", true);
+        const cases = (0, store_1.getModerationCases)(interaction.guildId, target.id);
+        if (!cases.length)
+            return await registry_1.moderationCommandHandlers.warnings(interaction);
+        return [
+            `📋 Moderation history for ${target.username}`,
+            ...cases.slice(0, 12).map(entry => `Case #${entry.id} • ${entry.action.toUpperCase()} • ${entry.status} • <t:${Math.floor(entry.createdAt / 1000)}:R> • <@${entry.actorId}>${entry.actorMode === "access-points" ? ` • ${entry.actorAccessPoints.toLocaleString()} AP` : ""}\n${entry.reason}`)
+        ].join("\n\n").slice(0, 3900);
     },
     clearwarnings: async (interaction) => {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
@@ -184,7 +294,28 @@ exports.moderationSlashCommands = {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
         if (adminError)
             return adminError;
-        return await registry_1.moderationCommandHandlers.tempban(interaction);
+        const result = await registry_1.moderationCommandHandlers.tempban(interaction);
+        const target = interaction.options.getUser("user", true);
+        if (result.startsWith("⛔")) {
+            const reason = `Tempban ${interaction.options.getString("duration", true)}: ${interaction.options.getString("reason") || "No reason provided"}`;
+            (0, fnCredit_1.recordFnCreditAction)(interaction.guildId, target.id, interaction.user.id, "tempban", reason);
+            const moderationCase = (0, store_1.recordModerationCase)(interaction.guildId, {
+                targetId: target.id,
+                actorId: interaction.user.id,
+                actorMode: "administrator",
+                actorAccessPoints: (0, utils_1.getPoints)(interaction.user.id),
+                action: "tempban",
+                reason,
+                durationMs: null,
+                requestId: interaction.id,
+                quotaReservationId: null,
+                relatedCaseId: null,
+                appealTicketId: null,
+                evidence: null
+            });
+            return `${result} Moderation Case #${moderationCase.id}.`;
+        }
+        return result;
     },
     purge: async (interaction) => {
         const adminError = (0, guards_1.requireAdministrator)(interaction);
