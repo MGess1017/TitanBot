@@ -17,6 +17,8 @@ const checkpointRating_1 = require("../../game/checkpointRating");
 const cosmetics_1 = require("../../game/cosmetics");
 const clans_1 = require("../core/clans");
 const config_1 = require("../core/config");
+const brandSettings_1 = require("../../features/brandSettings");
+const brand_1 = require("../ui/brand");
 function buildDashboardPayload(user, guild) {
     const state = (0, utils_1.ensureUser)(user.id);
     const preferences = (0, hubPreferences_1.normalizeHubPreferences)(state.preferences.hub);
@@ -25,10 +27,18 @@ function buildDashboardPayload(user, guild) {
     const profile = state.checkpointProfile;
     const steps = Number(Boolean(profile?.ingameName))
         + checkpointRating_1.CHECKPOINT_SECTION_IDS.filter(id => (0, checkpointRating_1.isSectionComplete)(profile?.stats || {}, id)).length;
+    const holiday = (0, brandSettings_1.getActiveBrandHoliday)();
+    const brandDraft = brand_1.brandSettingsStore.getActiveDraft();
+    const brandStatus = {
+        name: holiday && brand_1.brandSettingsStore.get().automationMode === "automatic" ? holiday.name : "Owner Base Brand",
+        skin: brandSettings_1.BRAND_LOGOS.find(item => item.id === brandDraft.logo)?.name || brandDraft.logo,
+        mode: brand_1.brandSettingsStore.get().automationMode
+    };
     return (0, inquiryPanel_1.buildHubDashboard)({
         xpLevel: xp.level, pmcLevel: pmc.level, next: xp.next,
         arenaProgress: `${steps}/5 setup steps complete`, rs3Name: preferences.rs3Name, shortcut: preferences.shortcut,
-        ownerBrandStudio: config_1.OWNER_PANEL_USER_IDS.includes(user.id)
+        ownerBrandStudio: config_1.OWNER_PANEL_USER_IDS.includes(user.id),
+        brandStatus
     });
 }
 function getProgressionCardSnapshot(kind, user, guild) {

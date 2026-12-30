@@ -551,13 +551,17 @@ function verifyDashboardAndPrivacy(): void {
         normalizeHubPreferences, CHECKPOINT_SECTION_IDS, isSectionComplete, buildHubDashboard, EmbedBuilder, buildHubSettings, withHubNavigation,
         getProgressionCardSnapshot: (kind: string) => ({ level: kind === "xp" ? 7 : 12, next: "45 XP to next level" }),
         buildProfileSnapshot: () => { throw new Error("Private visitors must never build a snapshot"); },
-        OWNER_PANEL_USER_IDS: ["member"]
+        OWNER_PANEL_USER_IDS: ["member"],
+        getActiveBrandHoliday: () => ({ name: "New Year Fireworks" }),
+        BRAND_LOGOS: [{ id: "new-year-operator", name: "New Year Operator" }],
+        brandSettingsStore: { get: () => ({ automationMode: "automatic" }), getActiveDraft: () => ({ logo: "new-year-operator" }) }
     });
     vm.runInContext(functionCode("buildDashboardPayload") + functionCode("buildProfilePayload"), context);
     const dashboard = context.buildDashboardPayload({ id: "member" }, null);
     assert.match(JSON.stringify(dashboard), /Server level \*\*7\*\* \/ PMC level \*\*12\*\*/);
     assert.match(JSON.stringify(dashboard), /2\/5 setup steps complete/);
     assert.match(JSON.stringify(dashboard), /Open PMC Dossier/);
+    assert.match(JSON.stringify(dashboard), /New Year Operator/);
     const hidden = context.buildProfilePayload({ id: "member" }, "overview", "visitor", null);
     assert.equal(hidden.embed.title, "FNTCORD | Private Profile");
     assert.doesNotMatch(JSON.stringify(hidden), /GzaWizz|45 XP|FNT_Ghost/);

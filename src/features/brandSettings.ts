@@ -75,17 +75,10 @@ export const BRAND_COLOR_PRESETS = [
     { id: "blood-moon", name: "Blood Moon", primaryColor: "#B91C1C", secondaryColor: "#050505", accentColor: "#450A0A" },
     { id: "crimson-command", name: "Crimson Command", primaryColor: "#EF233C", secondaryColor: "#090909", accentColor: "#7A0B18" },
     { id: "black-ice-red", name: "Black Ice Red", primaryColor: "#FF304C", secondaryColor: "#050505", accentColor: "#5D0B18" },
-    { id: "red-alert", name: "Red Alert", primaryColor: "#FF1F2D", secondaryColor: "#050505", accentColor: "#5A050D" },
     { id: "inferno-ops", name: "Inferno Ops", primaryColor: "#F43F3E", secondaryColor: "#0A0808", accentColor: "#991B1B" },
     { id: "ruby-ops", name: "Ruby Ops", primaryColor: "#BE123C", secondaryColor: "#080707", accentColor: "#4C0519" },
-    { id: "dark-rose", name: "Dark Rose", primaryColor: "#E11D48", secondaryColor: "#070707", accentColor: "#881337" },
-    { id: "scarlet-steel", name: "Scarlet Steel", primaryColor: "#EF4444", secondaryColor: "#111111", accentColor: "#7F1D1D" },
-    { id: "iron-crimson", name: "Iron Crimson", primaryColor: "#DC2626", secondaryColor: "#181818", accentColor: "#6B1D1D" },
-    { id: "bloodline", name: "Bloodline", primaryColor: "#991B1B", secondaryColor: "#050505", accentColor: "#450A0A" },
     { id: "winter-command", name: "Winter Command", primaryColor: "#F87171", secondaryColor: "#0D0D0D", accentColor: "#7F1D1D" },
     { id: "carbon-red", name: "Carbon Red", primaryColor: "#C1121F", secondaryColor: "#101010", accentColor: "#780000" },
-    { id: "scarlet-noir", name: "Scarlet Noir", primaryColor: "#FF2D3F", secondaryColor: "#050505", accentColor: "#8A0B13" },
-    { id: "matte-red", name: "Matte Red", primaryColor: "#C0262D", secondaryColor: "#141414", accentColor: "#5C0D12" },
     { id: "signal-red", name: "Signal Red", primaryColor: "#FF0000", secondaryColor: "#000000", accentColor: "#650000" },
     { id: "plasma-blue", name: "Plasma Blue", primaryColor: "#38BDF8", secondaryColor: "#050B14", accentColor: "#0369A1" },
     { id: "void-purple", name: "Void Purple", primaryColor: "#A855F7", secondaryColor: "#0B0714", accentColor: "#6B21A8" },
@@ -95,7 +88,14 @@ export const BRAND_COLOR_PRESETS = [
     { id: "royal-gold", name: "Royal Gold", primaryColor: "#FACC15", secondaryColor: "#111006", accentColor: "#A16207" },
     { id: "winter-white", name: "Winter White", primaryColor: "#F4F4F5", secondaryColor: "#090A0A", accentColor: "#71717A" },
     { id: "neon-pink", name: "Neon Pink", primaryColor: "#EC4899", secondaryColor: "#120610", accentColor: "#9D174D" },
-    { id: "stealth-crimson", name: "Stealth Crimson", primaryColor: "#B91C1C", secondaryColor: "#030303", accentColor: "#450A0A" }
+    { id: "stealth-crimson", name: "Stealth Crimson", primaryColor: "#B91C1C", secondaryColor: "#030303", accentColor: "#450A0A" },
+    { id: "midnight-spectrum", name: "Midnight Spectrum", primaryColor: "#FACC15", secondaryColor: "#08051A", accentColor: "#38BDF8" },
+    { id: "rose-nebula", name: "Rose Nebula", primaryColor: "#FB7185", secondaryColor: "#16060F", accentColor: "#C026D3" },
+    { id: "emerald-luck", name: "Emerald Luck", primaryColor: "#22C55E", secondaryColor: "#041109", accentColor: "#A3E635" },
+    { id: "spring-aurora", name: "Spring Aurora", primaryColor: "#A855F7", secondaryColor: "#07141B", accentColor: "#67E8F9" },
+    { id: "liberty-spectrum", name: "Liberty Spectrum", primaryColor: "#EF4444", secondaryColor: "#050A14", accentColor: "#38BDF8" },
+    { id: "haunted-neon", name: "Haunted Neon", primaryColor: "#F97316", secondaryColor: "#0A0610", accentColor: "#A855F7" },
+    { id: "harvest-aurora", name: "Harvest Aurora", primaryColor: "#F59E0B", secondaryColor: "#160B05", accentColor: "#A3E635" }
 ] as const;
 export type BrandColorPresetId = typeof BRAND_COLOR_PRESETS[number]["id"];
 

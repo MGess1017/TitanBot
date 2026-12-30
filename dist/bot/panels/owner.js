@@ -133,9 +133,10 @@ function describeOwnerSession(session) {
             { name: "Banner", value: `**${banner.name}**\n${banner.description}` },
             { name: "Emoji", value: `**${emoji.preview} ${emoji.name}**` },
             { name: "Exact Colors", value: `Primary ${draft.primaryColor}\nSecondary ${draft.secondaryColor}\nAccent ${draft.accentColor}` },
-            { name: "Holiday Automation", value: [
+            { name: "Holiday Outfit Automation", value: [
                     `Mode: **${session.brandAutomationMode === "automatic" ? "Automatic" : "Manual"}**`,
                     activeHoliday ? `Active: **${activeHoliday.name}** through <t:${Math.floor(activeHoliday.endsAt / 1000)}:D>` : "No seasonal window is active; the saved base brand is used.",
+                    `Active B3AR outfit: **${logo.name}**`,
                     upcomingHoliday ? `Next: **${upcomingHoliday.name}** on <t:${Math.floor(upcomingHoliday.startsAt / 1000)}:D>` : "The annual calendar is complete."
                 ].join("\n") },
             { name: "Protection", value: "Controlled presets only. Exact URL uploads are rejected. Every save creates a `.bak`, rolls back on failure and retains the latest 20 owner changes." }

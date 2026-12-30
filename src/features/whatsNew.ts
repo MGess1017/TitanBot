@@ -11,40 +11,40 @@ export type WhatsNewRelease = { id: string; title: string; intro: string; sectio
 export const WHATS_NEW_COLOR = 0xdc2626;
 
 export const WHATS_NEW_RELEASE: WhatsNewRelease = {
-    id: "fnt-patch-071",
-    title: "FNTCORD — Patch 071: B3AR Seasonal Art Collection",
-    intro: "Brand Studio now carries a full seasonal B3AR mascot collection and a dedicated multi-layer animated fireworks finale, with each major-holiday calendar window selecting its matching mascot and banner automatically.",
+    id: "fnt-patch-072",
+    title: "FNTCORD — Patch 072: Living B3AR Seasonal Skins",
+    intro: "Seasonal B3AR art now includes genuinely redesigned outfits and headgear, richer animated particles, seven expanded seasonal color spectrums, and a live owner dashboard readout for the active bot skin.",
     sections: [
         {
-            name: "01 • Seasonal B3AR Collection",
+            name: "01 • Real Seasonal Outfits",
             lines: [
-                "New Year, Valentine, clover, spring, service, liberty, labor, Halloween, honor and harvest B3AR GIF profiles are now available in Brand Studio.",
-                "Every seasonal mascot is optimized below Discord's custom emoji size cap while retaining animated particles, glow and the tactical FNT identity."
+                "New Year, Valentine, clover, spring, Memorial, liberty, labor, Halloween, Veterans and harvest skins now change headgear, armor, accessories and lighting.",
+                "The Santa hat is reserved for the Christmas collection; non-Christmas themes no longer reuse the Santa silhouette."
             ]
         },
         {
-            name: "02 • Firework Finale",
+            name: "02 • Living Animation",
             lines: [
-                "The New Year and Independence Day windows use a dedicated 24-frame fireworks banner with layered bursts, trails and a premium command frame.",
-                "Fireworks animate behind the FNT NEW YEAR FIREWORKS title instead of replacing the banner with a flat color."
+                "B3AR seasonal skins now breathe subtly while theme-matched particles, glow, sparks, petals, stars, clovers and hearts move around the mascot.",
+                "New Year and Independence Day also use the dedicated 24-frame fireworks finale banner."
             ]
         },
         {
-            name: "03 • Automatic Matching",
+            name: "03 • Expanded Color Systems",
             lines: [
-                "Major-holiday automation selects the matching seasonal logo, banner, emoji and palette together.",
-                "Owners can still pause automation or select any bundled seasonal GIF manually from Command Hub Brand Studio."
+                "Seven richer palettes add Midnight Spectrum, Rose Nebula, Emerald Luck, Spring Aurora, Liberty Spectrum, Haunted Neon and Harvest Aurora.",
+                "Automatic themes now combine their matching outfit, banner, emoji and multi-color seasonal presentation."
             ]
         },
         {
-            name: "04 • Brand Controls Explained",
+            name: "04 • Command Hub Live Status",
             lines: [
-                "The palette selector changes the global primary, secondary and accent colors; the logo selector changes B3AR; the banner selector changes the animated command background.",
-                "Seasonal art changes presentation only and does not affect AP, rewards, odds, prestige, level progression or records."
+                "Authorized owners see the active bot theme, current B3AR outfit and automatic/manual mode directly on My Dashboard.",
+                "Palette changes colors, logo changes the mascot outfit, and banner changes the animated background; progression and AP remain untouched."
             ]
         }
     ],
-    footer: "FNTCORD • Patch 071 • B3AR Seasonal Art Collection"
+    footer: "FNTCORD • Patch 072 • Living B3AR Seasonal Skins"
 };
 
 export function buildWhatsNewEmbed(release: WhatsNewRelease = WHATS_NEW_RELEASE): EmbedBuilder {

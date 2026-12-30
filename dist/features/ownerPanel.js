@@ -85,7 +85,7 @@ function buildOwnerWorkspace(workspace, summary, detailFields = []) {
             value: item.id, label: item.name, description: item.description
         })), brandDraft.logo), select("brand_banner", "Choose animated FNT banner", brandSettings_1.BRAND_BANNERS.map(item => ({
             value: item.id, label: item.name, description: item.description
-        })), brandDraft.banner), select("brand_palette", "Choose a complete black/red palette", brandSettings_1.BRAND_COLOR_PRESETS.map(item => ({
+        })), brandDraft.banner), select("brand_palette", "Choose a complete live palette", brandSettings_1.BRAND_COLOR_PRESETS.map(item => ({
             value: item.id,
             label: item.name,
             description: `${item.primaryColor} • ${item.secondaryColor} • ${item.accentColor}`

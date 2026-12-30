@@ -112,6 +112,7 @@ export function buildInquiryHome(): InquiryPayload {
 export function buildHubDashboard(data: {
     xpLevel: number; pmcLevel: number; next: string; arenaProgress: string; rs3Name: string | null; shortcut: string;
     ownerBrandStudio?: boolean;
+    brandStatus?: { name: string; skin: string; mode: string };
 }): InquiryPayload {
     const home = buildInquiryHome();
     return {
@@ -120,7 +121,12 @@ export function buildHubDashboard(data: {
             .addFields(
                 { name: "Progression", value: `Server level **${data.xpLevel}** / PMC level **${data.pmcLevel}**\n${data.next}` },
                 { name: "Player Card", value: data.arenaProgress, inline: true },
-                { name: "Linked Games", value: data.rs3Name ? `RuneScape: **${data.rs3Name}**\nSaved name / ownership not verified` : "No RuneScape player saved.", inline: true }
+                { name: "Linked Games", value: data.rs3Name ? `RuneScape: **${data.rs3Name}**\nSaved name / ownership not verified` : "No RuneScape player saved.", inline: true },
+                ...(data.ownerBrandStudio && data.brandStatus ? [{
+                    name: "Live Bot Theme",
+                    value: `${data.brandStatus.name}\nB3AR outfit: **${data.brandStatus.skin}**\nMode: **${data.brandStatus.mode}**`,
+                    inline: false
+                }] : [])
             ).setFooter({ text: "FNTCORD / PRIVATE / BOT-TRACKED PROGRESS" }).toJSON(),
         components: [
             home.components![0],

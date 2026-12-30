@@ -7,6 +7,7 @@
     "start": "node dist/bot.js",
     "start:src": "ts-node src/bot.ts",
     "generate:brand-assets": "node scripts/generate-seasonal-brand-assets.js",
+    "import:brand-skins": "node scripts/import-seasonal-brand-sheet.js",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc",
     "dev": "tsx watch src/bot.ts",

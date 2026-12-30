@@ -119,7 +119,7 @@ export function buildOwnerWorkspace(workspace: OwnerWorkspace, summary: string, 
             select("brand_banner", "Choose animated FNT banner", BRAND_BANNERS.map(item => ({
                 value: item.id, label: item.name, description: item.description
             })), brandDraft.banner),
-            select("brand_palette", "Choose a complete black/red palette", BRAND_COLOR_PRESETS.map(item => ({
+            select("brand_palette", "Choose a complete live palette", BRAND_COLOR_PRESETS.map(item => ({
                 value: item.id,
                 label: item.name,
                 description: `${item.primaryColor} • ${item.secondaryColor} • ${item.accentColor}`

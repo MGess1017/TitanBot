@@ -20,16 +20,16 @@ const palettes = {
 };
 
 const logoVariants = [
-    ["new-year-operator", "b3ar-midnight-warden.png"],
-    ["crimson-cupid", "b3ar-bloodline-chief.png"],
-    ["lucky-warden", "b3ar-shadow-ops.png"],
-    ["spring-sentinel", "b3ar-winter-watch.png"],
-    ["service-guardian", "b3ar-crimson-guard.png"],
-    ["liberty-vanguard", "b3ar-redline-elite.png"],
-    ["forge-operator", "b3ar-crimson-extraction.png"],
-    ["hallow-warden", "b3ar-nightfall-santa.png"],
-    ["honor-guard", "b3ar-santa-sentinel.png"],
-    ["harvest-chief", "b3ar-frostbite-operator.png"]
+    ["new-year-operator", "b3ar-new-year-operator.png"],
+    ["crimson-cupid", "b3ar-crimson-cupid.png"],
+    ["lucky-warden", "b3ar-lucky-warden.png"],
+    ["spring-sentinel", "b3ar-spring-sentinel.png"],
+    ["service-guardian", "b3ar-service-guardian.png"],
+    ["liberty-vanguard", "b3ar-liberty-vanguard.png"],
+    ["forge-operator", "b3ar-forge-operator.png"],
+    ["hallow-warden", "b3ar-hallow-warden.png"],
+    ["honor-guard", "b3ar-honor-guard.png"],
+    ["harvest-chief", "b3ar-harvest-chief.png"]
 ];
 
 function burst(ctx, x, y, radius, color, alpha, rays = 12, phase = 0) {
@@ -94,7 +94,9 @@ function drawLogoFrame(image, id, frame, frameCount, size = 240) {
     const ctx = canvas.getContext("2d");
     const colors = palettes[id];
     const phase = frame / frameCount;
-    ctx.drawImage(image, 0, 0, size, size);
+    const breathe = 1.008 + Math.sin(phase * TAU) * 0.008;
+    const offset = size * (1 - breathe) / 2;
+    ctx.drawImage(image, offset, offset, size * breathe, size * breathe);
     const vignette = ctx.createRadialGradient(size / 2, size / 2, size * 0.18, size / 2, size / 2, size * 0.7);
     vignette.addColorStop(0, "rgba(0,0,0,0)");
     vignette.addColorStop(0.72, "rgba(0,0,0,0.08)");
@@ -249,7 +251,6 @@ async function main() {
     for (const [id, sourceName] of logoVariants) {
         const source = await loadImage(path.join(assetDirectory, sourceName));
         const frames = Array.from({ length: 10 }, (_, frame) => drawLogoFrame(source, id, frame, 10, 192));
-        fs.writeFileSync(path.join(assetDirectory, `b3ar-${id}.png`), frames[0].toBuffer("image/png"));
         fs.writeFileSync(path.join(assetDirectory, `b3ar-${id}.gif`), encodeGif(frames, 192, 192, 64, 100));
         console.log(`Generated ${id}`);
     }

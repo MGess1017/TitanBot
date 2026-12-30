@@ -87,6 +87,15 @@
 - [x] Document the distinct effect of palette, logo and banner controls directly in Patch 071.
 - [x] Keep every generated mascot below Discord's 256 KB animated emoji limit and make art regeneration deterministic.
 
+### Batch 10 — Living B3AR Outfit System
+
+- [x] Replace reused Santa-based seasonal silhouettes with ten genuinely redesigned outfits and headgear variants.
+- [x] Add breathing animation and theme-specific particles, stars, petals, clovers, hearts, leaves, sparks and fireworks.
+- [x] Add seven richer multi-color seasonal palettes while retaining the 25-option Discord selector limit.
+- [x] Show the active theme, B3AR outfit and automatic/manual mode directly in the owner Command Hub dashboard.
+- [x] Keep Christmas Santa styling seasonal-only and reserve the Santa hat for the Christmas window.
+- [x] Full `npm run verify:all` passed after the living-skin and palette expansion on 2026-12-30.
+
 ## Important Findings
 
 - Startup over-limit slash catalogs now fail closed before registration: `src/bot.ts`.

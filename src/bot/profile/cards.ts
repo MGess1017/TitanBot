@@ -11,6 +11,8 @@ import { CHECKPOINT_SECTION_IDS, isSectionComplete } from "../../game/checkpoint
 import { getCosmetic } from "../../game/cosmetics";
 import { getClanBadgeForUser } from "../core/clans";
 import { OWNER_PANEL_USER_IDS } from "../core/config";
+import { getActiveBrandHoliday, BRAND_LOGOS } from "../../features/brandSettings";
+import { brandSettingsStore } from "../ui/brand";
 
 export function buildDashboardPayload(user: User, guild: Guild | null) {
     const state = ensureUser(user.id);
@@ -20,10 +22,18 @@ export function buildDashboardPayload(user: User, guild: Guild | null) {
     const profile = state.checkpointProfile;
     const steps = Number(Boolean(profile?.ingameName))
         + CHECKPOINT_SECTION_IDS.filter(id => isSectionComplete(profile?.stats || {}, id)).length;
+    const holiday = getActiveBrandHoliday();
+    const brandDraft = brandSettingsStore.getActiveDraft();
+    const brandStatus = {
+        name: holiday && brandSettingsStore.get().automationMode === "automatic" ? holiday.name : "Owner Base Brand",
+        skin: BRAND_LOGOS.find(item => item.id === brandDraft.logo)?.name || brandDraft.logo,
+        mode: brandSettingsStore.get().automationMode
+    };
     return buildHubDashboard({
         xpLevel: xp.level, pmcLevel: pmc.level, next: xp.next,
         arenaProgress: `${steps}/5 setup steps complete`, rs3Name: preferences.rs3Name, shortcut: preferences.shortcut,
-        ownerBrandStudio: OWNER_PANEL_USER_IDS.includes(user.id)
+        ownerBrandStudio: OWNER_PANEL_USER_IDS.includes(user.id),
+        brandStatus
     });
 }
 

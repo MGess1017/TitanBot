@@ -136,6 +136,7 @@ async function main() {
         const initialBrand = brandSettings.toBrandDraft(brandStore.get());
         assert.equal(brandStore.get().automationMode, "automatic");
         assert.equal(brandStore.getActiveDraft(Date.UTC(2026, 11, 30)).emoji, "fireworks");
+        assert.equal(brandStore.getActiveDraft(Date.UTC(2026, 11, 30)).logo, "new-year-operator");
         assert.equal(initialBrand.primaryColor, "#DC2626");
         assert.equal(initialBrand.secondaryColor, "#070707");
         assert.equal(initialBrand.accentColor, "#7F1D1D");
@@ -361,7 +362,7 @@ async function main() {
         await run("button", `confirm:${session.id}:${automationToken}`);
         assert.equal(brandStore.get().automationMode, "automatic");
         assert.match((await run("button", `refresh:${session.id}`)).embeds[0].toJSON().fields!
-            .find((field: { name: string }) => field.name === "Holiday Automation")!.value, /Automatic/);
+            .find((field: { name: string }) => field.name === "Holiday Outfit Automation")!.value, /Automatic/);
         await run("select", `page:${session.id}`, { values: ["reviews"] });
         const log = await run("button", `refresh:${session.id}`);
         assert.match(log.embeds[0].toJSON().description, /0 reviews \/ 0 fulfilled/);

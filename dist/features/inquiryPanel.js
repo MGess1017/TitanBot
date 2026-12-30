@@ -108,7 +108,11 @@ function buildHubDashboard(data) {
     return {
         embed: new discord_js_1.EmbedBuilder().setColor(0x9b59b6).setTitle("FNTCORD | My Dashboard")
             .setDescription("Your private command center. Choose a workspace or jump to your favorite.")
-            .addFields({ name: "Progression", value: `Server level **${data.xpLevel}** / PMC level **${data.pmcLevel}**\n${data.next}` }, { name: "Player Card", value: data.arenaProgress, inline: true }, { name: "Linked Games", value: data.rs3Name ? `RuneScape: **${data.rs3Name}**\nSaved name / ownership not verified` : "No RuneScape player saved.", inline: true }).setFooter({ text: "FNTCORD / PRIVATE / BOT-TRACKED PROGRESS" }).toJSON(),
+            .addFields({ name: "Progression", value: `Server level **${data.xpLevel}** / PMC level **${data.pmcLevel}**\n${data.next}` }, { name: "Player Card", value: data.arenaProgress, inline: true }, { name: "Linked Games", value: data.rs3Name ? `RuneScape: **${data.rs3Name}**\nSaved name / ownership not verified` : "No RuneScape player saved.", inline: true }, ...(data.ownerBrandStudio && data.brandStatus ? [{
+                name: "Live Bot Theme",
+                value: `${data.brandStatus.name}\nB3AR outfit: **${data.brandStatus.skin}**\nMode: **${data.brandStatus.mode}**`,
+                inline: false
+            }] : [])).setFooter({ text: "FNTCORD / PRIVATE / BOT-TRACKED PROGRESS" }).toJSON(),
         components: [
             home.components[0],
             new discord_js_1.ActionRowBuilder().addComponents(new discord_js_1.ButtonBuilder().setCustomId(`${exports.INQUIRY_IDS.open}shortcut`).setLabel(`Open ${HUB_DESTINATIONS[data.shortcut]?.label || "XP Card"}`).setStyle(discord_js_1.ButtonStyle.Primary), new discord_js_1.ButtonBuilder().setCustomId(exports.INQUIRY_IDS.search).setLabel("Search").setStyle(discord_js_1.ButtonStyle.Secondary), ...(data.ownerBrandStudio ? [

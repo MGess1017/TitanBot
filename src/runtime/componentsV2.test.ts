@@ -56,6 +56,9 @@ for (const filename of animatedBannerFiles) {
 assert.ok(BRAND_LOGOS.length >= 12, "Owner Brand Studio must provide at least twelve logo profiles");
 assert.equal(BRAND_BANNERS.length, 11, "Owner Brand Studio must provide the fireworks banner family");
 assert.ok(BRAND_COLOR_PRESETS.length >= 16, "Owner Brand Studio must provide at least sixteen palettes");
+assert.equal(BRAND_COLOR_PRESETS.length, 25, "Brand Studio palettes must fill the Discord select limit without overflow");
+assert.ok(["Midnight Spectrum", "Rose Nebula", "Emerald Luck", "Spring Aurora", "Liberty Spectrum", "Haunted Neon", "Harvest Aurora"]
+    .every(name => BRAND_COLOR_PRESETS.some(preset => preset.name === name)), "expanded seasonal color systems must be selectable");
 assert.ok(BRAND_EMOJIS.length >= 16, "Owner Brand Studio must provide at least sixteen emoji choices");
 assert.ok(listBrandHolidays(Date.UTC(2026, 11, 30), "UTC").length >= 11, "major holiday schedule must include the annual themes");
 assert.equal(new Set(listBrandHolidays(Date.UTC(2026, 11, 30), "UTC").map(item => item.id)).size, 11,
